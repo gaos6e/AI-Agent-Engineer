@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { cp, lstat, mkdir, readFile, readdir, realpath, rm, stat } from "node:fs/promises"
+import { cp, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { promisify } from "node:util"
 import { pathToFileURL } from "node:url"
@@ -34,6 +34,10 @@ const WEBSITE_EXPORT_PATHS = [
   "package.json",
   "PUBLISHING.md",
   "quartz.version.json",
+]
+const RAW_PUBLIC_RESOURCE_PATHS = [
+  "docs-CN/Agent Skills/examples/text-statistics/SKILL.md",
+  "docs-EN/agent-skills/examples/text-statistics/SKILL.md",
 ]
 
 function assertInside(parent, child, label) {
@@ -152,6 +156,33 @@ async function copyRepositoryFiles(destination) {
   }
 }
 
+async function restoreRawPublicResources(destination) {
+  for (const relative of RAW_PUBLIC_RESOURCE_PATHS) {
+    const source = path.resolve(PROJECT_ROOT, ...relative.split("/"))
+    const output = path.resolve(destination, ...relative.split("/"))
+    assertInside(PROJECT_ROOT, source, "Raw public resource source")
+    assertInside(destination, output, "Raw public resource destination")
+    await cp(source, output, { force: true })
+  }
+}
+
+async function pruneUnpublishedCourseTestClassifications(destination) {
+  const classificationPath = path.join(destination, ".website", "config", "course-test-classification.json")
+  const classification = JSON.parse(await readFile(classificationPath, "utf8"))
+  const entries = {}
+  for (const [relative, entry] of Object.entries(classification.entries)) {
+    const sourceCandidate = path.resolve(PROJECT_ROOT, ...relative.split("/"))
+    const publicCandidate = path.resolve(destination, ...relative.split("/"))
+    assertInside(PROJECT_ROOT, sourceCandidate, "Course test classification source")
+    assertInside(destination, publicCandidate, "Public course test classification")
+    if (!await exists(sourceCandidate)) {
+      throw new Error(`Classified source candidate does not exist: ${relative}`)
+    }
+    if (await exists(publicCandidate)) entries[relative] = entry
+  }
+  await writeFile(classificationPath, `${JSON.stringify({ ...classification, entries }, null, 2)}\n`)
+}
+
 async function countFiles(root) {
   let count = 0
   async function visit(directory) {
@@ -184,6 +215,8 @@ export async function exportPublicRepository(destinationArgument) {
       copyPublicSnapshot(destination, locale, manifests.get(locale).generatedPages)),
     copyRepositoryFiles(destination),
   ])
+  await restoreRawPublicResources(destination)
+  await pruneUnpublishedCourseTestClassifications(destination)
 
   const scan = await scanPublicRepository(destination, {
     disallowedRoots: [path.resolve(PROJECT_ROOT, "..", "..")],

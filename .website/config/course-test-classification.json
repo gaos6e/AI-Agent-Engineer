@@ -30,32 +30,6 @@
       "tier": "A",
       "network": "loopback"
     },
-    "docs-CN/Python基础/Day31-35/code/test_example01.py": {
-      "tier": "A",
-      "english_resource": "not-published",
-      "reason": "Historical third-party Python course code is intentionally not mirrored into the English publication tree."
-    },
-    "docs-CN/Python基础/Day31-35/code/test_example02.py": {
-      "tier": "A",
-      "english_resource": "not-published",
-      "reason": "Historical third-party Python course code is intentionally not mirrored into the English publication tree."
-    },
-    "docs-CN/Python基础/番外篇/code/test.py": {
-      "tier": "non-test",
-      "reason": "Historical teaching fragment without a unittest contract or assertions."
-    },
-    "docs-CN/Python基础/番外篇/code/test01.py": {
-      "tier": "non-test",
-      "reason": "Historical print-only teaching script, not an automated test."
-    },
-    "docs-CN/Python基础/番外篇/code/test02.py": {
-      "tier": "non-test",
-      "reason": "Historical print-only teaching script, not an automated test."
-    },
-    "docs-CN/Python基础/番外篇/code/test03.py": {
-      "tier": "non-test",
-      "reason": "Historical random-number teaching script, not a deterministic test."
-    },
     "docs-CN/向量数据库/examples/test_toy_vector_store.py": {
       "tier": "A",
       "english_structure": "localized",
@@ -65,10 +39,6 @@
       "tier": "A",
       "english_structure": "localized",
       "english_structure_reason": "The Chinese caption assertion adds a localized label before joining translated diagnostics."
-    },
-    "example/nanobot/learning-CN/examples/text-stats-tool-plugin/tests/test_tool.py": {
-      "tier": "B",
-      "reason": "The plugin test requires an adjacent nanobot checkout plus pytest and transitive dependencies that are not fully locked."
     }
   }
 }
