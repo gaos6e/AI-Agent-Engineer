@@ -1,4 +1,5 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js"
+import { parseAuthRedirectError } from "./oauth-redirect.mjs"
 
 type Config = { enabled: boolean; url: string; key: string; magicLinkEnabled: boolean }
 
@@ -14,6 +15,8 @@ const copy = document.documentElement.lang.toLowerCase().startsWith("en")
     deleted: "Account deleted.",
     offline: "You appear to be offline. Try again after reconnecting.",
     sessionExpired: "Your session expired. Sign in again.",
+    oauthDenied: "GitHub authorization was cancelled. You can try again when ready.",
+    oauthFailed: "GitHub sign-in did not complete. Try again later or contact the site maintainer if it keeps happening.",
     failed: "The request could not be completed. Try again.",
     clearConfirm: "Clear your role preference and all course progress?",
   }
@@ -28,6 +31,8 @@ const copy = document.documentElement.lang.toLowerCase().startsWith("en")
     deleted: "账户已删除。",
     offline: "当前似乎已离线，请联网后重试。",
     sessionExpired: "会话已过期，请重新登录。",
+    oauthDenied: "已取消 GitHub 授权；需要时可以重新登录。",
+    oauthFailed: "GitHub 登录未完成，请稍后重试；若持续出现，请联系站点维护者。",
     failed: "操作未完成，请稍后重试。",
     clearConfirm: "确认清空角色偏好和全部课程进度吗？",
   }
@@ -65,6 +70,14 @@ function status(message = "", error = false) {
     if (error) node.dataset.state = "error"
     else delete node.dataset.state
   }
+}
+
+function consumeAuthRedirectError() {
+  const result = parseAuthRedirectError(window.location.href)
+  if (!result) return false
+  window.history.replaceState(window.history.state, "", result.href)
+  status(result.kind === "denied" ? copy.oauthDenied : copy.oauthFailed, true)
+  return true
 }
 
 function progressStatus(message = "", error = false) {
@@ -406,6 +419,7 @@ function initAccount() {
   setPrivateStateLoading(false)
   let returnFocus: HTMLElement | null = null
   const dialog = document.querySelector<HTMLDialogElement>("#aae-account-dialog")
+  const authRedirectError = consumeAuthRedirectError()
   const onClick = (event: MouseEvent) => {
     const target = event.target as Element | null
     const pageAction = target?.closest<HTMLElement>("[data-aae-action]")?.dataset.aaeAction
@@ -484,6 +498,11 @@ function initAccount() {
   document.addEventListener("input", onInput)
   dialog?.addEventListener("close", onClose)
   void initializeClient().catch((error) => status(failure(error), true))
+  if (authRedirectError && dialog && !dialog.open) {
+    returnFocus = document.querySelector<HTMLElement>("[data-aae-action='account']")
+    dialog.showModal()
+    dialog.querySelector<HTMLElement>("button:not([disabled])")?.focus()
+  }
   window.addCleanup(() => {
     privateStateRevision += 1
     setPrivateStateLoading(false)
