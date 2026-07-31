@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/公开课/第05次公开课-算法入门系列1-周而复始/算法入门系列1-周而复始.md
 translation_route: zh-CN/Python基础/公开课/第05次公开课-算法入门系列1-周而复始/算法入门系列1-周而复始
 translation_default_route: zh-CN/Python基础/公开课/第05次公开课-算法入门系列1-周而复始/算法入门系列1-周而复始
-translation_source_hash: 74374bad61cf22b44ea9c4d491304cdcb5fc7a34da240057bffdfc1fb5f26371
+translation_source_hash: c039532903a7b01b819dac4f1ba58548e362692955f66573440639f45bb7dcec
 ---
 
 # Python Fundamentals upstream reference

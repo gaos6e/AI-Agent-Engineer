@@ -10,8 +10,7 @@ tags:
 source_checked: 2026-07-21
 content_origin: original
 content_status: validated
-source_baseline: "Anthropic与OpenAI官方Agent评测资料，以及SWE-bench、WebArena、OSWorld和tau-\
-  bench原始论文，截至2026-07-21"
+source_baseline: "Anthropic与OpenAI官方Agent评测资料，以及SWE-bench、WebArena、OSWorld和tau-bench原始论文，截至2026-07-21"
 lang: zh-CN
 translation_key: Benchmark设计/02-方法与质量/07-Agent环境状态与多次运行.md
 translation_route: en/benchmark-design/methods-and-quality/07-agent-environment-state-and-repeated-runs

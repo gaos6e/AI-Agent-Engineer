@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/那些年我们踩过的那些坑.md
 translation_route: zh-CN/Python基础/番外篇/那些年我们踩过的那些坑
 translation_default_route: zh-CN/Python基础/番外篇/那些年我们踩过的那些坑
-translation_source_hash: 9f8b216f6b0c07b2b409954fb6919d01732b27e29da80e5aa18287118b2b9a4f
+translation_source_hash: 96e928b28e5bfc11b0a65beed69ed11c6638ea68576d7506fda54162f33e3af6
 ---
 
 # Python Fundamentals upstream reference

@@ -10,15 +10,13 @@ aliases:
   - Tool Calling SQLite Persistence Project
   - Persistent Tool Runtime
 source_checked: 2026-07-21
-source_baseline: "SQLite Transaction, WAL, UPSERT, and STRICT Tables; Python
-  3.11 sqlite3/json documentation; and Stripe/AWS idempotency contracts, checked
-  through 2026-07-21"
+source_baseline: "SQLite Transaction, WAL, UPSERT, and STRICT Tables; Python 3.11 sqlite3/json documentation; and Stripe/AWS idempotency contracts, checked through 2026-07-21"
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated
 lang: en
 translation_key: "Tool Calling（含 Function Calling）/08-项目-SQLite持久化幂等与Outbox恢复.md"
-translation_source_hash: a9d288548b3d5dfbfbea62dfd9eb4a542ebf6714cc3f673f1fb3919cca4e2706
+translation_source_hash: 11742ffe8ea31fb312b1038f521f7673a5c1e78933a256bf6e1ddcc86bbfaee2
 translation_route: zh-CN/Tool-Calling（含-Function-Calling）/08-项目-SQLite持久化幂等与Outbox恢复
 translation_default_route: zh-CN/Tool-Calling（含-Function-Calling）/08-项目-SQLite持久化幂等与Outbox恢复
 ---

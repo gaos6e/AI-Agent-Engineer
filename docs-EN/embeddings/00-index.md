@@ -8,9 +8,7 @@ aliases:
   - Embeddings learning path
   - Text vectorization
 source_checked: 2026-07-22
-source_baseline: Google MLCC, Sentence Transformers, MTEB, and leading provider
-  documentation checked through 2026-07-22; this project uses hand-authored
-  vectors from the Python 3.11 standard library
+source_baseline: Google MLCC, Sentence Transformers, MTEB, and leading provider documentation checked through 2026-07-22; this project uses hand-authored vectors from the Python 3.11 standard library
 content_origin: original
 content_status: dynamic
 ai_learning_stage: 4. RAG and knowledge bases
@@ -24,7 +22,7 @@ ai_learning_track_rag_order: 800
 ai_learning_track_rag_kind: core
 lang: en
 translation_key: Embedding/00-目录.md
-translation_source_hash: bbdd541a3321e7895ec86abe872269cae6db819c8c7aab31f9e6cac1f9846254
+translation_source_hash: 83fd83b057f1dba5b1795b0129a1792990e6a59bdb0d9c97470b113837b055e4
 translation_route: zh-CN/Embedding/00-目录
 translation_default_route: zh-CN/Embedding/00-目录
 ---

@@ -3,6 +3,7 @@ title: "组件架构"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/component-architecture"
 lang: zh-CN
 translation_key: LangChain/01-Conceptual Overviews/03-Component Architecture.md
 translation_route: en/langchain/upstream-references/conceptual-overviews/component-architecture

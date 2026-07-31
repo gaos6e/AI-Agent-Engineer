@@ -3,6 +3,7 @@ title: "上下文"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/concepts/context"
 lang: zh-CN
 translation_key: LangChain/01-Conceptual Overviews/05-Context.md
 translation_route: en/langchain/upstream-references/conceptual-overviews/context

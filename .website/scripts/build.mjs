@@ -22,6 +22,7 @@ import {
   WEBSITE_ROOT,
 } from "./bootstrap-runtime.mjs"
 import { GENERATED_ROOT, prepareContent } from "./prepare-content.mjs"
+import { validateFreshnessContract } from "./check-freshness.mjs"
 import { validateSite } from "./validate-site.mjs"
 
 function assertInside(parent, child, label) {
@@ -61,6 +62,7 @@ async function writeRedirect(publicRoot, route, targetRoute) {
   await writeFile(destination, redirectDocument(targetRoute), "utf8")
 }
 
+await validateFreshnessContract()
 await prepareContent()
 
 const publicRoot = path.join(WEBSITE_ROOT, "public")

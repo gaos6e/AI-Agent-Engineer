@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%206_%20Planning.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/06-规划.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/06-规划
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/06-规划
-translation_source_hash: 4723d8012e6d71c6c4ae4752becd479547181ab80626ba35359c85786c440c7f
+translation_source_hash: 5337234c332de2ef66321bc5c0419ec3f6f2982b51ff121aeca772d19e96661b
 ---
 
 # Agentic Design Patterns upstream reference

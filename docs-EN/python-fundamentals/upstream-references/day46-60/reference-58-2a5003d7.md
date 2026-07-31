@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/58.异步任务和定时任务.md
 translation_route: zh-CN/Python基础/Day46-60/58.异步任务和定时任务
 translation_default_route: zh-CN/Python基础/Day46-60/58.异步任务和定时任务
-translation_source_hash: bd3bafe1ace391f4ac35c3b128a77d1b665f8e998b98eaedb2ecb740ced6e48e
+translation_source_hash: af28985cc9a97ed80d24eeec35780d539a9feb6787ae583f845dfd0cc1b99795
 ---
 
 # Python Fundamentals upstream reference

@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Appendix%20G%20-%20%20Coding%20agents.md"
 lang: en
 translation_key: Agentic Design Patterns/02-附录/07-编码智能体.md
 translation_route: zh-CN/Agentic-Design-Patterns/02-附录/07-编码智能体
 translation_default_route: zh-CN/Agentic-Design-Patterns/02-附录/07-编码智能体
-translation_source_hash: eb873eaa1bd0427ee64c426d793f96de151877715c365cf1b87c3288aef05e66
+translation_source_hash: 5498fda13bb995ed34f71d731365dcc788e24a327f9b6b07c9c9d173a69a4624
 ---
 
 # Agentic Design Patterns upstream reference

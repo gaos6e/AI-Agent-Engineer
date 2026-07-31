@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-14-11 / reference-03-11-2"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_optimization/convexity.html"
 lang: en
 translation_key: 深度学习/14-11-优化算法/03-11.2-凸性.md
 translation_route: zh-CN/深度学习/14-11-优化算法/03-11.2-凸性
 translation_default_route: zh-CN/深度学习/14-11-优化算法/03-11.2-凸性
-translation_source_hash: c94884d52a6a7298d74fa707e8851715fc1a6ad0420eff61d00ed61c721f5c19
+translation_source_hash: 6da64ce51a86893203178124c954e117f706616d79ff500bec6f037425d16e71
 ---
 
 # Deep Learning upstream reference — chapter-14-11 / reference-03-11-2

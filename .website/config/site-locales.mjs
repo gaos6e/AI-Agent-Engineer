@@ -15,6 +15,7 @@ export const SITE_LOCALES = Object.freeze({
     roadmapFilename: "All of AI.md",
     resourceIndexFilename: "资源索引.md",
     thirdPartyNoticesFilename: "THIRD_PARTY_NOTICES.md",
+    privacyFilename: "隐私说明.md",
     supplementalTopLevel: ["维护记录"],
   }),
   en: Object.freeze({
@@ -29,6 +30,7 @@ export const SITE_LOCALES = Object.freeze({
     roadmapFilename: "all-of-ai.md",
     resourceIndexFilename: "resources.md",
     thirdPartyNoticesFilename: "third-party-notices.md",
+    privacyFilename: "privacy.md",
     supplementalTopLevel: ["maintenance-records"],
   }),
 })

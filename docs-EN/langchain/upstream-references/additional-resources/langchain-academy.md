@@ -3,11 +3,12 @@ title: "LangChain upstream reference — additional-resources / langchain-academ
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://academy.langchain.com/"
 lang: en
 translation_key: LangChain/06-Additional Resources/01-LangChain Academy.md
 translation_route: zh-CN/LangChain/06-Additional-Resources/01-LangChain-Academy
 translation_default_route: zh-CN/LangChain/06-Additional-Resources/01-LangChain-Academy
-translation_source_hash: 7a08f59eaa8d5746a3806ce3d995a097da8b24e3bd12752a7776d2e9fa70d0e7
+translation_source_hash: 62b4b48d05979dadd0d33687ae196c2fb5fafc95f76896804b95467b65f86c31
 ---
 
 # LangChain upstream reference — additional-resources / langchain-academy

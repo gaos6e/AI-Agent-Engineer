@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day21-30/29.Python发送邮件和短信.md
 translation_route: zh-CN/Python基础/Day21-30/29.Python发送邮件和短信
 translation_default_route: zh-CN/Python基础/Day21-30/29.Python发送邮件和短信
-translation_source_hash: 567ab4d052f140e7d0bc39dd7f62531bcc7a8373b45946341743fce73c29ca1a
+translation_source_hash: 77d97ee7d77723e7d40ee2f70d150df70ff5f3f193cef592aefe49dfafd381a3
 ---
 
 # Python Fundamentals upstream reference

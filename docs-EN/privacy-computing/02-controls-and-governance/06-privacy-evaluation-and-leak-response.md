@@ -9,7 +9,7 @@ tags:
   - incident-response
 source_checked: 2026-07-21
 content_origin: original
-content_status: validated
+content_status: dynamic
 lang: en
 translation_key: 隐私计算/02-控制与治理/06-隐私评测与泄露响应.md
 translation_source_hash: 8b27b7093badb4319235e3528e9fc0f45268ba4f18b424f789c907f692bebe4a

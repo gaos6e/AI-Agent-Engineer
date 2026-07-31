@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day36-45/38.SQL详解之DML.md
 translation_route: zh-CN/Python基础/Day36-45/38.SQL详解之DML
 translation_default_route: zh-CN/Python基础/Day36-45/38.SQL详解之DML
-translation_source_hash: 302a720865ccbc740b81cf0cf027eb356d631f4e37ecbe95010018649eaa6c67
+translation_source_hash: 0f34089cbee343ec72cdb97fdcea3fa610f7c75e83f56726e68c294369c3365f
 ---
 
 # Python Fundamentals upstream reference

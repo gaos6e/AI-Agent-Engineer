@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day36-45/45.Hive实战.md
 translation_route: zh-CN/Python基础/Day36-45/45.Hive实战
 translation_default_route: zh-CN/Python基础/Day36-45/45.Hive实战
-translation_source_hash: a5a04f57ddc0d6ec79d39af57369783196622f6eddea5b2589aa994afdd61c98
+translation_source_hash: 3e553b52c34df57709e55704be840c7919a4f8ff7f73edbd19f300799a229f90
 ---
 
 # Python Fundamentals upstream reference

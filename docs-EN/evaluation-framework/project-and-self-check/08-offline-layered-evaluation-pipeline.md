@@ -9,9 +9,7 @@ source_checked: 2026-07-22
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated
-source_baseline: "Offline Python 3 standard-library fixtures and 43 unittest
-  cases; OpenAI, Anthropic, NIST, and IETF methodological material through
-  2026-07-22"
+source_baseline: "Offline Python 3 standard-library fixtures and 43 unittest cases; OpenAI, Anthropic, NIST, and IETF methodological material through 2026-07-22"
 lang: en
 translation_key: 评测体系/03-项目与自测/08-项目-离线分层评测流水线.md
 translation_source_hash: 7ab61c0c6cb67cd672803a227119e6ab6563169fce5df2c9025a3124d1d13dcc

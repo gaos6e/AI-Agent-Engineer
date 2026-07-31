@@ -1,6 +1,5 @@
 ---
-title: "2026-07-22 Phase 18 Deep Review Record: Decision Evidence, Retrieval
-  Control Plane, and Collaboration Recovery"
+title: "2026-07-22 Phase 18 Deep Review Record: Decision Evidence, Retrieval Control Plane, and Collaboration Recovery"
 aliases:
   - Phase 18 optimization record
 tags:

@@ -3,11 +3,12 @@ title: "Model Context Protocol upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://modelcontextprotocol.io/docs/getting-started/intro.md"
 lang: en
 translation_key: MCP/01-入门/01-什么是 Model Context Protocol.md
 translation_route: zh-CN/MCP/01-入门/01-什么是-Model-Context-Protocol
 translation_default_route: zh-CN/MCP/01-入门/01-什么是-Model-Context-Protocol
-translation_source_hash: b72b39a674699ebf2a101ce88806755414fcc89349bb2a8f7db59dd27415cff0
+translation_source_hash: 71a29032c950eb253ba557d5ab3c9c99316493ebbf127f72d3500d553b6d0ca9
 ---
 
 # Model Context Protocol upstream reference

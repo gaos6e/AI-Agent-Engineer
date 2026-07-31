@@ -9,8 +9,7 @@ aliases:
   - ANN Index Basics
   - Vector indexes
 source_checked: 2026-07-14
-source_baseline: "The original HNSW and Faiss papers plus Faiss and pgvector
-  official materials, checked through 2026-07-14"
+source_baseline: "The original HNSW and Faiss papers plus Faiss and pgvector official materials, checked through 2026-07-14"
 lang: en
 translation_key: 向量数据库/02-距离精确检索与ANN索引.md
 translation_source_hash: 8dc7c4cb7ca2d2648362ab22f3a4b4c51ec8f4ac4fbe0909676b52942ba650d3

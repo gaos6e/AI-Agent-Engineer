@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day61-65/61.网络数据采集概述.md
 translation_route: zh-CN/Python基础/Day61-65/61.网络数据采集概述
 translation_default_route: zh-CN/Python基础/Day61-65/61.网络数据采集概述
-translation_source_hash: cfaa72e13bf8775a6ca794378e81f73bde6500325abad0790d402eca8f6f8fc1
+translation_source_hash: a35099e9673df3b27f76ba628498b121a86d17afdb810037cc59255547f85e2d
 ---
 
 # Python Fundamentals upstream reference

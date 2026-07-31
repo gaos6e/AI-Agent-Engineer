@@ -64,6 +64,7 @@ const Homepage: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponentP
   const visibleDomains = domains.filter((domain) => courses.some((course) => course.domain === domain.id))
   const roadmap = allFiles.find((file) => file.frontmatter?.site_page === "roadmap")
   const notices = allFiles.find((file) => file.frontmatter?.site_page === "third-party-notices")
+  const privacy = allFiles.find((file) => file.frontmatter?.site_page === "privacy")
   const discoveredDocuments = allFiles.filter((file) => file.relativePath?.endsWith(".md")).length
   const sourceDocuments = numericStat(fileData.frontmatter?.site_source_document_count, discoveredDocuments)
   const fullDocuments = numericStat(fileData.frontmatter?.site_full_document_count, sourceDocuments)
@@ -190,6 +191,9 @@ const Homepage: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponentP
           <p>{copy.home.publicationLead}{sourceStubs}{copy.home.publicationMiddle}{assets}{copy.home.publicationEnd}</p>
           {notices?.slug && (
             <a class="aae-button aae-button--inverse" href={resolveRelative(current, notices.slug)}>{copy.home.notices}</a>
+          )}
+          {privacy?.slug && (
+            <a class="aae-button aae-button--inverse" href={resolveRelative(current, privacy.slug)}>{copy.home.privacy}</a>
           )}
         </div>
       </aside>

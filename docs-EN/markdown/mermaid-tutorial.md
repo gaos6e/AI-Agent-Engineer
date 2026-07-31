@@ -1,6 +1,5 @@
 ---
-title: "The Complete Mermaid Tutorial: Draw Flowcharts, Architecture Diagrams,
-  and Project Diagrams with Markdown Text"
+title: "The Complete Mermaid Tutorial: Draw Flowcharts, Architecture Diagrams, and Project Diagrams with Markdown Text"
 lang: en
 translation_key: "Markdown/Mermaid.md"
 translation_source_hash: 90bbf4b4370443e99c18d22e0ea8a05fb254e2ee4e9755bcf2b6197770db5ff0

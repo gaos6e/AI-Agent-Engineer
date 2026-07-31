@@ -8,8 +8,7 @@ aliases:
   - Embedding vector intuition
   - Representation-learning fundamentals
 source_checked: 2026-07-14
-source_baseline: Google MLCC and the original word2vec, Sentence-BERT, and CLIP
-  papers, checked through 2026-07-14
+source_baseline: Google MLCC and the original word2vec, Sentence-BERT, and CLIP papers, checked through 2026-07-14
 lang: en
 translation_key: Embedding/01-表示学习与向量直觉.md
 translation_source_hash: 3bc6841a08819fef6f22f17d057e8d8e6abfa3b0f58414761f4101478ea2b46d

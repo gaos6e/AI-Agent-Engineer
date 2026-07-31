@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-17-14 / transformers-bert"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_natural-language-processing-pretraining/bert.html"
 lang: en
 translation_key: 深度学习/17-14-自然语言处理：预训练/09-14.8-来自Transformers的双向编码器表示(BERT).md
 translation_route: zh-CN/深度学习/17-14-自然语言处理：预训练/09-14.8-来自Transformers的双向编码器表示(BERT)
 translation_default_route: zh-CN/深度学习/17-14-自然语言处理：预训练/09-14.8-来自Transformers的双向编码器表示(BERT)
-translation_source_hash: 13117e2830f1eaa1755a25856655f5ebf15d08b9ed03a8a6ae1d9d58e222b1c2
+translation_source_hash: 73e72246ce5dbc283283df6c9b49086871d466271b4748e3c8f4f64973afb8a2
 ---
 
 # Deep Learning upstream reference — chapter-17-14 / transformers-bert

@@ -3,8 +3,7 @@ title: "Anthropic Claude API 调用"
 source: https://platform.claude.com/docs/en/claude_api_primer
 source_checked: 2026-07-22
 source_baseline:
-  - Anthropic API usage primer、Python SDK、Messages tool handling、Model IDs and
-    versioning
+  - Anthropic API usage primer、Python SDK、Messages tool handling、Model IDs and versioning
 content_origin: curated
 content_status: dynamic
 execution_verified: false

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day21-30/22.对象的序列化和反序列化.md
 translation_route: zh-CN/Python基础/Day21-30/22.对象的序列化和反序列化
 translation_default_route: zh-CN/Python基础/Day21-30/22.对象的序列化和反序列化
-translation_source_hash: 6c336f5bd0d3c8b1c904be61b7bdbc74202b1f0463f790182371b7730188c411
+translation_source_hash: 7d369e4fc737d695cd64d70fcf94c4f1c640496bfdf16bcdd7786addeaa437e9
 ---
 
 # Python Fundamentals upstream reference

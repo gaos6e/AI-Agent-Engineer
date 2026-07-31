@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-10-07 / alexnet"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_convolutional-modern/alexnet.html"
 lang: en
 translation_key: 深度学习/10-07-现代卷积神经网络/02-07.1-深度卷积神经网络(AlexNet).md
 translation_route: zh-CN/深度学习/10-07-现代卷积神经网络/02-07.1-深度卷积神经网络(AlexNet)
 translation_default_route: zh-CN/深度学习/10-07-现代卷积神经网络/02-07.1-深度卷积神经网络(AlexNet)
-translation_source_hash: 740243687c236b70177514ff6831a95c211019b7febf4cce7e2676c9560dc856
+translation_source_hash: 0e23d6d79b0ea0a72aeda43f9d38c669f3ded9ea0a7da826fc68a0a8bba32d55
 ---
 
 # Deep Learning upstream reference — chapter-10-07 / alexnet

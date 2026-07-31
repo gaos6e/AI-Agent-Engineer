@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day31-35/34-35.玩转Linux操作系统.md
 translation_route: zh-CN/Python基础/Day31-35/34-35.玩转Linux操作系统
 translation_default_route: zh-CN/Python基础/Day31-35/34-35.玩转Linux操作系统
-translation_source_hash: 8b63a19d1545baf5d29005647f8c2377a39218c2e4845bf487f6b1945d8181fd
+translation_source_hash: 26b80e824c6551b342745e3487e86344f3283c0c371d070525b619c32c82f72f
 ---
 
 # Python Fundamentals upstream reference

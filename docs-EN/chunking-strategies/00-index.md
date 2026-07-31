@@ -8,8 +8,7 @@ aliases:
   - Document Chunking Strategies
   - Chunking
 source_checked: 2026-07-22
-source_baseline: Official live documentation checked through 2026-07-22; offline
-  examples use the Python 3.11 standard library and a custom lexical unit
+source_baseline: Official live documentation checked through 2026-07-22; offline examples use the Python 3.11 standard library and a custom lexical unit
 execution_verified: 2026-07-22
 content_origin: original
 content_status: dynamic

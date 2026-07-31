@@ -8,11 +8,10 @@ aliases:
   - Semantic Chunking
   - Structure-Aware Chunking
 source_checked: 2026-07-14
-source_baseline: Unstructured, LlamaIndex, and Anthropic official material plus
-  the original Late Chunking and RAPTOR papers, checked through 2026-07-14
+source_baseline: Unstructured, LlamaIndex, and Anthropic official material plus the original Late Chunking and RAPTOR papers, checked through 2026-07-14
 lang: en
 translation_key: Chunking策略/03-结构化与语义切分.md
-translation_source_hash: e5ff7e1f4f36f8d9e841b48fab2dcac45dea8fbb08eb90e8cb8616de213113f9
+translation_source_hash: 05bf239880d5b16be64d5db433d802d1d7b52bc102a674a5019b9d803dd7c7cf
 translation_route: zh-CN/Chunking策略/03-结构化与语义切分
 translation_default_route: zh-CN/Chunking策略/03-结构化与语义切分
 ---

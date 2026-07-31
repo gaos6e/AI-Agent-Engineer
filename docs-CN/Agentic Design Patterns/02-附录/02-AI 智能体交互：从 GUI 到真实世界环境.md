@@ -3,6 +3,7 @@ title: "附录 B：AI 智能体交互：从 GUI 到真实世界环境"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Appendix%20B%20-%20AI%20Agentic%20Interactions_%20From%20GUI%20to%20Real%20world%20environment.md"
 lang: zh-CN
 translation_key: Agentic Design Patterns/02-附录/02-AI 智能体交互：从 GUI 到真实世界环境.md
 translation_route: en/agentic-design-patterns/upstream-references/section-02/ai-gui-77c963b4

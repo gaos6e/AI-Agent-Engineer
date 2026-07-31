@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/16.函数使用进阶.md
 translation_route: zh-CN/Python基础/Day01-20/16.函数使用进阶
 translation_default_route: zh-CN/Python基础/Day01-20/16.函数使用进阶
-translation_source_hash: 095c001e4d24466845c46575044e39fa6b45e78d4d57e951eeb26d69dd0f53ea
+translation_source_hash: 06b59720babf552601086a1c50f2b210ee0e0191a9511bd1387b645422b9e35a
 ---
 
 # Python Fundamentals upstream reference

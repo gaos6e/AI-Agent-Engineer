@@ -3,11 +3,12 @@ title: "LangChain upstream reference — langchain / semantic-search"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/knowledge-base"
 lang: en
 translation_key: LangChain/02-LangChain/01-Semantic Search.md
 translation_route: zh-CN/LangChain/02-LangChain/01-Semantic-Search
 translation_default_route: zh-CN/LangChain/02-LangChain/01-Semantic-Search
-translation_source_hash: cf40709909254f115ff8c91ecfdf03f54b6c002e72af63d7ff59d3b69c8b919f
+translation_source_hash: 7a7d2c5810650e81a938b321a21358041e51312e8dd7d2e0714c83e2b137c1f7
 ---
 
 # LangChain upstream reference — langchain / semantic-search

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/07.分支和循环结构实战.md
 translation_route: zh-CN/Python基础/Day01-20/07.分支和循环结构实战
 translation_default_route: zh-CN/Python基础/Day01-20/07.分支和循环结构实战
-translation_source_hash: d27049ca0128b010a69d653e7e71312dcc059271081c8e1c193113384e298b87
+translation_source_hash: 51a931b644d44c3970952f22fafd59a7f789ce7548d7274b6a51f90f27622a8f
 ---
 
 # Python Fundamentals upstream reference

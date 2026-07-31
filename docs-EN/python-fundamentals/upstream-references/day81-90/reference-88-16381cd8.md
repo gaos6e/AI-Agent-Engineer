@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day81-90/88.神经网络模型.md
 translation_route: zh-CN/Python基础/Day81-90/88.神经网络模型
 translation_default_route: zh-CN/Python基础/Day81-90/88.神经网络模型
-translation_source_hash: 437304da290e1ba1ef2226c6320bde9fc3813eb63fdccccbdcfa585afa0c87ef
+translation_source_hash: 2bd0f3941298d9ddac020380b60affe6b022d5c5a798a7cf791c30d679393636
 ---
 
 # Python Fundamentals upstream reference

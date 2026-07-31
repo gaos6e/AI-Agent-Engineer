@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day21-30/24.Python读写Excel文件-1.md
 translation_route: zh-CN/Python基础/Day21-30/24.Python读写Excel文件-1
 translation_default_route: zh-CN/Python基础/Day21-30/24.Python读写Excel文件-1
-translation_source_hash: 816e56daf7857eb1b18010f229080b3384481c1c58e82c6e4e53e98fd344d8ba
+translation_source_hash: 5390a83f9811b8208aa70e77412d3820b9d6e0beab448c05c0c7e0624f70b5dd
 ---
 
 # Python Fundamentals upstream reference

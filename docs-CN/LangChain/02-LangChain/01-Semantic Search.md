@@ -3,6 +3,9 @@ title: "语义搜索"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://docs.langchain.com/oss/python/langchain/knowledge-base"
 lang: zh-CN
 translation_key: LangChain/02-LangChain/01-Semantic Search.md
 translation_route: en/langchain/upstream-references/langchain/semantic-search

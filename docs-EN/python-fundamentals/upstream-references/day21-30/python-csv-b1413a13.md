@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day21-30/23.Python读写CSV文件.md
 translation_route: zh-CN/Python基础/Day21-30/23.Python读写CSV文件
 translation_default_route: zh-CN/Python基础/Day21-30/23.Python读写CSV文件
-translation_source_hash: 270b11cddf635d60aee28699ba878e019e90788d38b6de3e1bd5c2be403ab8c9
+translation_source_hash: 9783eee3e03b65341bb55cd8af87e0be5a1d0b8d91dd2556bf8b2dc8d97f2627
 ---
 
 # Python Fundamentals upstream reference

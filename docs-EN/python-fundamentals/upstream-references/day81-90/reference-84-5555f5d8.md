@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day81-90/84.朴素贝叶斯算法.md
 translation_route: zh-CN/Python基础/Day81-90/84.朴素贝叶斯算法
 translation_default_route: zh-CN/Python基础/Day81-90/84.朴素贝叶斯算法
-translation_source_hash: 7803072f8912567e575ebc6f1faafa1f093116e7bd1165e706e23332880b2e3b
+translation_source_hash: b6013635a3d89aea8f7a37f030e2da5f4097f0c2cb9a582f2c4dc36a4cb1a978
 ---
 
 # Python Fundamentals upstream reference

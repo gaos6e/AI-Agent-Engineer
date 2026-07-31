@@ -3,6 +3,7 @@ title: "Handoffs：客户支持"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/multi-agent/handoffs-customer-support"
 lang: zh-CN
 translation_key: LangChain/04-Multi-agent/02-Handoffs Customer Support.md
 translation_route: en/langchain/upstream-references/multi-agent/handoffs-customer-support

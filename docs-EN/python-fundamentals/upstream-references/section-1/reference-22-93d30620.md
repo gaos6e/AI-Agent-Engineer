@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/接口文档参考示例.md
 translation_route: zh-CN/Python基础/番外篇/接口文档参考示例
 translation_default_route: zh-CN/Python基础/番外篇/接口文档参考示例
-translation_source_hash: 4785bfaefecc5735039d02576bc494bbb3ea8cad080637c7607d6716fe9c27c7
+translation_source_hash: 8b97c2d1ec3fa2b2a6af78b24478387f3cdecb8ad886420d3eff709a20fb19d2
 ---
 
 # Python Fundamentals upstream reference

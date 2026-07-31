@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/03.Python语言中的变量.md
 translation_route: zh-CN/Python基础/Day01-20/03.Python语言中的变量
 translation_default_route: zh-CN/Python基础/Day01-20/03.Python语言中的变量
-translation_source_hash: 5404bfc1569d56ef81366d663fbc57d22c366d722668b0b0137f933f14a4390e
+translation_source_hash: 334207d84928a5c8d2392f62d4ca577f5285ce8c6aa7cca44273d1be7b2766e9
 ---
 
 # Python Fundamentals upstream reference

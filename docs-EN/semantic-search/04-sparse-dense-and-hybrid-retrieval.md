@@ -8,8 +8,7 @@ aliases:
   - Hybrid recall
   - Hybrid Retrieval
 source_checked: 2026-07-14
-source_baseline: "Original BM25/RRF research; DPR/SPLADE papers; Elasticsearch
-  and Qdrant official hybrid-retrieval documentation through 2026-07-14"
+source_baseline: "Original BM25/RRF research; DPR/SPLADE papers; Elasticsearch and Qdrant official hybrid-retrieval documentation through 2026-07-14"
 lang: en
 translation_key: 语义搜索/04-稀疏稠密与混合检索.md
 translation_source_hash: fd1b6bc633a807677bf0b39099d67afeda4f9e2f96a5be65eac8407092a62e76

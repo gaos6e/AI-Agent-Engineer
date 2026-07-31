@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-01 / reference-01"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_preface/"
 lang: en
 translation_key: 深度学习/01-前言/01-前言.md
 translation_route: zh-CN/深度学习/01-前言/01-前言
 translation_default_route: zh-CN/深度学习/01-前言/01-前言
-translation_source_hash: cb9432c69980f97b4d6e87e4208bb329df16b1ecef76d51e5d444fafc8e4f9f1
+translation_source_hash: ce153d8d48e1b9408783bae9b33fb6c4f0817d96af5f3efbc9c7a9f165fad1eb
 ---
 
 # Deep Learning upstream reference — chapter-01 / reference-01

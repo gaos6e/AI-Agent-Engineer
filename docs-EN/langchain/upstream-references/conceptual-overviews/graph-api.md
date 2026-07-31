@@ -3,6 +3,7 @@ title: "LangChain upstream reference — conceptual-overviews / graph-api"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langgraph/graph-api"
 lang: en
 translation_key: LangChain/01-Conceptual Overviews/06-Graph API.md
 translation_route: zh-CN/LangChain/01-Conceptual-Overviews/06-Graph-API

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/我为什么选择了Python.md
 translation_route: zh-CN/Python基础/番外篇/我为什么选择了Python
 translation_default_route: zh-CN/Python基础/番外篇/我为什么选择了Python
-translation_source_hash: 5c6d56efe4b4d496760dc8f6f967a076b0588b80074d2fdfbf79f596d1832b96
+translation_source_hash: 219e98f2b4418ec194e43c9f6df627c7f70afa05167c699b2be547448a114677
 ---
 
 # Python Fundamentals upstream reference

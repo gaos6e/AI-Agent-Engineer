@@ -1,6 +1,5 @@
 ---
-title: "2026-07-20 Phase 10 Source, License, Route Metadata, and OpenAI Dynamic
-  Pages Record"
+title: "2026-07-20 Phase 10 Source, License, Route Metadata, and OpenAI Dynamic Pages Record"
 aliases:
   - Phase 10 optimization record
 tags:

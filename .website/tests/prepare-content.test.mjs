@@ -36,9 +36,11 @@ import {
 import {
   localMermaidCompiled,
   localMermaidSource,
+  localKatexResources,
   removeMermaidCdnPreconnect,
   secureMermaidCompiled,
   secureMermaidSource,
+  woff2OnlyKatexCss,
 } from "../scripts/bootstrap-runtime.mjs"
 import {
   countKatexErrorSpans,
@@ -86,6 +88,7 @@ test("known upstream reference paths fail closed without per-page provenance met
     "---",
     "content_origin: curated",
     "content_status: needs-review",
+    "source_checked: 2026-07-20",
     "source_url: https://modelcontextprotocol.io/docs/learn/architecture.md",
     "---",
     "# MCP 本地摘要",
@@ -114,6 +117,7 @@ test("known upstream reference paths fail closed without per-page provenance met
     "---",
     "content_origin: third-party",
     "content_status: needs-review",
+    "source_checked: 2026-07-20",
     "source_url: https://docs.langchain.com/oss/python/langchain/knowledge-base",
     "license: MIT",
     "---",
@@ -160,6 +164,9 @@ test("known upstream reference paths fail closed without per-page provenance met
     "third-party-reference-needs-review",
   )
   assert.match(needsReviewStub, /术语、事实、来源或示例质量问题/)
+  assert.match(needsReviewStub, /^content_status: "needs-review"$/m)
+  assert.match(needsReviewStub, /^source_checked: "2026-07-20"$/m)
+  assert.match(needsReviewStub, /^source_url: "https:\/\/docs\.langchain\.com\/oss\/python\/langchain\/knowledge-base"$/m)
   assert.doesNotMatch(needsReviewStub, /PRIVATE BROKEN BODY/)
 })
 
@@ -224,6 +231,30 @@ test("Quartz head drops the obsolete Mermaid cdnjs preconnect", () => {
   assert.match(patched, /fonts\.googleapis\.com/)
   assert.doesNotMatch(patched, /cdnjs\.cloudflare\.com/)
   assert.equal(removeMermaidCdnPreconnect(patched), patched)
+})
+
+test("KaTeX uses same-origin CSS and removes the optional remote copy script", () => {
+  const source = localKatexResources([
+    "externalResources() {",
+    "  return {",
+    '    css: [{ content: "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" }],',
+    "    js: [{",
+    '      src: "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/copy-tex.min.js",',
+    '      loadTime: "afterDOMReady",',
+    '      contentType: "external",',
+    "    },]",
+    "  }",
+    "}",
+  ].join("\n"))
+  assert.match(source, /externalResources\(ctx\)/)
+  assert.match(source, /static\/katex\/katex\.min\.css/)
+  assert.match(source, /js: \[\]/)
+  assert.doesNotMatch(source, /cdn\.jsdelivr\.net\/npm\/katex/)
+  assert.equal(localKatexResources(source), source)
+
+  const css = woff2OnlyKatexCss('src:url(fonts/a.woff2) format("woff2"),url(fonts/a.woff) format("woff"),url(fonts/a.ttf) format("truetype")}')
+  assert.match(css, /a\.woff2/)
+  assert.doesNotMatch(css, /a\.(?:woff|ttf)\)/)
 })
 
 test("content provenance metadata uses controlled values but remains gradual", () => {
@@ -979,6 +1010,15 @@ test("staged English pages each fingerprint their staged Chinese counterparts", 
   const stagedChinese = markdownSourcesFrom(path.join(GENERATED_ROOT, "content", "zh-CN"))
   const stagedEnglish = markdownSourcesFrom(path.join(GENERATED_ROOT, "content", "en"))
   assertTranslationPairs(stagedChinese, stagedEnglish)
+  const chinesePrivacy = stagedChinese.find((page) => page.relativePath === "隐私说明.md")?.markdown ?? ""
+  const englishPrivacy = stagedEnglish.find((page) => page.relativePath === "privacy.md")?.markdown ?? ""
+  assert.match(chinesePrivacy, /localStorage/)
+  assert.match(chinesePrivacy, /Supabase Free/)
+  assert.match(chinesePrivacy, /导出为 JSON/)
+  assert.doesNotMatch(chinesePrivacy, /^# /m)
+  assert.match(englishPrivacy, /translation_key: 隐私说明\.md/)
+  assert.match(englishPrivacy, /hosted Auth Email provider to remain disabled/)
+  assert.doesNotMatch(englishPrivacy, /^# /m)
 })
 
 test("English source language guard permits code literals but rejects untranslated prose", () => {

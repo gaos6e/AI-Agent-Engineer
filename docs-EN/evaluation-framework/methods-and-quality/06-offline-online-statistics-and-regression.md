@@ -9,8 +9,7 @@ tags:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: "NIST, Anthropic, OpenAI, and MLflow primary materials, plus
-  original work on paired resampling, through 2026-07-22"
+source_baseline: "NIST, Anthropic, OpenAI, and MLflow primary materials, plus original work on paired resampling, through 2026-07-22"
 lang: en
 translation_key: 评测体系/02-方法与质量/06-离线在线统计与回归.md
 translation_source_hash: ea7dd0c7e2e6b5aa28cc5a78286e635ab671f72b600dbd7d512524900af8eacb

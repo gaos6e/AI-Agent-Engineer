@@ -9,9 +9,7 @@ aliases:
   - Vector Database Consistency
   - Vector-store shards and replicas
 source_checked: 2026-07-22
-source_baseline: "Qdrant Distributed Deployment and Points current official
-  documentation, checked through 2026-07-22; general concepts are not equivalent
-  to its product guarantees"
+source_baseline: "Qdrant Distributed Deployment and Points current official documentation, checked through 2026-07-22; general concepts are not equivalent to its product guarantees"
 content_origin: original
 content_status: dynamic
 lang: en

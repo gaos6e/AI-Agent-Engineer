@@ -20,12 +20,10 @@ ai_learning_track_agent_platform_kind: core
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: "OpenTelemetry, W3C, Google SRE, Prometheus, and NIST primary
-  materials checked through 2026-07-22; the GenAI semantic-convention migration,
-  schema-version boundary, and component-stability boundary were reviewed."
+source_baseline: "OpenTelemetry, W3C, Google SRE, Prometheus, and NIST primary materials checked through 2026-07-22; the GenAI semantic-convention migration, schema-version boundary, and component-stability boundary were reviewed."
 lang: en
 translation_key: 运行监控/00-目录.md
-translation_source_hash: 1dca18ba8f4af792fd5facd64ad638df2f25abe6e760f970e64a24a370152306
+translation_source_hash: db99bad8ff9e9c7147eb6bf65d5939a7cb4e09976ec36e5474d6021615066824
 translation_route: zh-CN/运行监控/00-目录
 translation_default_route: zh-CN/运行监控/00-目录
 ---

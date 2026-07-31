@@ -3,11 +3,12 @@ title: "LangChain upstream reference — multi-agent / subagents-personal-assist
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/multi-agent/subagents-personal-assistant"
 lang: en
 translation_key: LangChain/04-Multi-agent/01-Subagents Personal Assistant.md
 translation_route: zh-CN/LangChain/04-Multi-agent/01-Subagents-Personal-Assistant
 translation_default_route: zh-CN/LangChain/04-Multi-agent/01-Subagents-Personal-Assistant
-translation_source_hash: f659710088761aa613a80c362ecf0938a7f8ccafc45b72b6d1960d90e7bccb26
+translation_source_hash: b8ea04ba1ae349d26b7abaaed559cd3fe79e3e7705586a76367a4de3bef06a75
 ---
 
 # LangChain upstream reference — multi-agent / subagents-personal-assistant

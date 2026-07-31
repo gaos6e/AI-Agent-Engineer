@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day61-65/62.用Python解析HTML页面-2.md
 translation_route: zh-CN/Python基础/Day61-65/62.用Python解析HTML页面-2
 translation_default_route: zh-CN/Python基础/Day61-65/62.用Python解析HTML页面-2
-translation_source_hash: 9f253f0e9ff030b892d9c0cab3e43324db899903045da1f34f5981f940bcaea4
+translation_source_hash: 9beb72970d12f54b9af9a5a683cb8ab352ef6544b3933878a987964fb5b6eb2f
 ---
 
 # Python Fundamentals upstream reference

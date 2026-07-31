@@ -3,14 +3,11 @@ title: "Zhipu GLM API Calls"
 source: https://docs.bigmodel.cn/cn/guide/develop/python/introduction
 source_checked: 2026-07-22
 source_baseline:
-  - Zhipu official Python SDK, model overview, streaming messages, tool calling,
-    and thinking mode
+  - Zhipu official Python SDK, model overview, streaming messages, tool calling, and thinking mode
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "The current official Python SDK and model overview were
-  checked with offline syntax review; no network call was made with real
-  credentials."
+verification_note: "The current official Python SDK and model overview were checked with offline syntax review; no network call was made with real credentials."
 tags: [ api, ai-api, glm, zhipu, python ]
 aliases: [ Zhipu API, BigModel API, Z.AI API ]
 lang: en

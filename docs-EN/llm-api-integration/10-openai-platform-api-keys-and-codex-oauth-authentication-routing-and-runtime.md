@@ -1,6 +1,5 @@
 ---
-title: "OpenAI Platform API Keys and Codex OAuth: Authentication, Routing, and
-  Runtime"
+title: "OpenAI Platform API Keys and Codex OAuth: Authentication, Routing, and Runtime"
 tags:
   - llm-api
   - openai
@@ -12,7 +11,7 @@ aliases:
   - OpenAI Authentication and Runtime Routing
 source_checked: 2026-07-22
 source_baseline:
-  - OpenAI API Overview: Authentication
+  - "OpenAI API Overview: Authentication"
   - OpenAI Workload Identity Federation
   - OpenAI Codex Authentication
   - OpenClaw OpenAI provider, OAuth, Models and Agent runtimes documentation
@@ -20,7 +19,7 @@ content_origin: original
 content_status: dynamic
 lang: en
 translation_key: LLM API集成/10-OpenAI Platform API Key 与 Codex OAuth：认证、路由与 Runtime.md
-translation_source_hash: 3078463965dcf362680c03b9a472059f0f299f701d617abca4267619fe723103
+translation_source_hash: b4da0243f6dad76b531c8fc213e114b4c6531fc6d1d2cbb48d912cb9c8e29fed
 translation_route: zh-CN/LLM-API集成/10-OpenAI-Platform-API-Key-与-Codex-OAuth：认证、路由与-Runtime
 translation_default_route: zh-CN/LLM-API集成/10-OpenAI-Platform-API-Key-与-Codex-OAuth：认证、路由与-Runtime
 ---

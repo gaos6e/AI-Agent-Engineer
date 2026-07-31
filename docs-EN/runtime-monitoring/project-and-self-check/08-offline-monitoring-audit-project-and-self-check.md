@@ -9,9 +9,7 @@ source_checked: 2026-07-22
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated
-source_baseline: "Python 3 standard-library offline fixtures and 45 unittest
-  cases; W3C, OpenTelemetry, and Google SRE materials checked through
-  2026-07-22."
+source_baseline: "Python 3 standard-library offline fixtures and 45 unittest cases; W3C, OpenTelemetry, and Google SRE materials checked through 2026-07-22."
 lang: en
 translation_key: 运行监控/03-项目与自测/08-离线监控审计项目与自测.md
 translation_source_hash: 88ab3330b1e1d9f4133862c7d278229c4257a3300ada455c27fc76f8c496e6e2

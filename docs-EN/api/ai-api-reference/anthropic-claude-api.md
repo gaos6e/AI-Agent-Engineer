@@ -3,18 +3,16 @@ title: "Anthropic Claude API Calls"
 source: https://platform.claude.com/docs/en/claude_api_primer
 source_checked: 2026-07-22
 source_baseline:
-  - Anthropic API usage primer, Python SDK, Messages tool handling, Model IDs
-    and versioning
+  - Anthropic API usage primer, Python SDK, Messages tool handling, Model IDs and versioning
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "The current Messages entry point, model-ID semantics, and
-  offline syntax were checked; no real credentials or network calls were used."
+verification_note: "The current Messages entry point, model-ID semantics, and offline syntax were checked; no real credentials or network calls were used."
 tags: [ api, ai-api, anthropic, claude, python ]
 aliases: [ Claude API, Anthropic API ]
 lang: en
 translation_key: API/AI API 调用/02-Anthropic Claude API.md
-translation_source_hash: 74b4cdbdc5c214c4525f18663065bfe43b3651a2ffa5d4669e10164d8387a9dc
+translation_source_hash: ca650030738ac145c5bc39fce0cb2218f28ffaa9cccde7e92c3958e7a5bc738a
 translation_route: zh-CN/API/AI-API-调用/02-Anthropic-Claude-API
 translation_default_route: zh-CN/API/AI-API-调用/02-Anthropic-Claude-API
 ---

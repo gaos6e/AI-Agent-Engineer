@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-19-16 / reference-01-16"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_appendix-tools-for-deep-learning/index.html"
 lang: en
 translation_key: 深度学习/19-16-附录：深度学习工具/01-16-附录：深度学习工具.md
 translation_route: zh-CN/深度学习/19-16-附录：深度学习工具/01-16-附录：深度学习工具
 translation_default_route: zh-CN/深度学习/19-16-附录：深度学习工具/01-16-附录：深度学习工具
-translation_source_hash: df9255a58351fb8c858b7a28b965b5e260ef0a69c412c836e029b199c9f90905
+translation_source_hash: c474c899c85c4ac817b7a6173b88fc445cb423716430851bdf4628e5ea037495
 ---
 
 # Deep Learning upstream reference — chapter-19-16 / reference-01-16

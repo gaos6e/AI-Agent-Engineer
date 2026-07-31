@@ -8,11 +8,10 @@ aliases:
   - Cross-encoder reranker
   - Cross Encoder Reranking
 source_checked: 2026-07-14
-source_baseline: BERT, monoT5, and RankT5 papers, plus Sentence Transformers and
-  Elasticsearch documentation, checked through 2026-07-14
+source_baseline: BERT, monoT5, and RankT5 papers, plus Sentence Transformers and Elasticsearch documentation, checked through 2026-07-14
 lang: en
 translation_key: Reranking/02-Cross-Encoder重排.md
-translation_source_hash: b5b4fcbeaa988b9ec8bfeb116a37dc5b949d991c2702a12a129485c631909600
+translation_source_hash: b248409c6d7fec9c783753fb4360ac236f3ac3cfbc49b18d89b49056bf5b4218
 translation_route: zh-CN/Reranking/02-Cross-Encoder重排
 translation_default_route: zh-CN/Reranking/02-Cross-Encoder重排
 ---

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/04.Python语言中的运算符.md
 translation_route: zh-CN/Python基础/Day01-20/04.Python语言中的运算符
 translation_default_route: zh-CN/Python基础/Day01-20/04.Python语言中的运算符
-translation_source_hash: 1e162631aead41098f5990b92a2631befd5b2a5c1cec5b9abf749f187362f61e
+translation_source_hash: 7c94b302327a96ad86765eb64967cb904009c1c372667a60fdde654ccfb02239
 ---
 
 # Python Fundamentals upstream reference

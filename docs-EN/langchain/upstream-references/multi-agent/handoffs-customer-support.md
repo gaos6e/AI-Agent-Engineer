@@ -3,11 +3,12 @@ title: "LangChain upstream reference — multi-agent / handoffs-customer-support
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/multi-agent/handoffs-customer-support"
 lang: en
 translation_key: LangChain/04-Multi-agent/02-Handoffs Customer Support.md
 translation_route: zh-CN/LangChain/04-Multi-agent/02-Handoffs-Customer-Support
 translation_default_route: zh-CN/LangChain/04-Multi-agent/02-Handoffs-Customer-Support
-translation_source_hash: 4c3c74bb79fdd0c4e3c17c9ac4bf65e23ce6ffe82104cb17fc6efb072fb7a0b8
+translation_source_hash: f5a922ff6f93c03e23722e639faf1411f5d56efc1ac9a31f6643ded366e2d946
 ---
 
 # LangChain upstream reference — multi-agent / handoffs-customer-support

@@ -3,11 +3,12 @@ title: "LangChain upstream reference — conceptual-overviews / memory"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/concepts/memory"
 lang: en
 translation_key: LangChain/01-Conceptual Overviews/04-Memory.md
 translation_route: zh-CN/LangChain/01-Conceptual-Overviews/04-Memory
 translation_default_route: zh-CN/LangChain/01-Conceptual-Overviews/04-Memory
-translation_source_hash: 5dd21dcbd65e0b071820937d668e1a2d90c4c92073491472650b5518e3f7095b
+translation_source_hash: 79ffa50ad8e365b8b93e0b33fea34e0a89924c63805b760715547c966a88f0bc
 ---
 
 # LangChain upstream reference — conceptual-overviews / memory

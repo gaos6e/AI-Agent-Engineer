@@ -11,7 +11,7 @@ aliases:
   - OpenAI 认证与 Runtime 路由
 source_checked: 2026-07-22
 source_baseline:
-  - OpenAI API Overview: Authentication
+  - "OpenAI API Overview: Authentication"
   - OpenAI Workload Identity Federation
   - OpenAI Codex Authentication
   - OpenClaw OpenAI provider, OAuth, Models and Agent runtimes documentation

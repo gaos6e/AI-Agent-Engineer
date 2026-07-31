@@ -3,11 +3,12 @@ title: "Model Context Protocol upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://modelcontextprotocol.io/docs/learn/architecture.md"
 lang: en
 translation_key: MCP/02-了解 MCP/01-MCP 架构概览.md
 translation_route: zh-CN/MCP/02-了解-MCP/01-MCP-架构概览
 translation_default_route: zh-CN/MCP/02-了解-MCP/01-MCP-架构概览
-translation_source_hash: 7e2c79bb325ac1aabcfd67ffd05d6cef6b61cf3870cb1be4d8a6249926bdbe03
+translation_source_hash: 53261e328b50b1795fc6efea63621d5d628e98adc0ddb4134db9f47f2b688906
 ---
 
 # Model Context Protocol upstream reference

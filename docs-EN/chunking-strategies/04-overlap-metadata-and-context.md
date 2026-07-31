@@ -9,8 +9,7 @@ aliases:
   - Chunk Overlap
   - Chunk Metadata
 source_checked: 2026-07-14
-source_baseline: Unstructured, Azure AI Search, and Anthropic official material
-  checked through 2026-07-14
+source_baseline: Unstructured, Azure AI Search, and Anthropic official material checked through 2026-07-14
 lang: en
 translation_key: Chunking策略/04-Overlap元数据与上下文.md
 translation_source_hash: 718b054fb882d2990801472d742207113bcdcdd0231193b8b64e1a5f39a7c952

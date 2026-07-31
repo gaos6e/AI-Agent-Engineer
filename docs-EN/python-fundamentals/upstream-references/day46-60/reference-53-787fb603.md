@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/53.前后端分离开发入门.md
 translation_route: zh-CN/Python基础/Day46-60/53.前后端分离开发入门
 translation_default_route: zh-CN/Python基础/Day46-60/53.前后端分离开发入门
-translation_source_hash: 2d5ef4420928bd190f79b7448588c744db336d99f8ea400c5f6fa47f4c911b2f
+translation_source_hash: dbbff47513f23ca97aee63ab4ba23745b5b57a066347d826511075b050879ce2
 ---
 
 # Python Fundamentals upstream reference

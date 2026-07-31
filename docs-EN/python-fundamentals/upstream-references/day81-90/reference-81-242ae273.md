@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day81-90/81.浅谈机器学习.md
 translation_route: zh-CN/Python基础/Day81-90/81.浅谈机器学习
 translation_default_route: zh-CN/Python基础/Day81-90/81.浅谈机器学习
-translation_source_hash: 6cfb73ac5eab61ed8f28834c8735f9f73b33bf31b15840ff18e62ac2ef487e02
+translation_source_hash: 596fcdc7582c4b84e151a5a5df6600cd98d53f92b16dfc8ed61097df546941fa
 ---
 
 # Python Fundamentals upstream reference

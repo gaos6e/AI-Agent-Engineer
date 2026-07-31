@@ -10,9 +10,7 @@ tags:
 source_checked: 2026-07-21
 content_origin: original
 content_status: dynamic
-source_baseline: "NIST, MLPerf, and HELM official materials plus original
-  Benchmark papers through 2026-07-21; HELM maintenance-mode status was
-  verified"
+source_baseline: "NIST, MLPerf, and HELM official materials plus original Benchmark papers through 2026-07-21; HELM maintenance-mode status was verified"
 ai_learning_stage: 7. Production, Evaluation, and Governance
 ai_learning_order: 42
 ai_learning_schema: 2

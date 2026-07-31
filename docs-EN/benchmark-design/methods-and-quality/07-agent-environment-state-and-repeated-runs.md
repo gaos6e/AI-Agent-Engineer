@@ -10,12 +10,10 @@ tags:
 source_checked: 2026-07-21
 content_origin: original
 content_status: validated
-source_baseline: "Anthropic and OpenAI primary Agent-evaluation materials plus
-  original papers for SWE-bench, WebArena, OSWorld, and tau-bench through
-  2026-07-21"
+source_baseline: "Anthropic and OpenAI primary Agent-evaluation materials plus original papers for SWE-bench, WebArena, OSWorld, and tau-bench through 2026-07-21"
 lang: en
 translation_key: Benchmark设计/02-方法与质量/07-Agent环境状态与多次运行.md
-translation_source_hash: fb51ee5ded0f0dda15b8ed4bc1b562a232cb43cc67c7a76eb1151ec2ea3666f6
+translation_source_hash: 1db7b94e1bac3444d3ea76fd9383730eca65116d6c23848b4bfdbfbf85b77641
 translation_route: zh-CN/Benchmark设计/02-方法与质量/07-Agent环境状态与多次运行
 translation_default_route: zh-CN/Benchmark设计/02-方法与质量/07-Agent环境状态与多次运行
 ---

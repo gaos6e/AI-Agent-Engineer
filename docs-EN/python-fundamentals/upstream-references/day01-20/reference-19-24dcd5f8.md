@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/19.面向对象编程进阶.md
 translation_route: zh-CN/Python基础/Day01-20/19.面向对象编程进阶
 translation_default_route: zh-CN/Python基础/Day01-20/19.面向对象编程进阶
-translation_source_hash: 3a500778ffc9952a63206b1a897746d0babd6e43dd2c75ce6d5c2493f5bb838d
+translation_source_hash: 989032ff4ad62b1f1edda4b58acfa39eecffc6c5a6a2f3c492fd0deea234f5ef
 ---
 
 # Python Fundamentals upstream reference

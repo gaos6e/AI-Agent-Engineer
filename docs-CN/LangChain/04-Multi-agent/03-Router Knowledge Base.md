@@ -3,6 +3,7 @@ title: "Router：知识库"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/multi-agent/router-knowledge-base"
 lang: zh-CN
 translation_key: LangChain/04-Multi-agent/03-Router Knowledge Base.md
 translation_route: en/langchain/upstream-references/multi-agent/router-knowledge-base

@@ -15,7 +15,8 @@ import {
   getSiteLocale,
   manifestPathFor,
 } from "../config/site-locales.mjs"
-import { scanPublicRepository } from "./scan-public-repository.mjs"
+import { ALLOWED_WORKFLOW_FILES, scanPublicRepository } from "./scan-public-repository.mjs"
+import { validateFreshnessContract } from "./check-freshness.mjs"
 
 const execFileAsync = promisify(execFile)
 const PROJECT_ROOT = path.resolve(WEBSITE_ROOT, "..")
@@ -110,7 +111,11 @@ async function copyWebsiteSource(destination) {
     const output = path.join(target, relative)
     assertInside(WEBSITE_ROOT, source, "Website source path")
     assertInside(target, output, "Website export path")
-    await cp(source, output, { recursive: true, force: true })
+    await cp(source, output, {
+      recursive: true,
+      force: true,
+      filter: (candidate) => path.basename(candidate) !== "__pycache__" && !/\.py[cod]$/i.test(candidate),
+    })
   }
 }
 
@@ -129,15 +134,21 @@ async function copyPublicSnapshot(destination, locale, generatedPages) {
 }
 
 async function copyRepositoryFiles(destination) {
-  const workflowTarget = path.join(destination, ".github", "workflows", "deploy-pages.yml")
-  await mkdir(path.dirname(workflowTarget), { recursive: true })
-  await cp(
-    path.join(PROJECT_ROOT, ".github", "workflows", "deploy-pages.yml"),
-    workflowTarget,
-    { force: true },
-  )
+  for (const relative of ALLOWED_WORKFLOW_FILES) {
+    const workflowTarget = path.join(destination, ...relative.split("/"))
+    await mkdir(path.dirname(workflowTarget), { recursive: true })
+    await cp(path.join(PROJECT_ROOT, ...relative.split("/")), workflowTarget, { force: true })
+  }
   for (const relative of ["README.md", ".gitignore"]) {
     await cp(path.join(PROJECT_ROOT, relative), path.join(destination, relative), { force: true })
+  }
+  const supabaseTarget = path.join(destination, "supabase")
+  await mkdir(supabaseTarget, { recursive: true })
+  for (const relative of [".gitignore", "config.toml", "seed.sql", "README.md", "ROLLBACK.md", "migrations", "functions"]) {
+    await cp(path.join(PROJECT_ROOT, "supabase", relative), path.join(supabaseTarget, relative), {
+      recursive: true,
+      force: true,
+    })
   }
 }
 
@@ -159,6 +170,7 @@ export async function exportPublicRepository(destinationArgument) {
   if (!destinationArgument) throw new Error("Usage: npm run export:repo -- <clone-directory>")
   const destination = path.resolve(destinationArgument)
   await assertPublicationClone(destination)
+  await validateFreshnessContract()
   await prepareContent()
   const manifests = new Map(await Promise.all(SITE_LOCALE_IDS.map(async (locale) => [
     locale,

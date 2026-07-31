@@ -3,6 +3,7 @@ title: "Python参考书籍"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/%E7%95%AA%E5%A4%96%E7%AF%87/Python%E5%8F%82%E8%80%83%E4%B9%A6%E7%B1%8D.md"
 lang: zh-CN
 translation_key: Python基础/番外篇/Python参考书籍.md
 translation_route: en/python-fundamentals/upstream-references/section-1/python-9ea94e52

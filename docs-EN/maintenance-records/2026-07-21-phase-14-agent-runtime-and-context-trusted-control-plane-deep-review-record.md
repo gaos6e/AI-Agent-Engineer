@@ -1,6 +1,5 @@
 ---
-title: "2026-07-21 Phase 14 Agent Runtime and Context Trusted Control Plane Deep
-  Review Record"
+title: "2026-07-21 Phase 14 Agent Runtime and Context Trusted Control Plane Deep Review Record"
 aliases:
   - Phase 14 optimization record
 tags:

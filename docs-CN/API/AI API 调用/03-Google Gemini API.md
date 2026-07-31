@@ -3,8 +3,7 @@ title: "Google Gemini API 调用（Interactions 与 GenerateContent）"
 source: https://ai.google.dev/gemini-api/docs/get-started
 source_checked: 2026-07-22
 source_baseline:
-  - Gemini API Getting started、Interactions overview、Interactions
-    migration、Gemini 3.5 GenerateContent migration
+  - Gemini API Getting started、Interactions overview、Interactions migration、Gemini 3.5 GenerateContent migration
 content_origin: curated
 content_status: dynamic
 execution_verified: false

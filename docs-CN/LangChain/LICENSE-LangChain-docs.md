@@ -3,6 +3,7 @@ title: "LangChain docs MIT License"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://raw.githubusercontent.com/langchain-ai/docs/main/LICENSE"
 lang: zh-CN
 translation_key: LangChain/LICENSE-LangChain-docs.md
 translation_route: en/langchain/upstream-references/license-langchain-docs

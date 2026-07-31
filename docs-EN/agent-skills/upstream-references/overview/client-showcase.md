@@ -3,11 +3,12 @@ title: "Agent Skills upstream reference — overview / client-showcase"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/clients.md"
 lang: en
 translation_key: Agent Skills/01-概览/03-Client Showcase.md
 translation_route: zh-CN/Agent-Skills/01-概览/03-Client-Showcase
 translation_default_route: zh-CN/Agent-Skills/01-概览/03-Client-Showcase
-translation_source_hash: 77cac34e4b0ae4454276478ec5fdc3a7ce1bdc421bc35c1b117b793abe1a52d0
+translation_source_hash: b43a1a1d1d2bc26447d1f445d55c575022f48355807908189c65fec8359b3aeb
 ---
 
 # Agent Skills upstream reference — overview / client-showcase

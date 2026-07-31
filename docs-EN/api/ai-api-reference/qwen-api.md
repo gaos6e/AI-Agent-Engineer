@@ -3,14 +3,11 @@ title: "Qwen API Calls"
 source: https://help.aliyun.com/zh/model-studio/first-api-call-to-qwen
 source_checked: 2026-07-22
 source_baseline:
-  - Model Studio first Qwen API call, text-generation models, structured output,
-    and tool calling
+  - Model Studio first Qwen API call, text-generation models, structured output, and tool calling
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "Current model recommendations, capability matrix, and
-  primary call paths were checked with offline syntax validation; no real
-  credentials or network calls were used."
+verification_note: "Current model recommendations, capability matrix, and primary call paths were checked with offline syntax validation; no real credentials or network calls were used."
 tags: [ api, ai-api, qwen, dashscope, python ]
 aliases: [ Qwen API, DashScope API ]
 lang: en

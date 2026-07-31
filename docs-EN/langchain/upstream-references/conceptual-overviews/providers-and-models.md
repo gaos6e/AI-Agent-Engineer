@@ -3,11 +3,12 @@ title: "LangChain upstream reference — conceptual-overviews / providers-and-mo
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/concepts/providers-and-models"
 lang: en
 translation_key: LangChain/01-Conceptual Overviews/02-Providers and Models.md
 translation_route: zh-CN/LangChain/01-Conceptual-Overviews/02-Providers-and-Models
 translation_default_route: zh-CN/LangChain/01-Conceptual-Overviews/02-Providers-and-Models
-translation_source_hash: a884eaf2042b2326710bef8e5d8ec0ee702ed5c13fbde5ecb3cedfcf4c0dd507
+translation_source_hash: 4357766c2c260c86bd0b119ae90e8a3fd2d3f990c2b13120f471b76e56f710e4
 ---
 
 # LangChain upstream reference — conceptual-overviews / providers-and-models

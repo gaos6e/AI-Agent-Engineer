@@ -3,6 +3,7 @@ title: "Canvas的使用场景"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/%E7%95%AA%E5%A4%96%E7%AF%87/Canvas%E7%9A%84%E4%BD%BF%E7%94%A8%E5%9C%BA%E6%99%AF.md"
 lang: zh-CN
 translation_key: Python基础/番外篇/Canvas的使用场景.md
 translation_route: en/python-fundamentals/upstream-references/section-1/canvas-a903ef21

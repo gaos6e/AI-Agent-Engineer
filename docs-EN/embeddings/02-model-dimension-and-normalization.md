@@ -9,11 +9,10 @@ aliases:
   - Embedding model selection
   - Embedding space contract
 source_checked: 2026-07-22
-source_baseline: Sentence Transformers, MTEB, OpenAI, Gemini, Cohere official
-  documentation, and the original Matryoshka paper, checked through 2026-07-22
+source_baseline: Sentence Transformers, MTEB, OpenAI, Gemini, Cohere official documentation, and the original Matryoshka paper, checked through 2026-07-22
 lang: en
 translation_key: Embedding/02-模型维度与归一化选择.md
-translation_source_hash: 098b7dc13477c1555aafb99e0c9b29372af670ad3297426aea42436dc850447b
+translation_source_hash: 53f11478837c1f832aac4bd95759979c88a346f6af45578ae138637e80a3b8f8
 translation_route: zh-CN/Embedding/02-模型维度与归一化选择
 translation_default_route: zh-CN/Embedding/02-模型维度与归一化选择
 ---

@@ -25,6 +25,26 @@ translation_default_route: zh-CN/LLM-API集成/09-OpenAI-Responses-API常见用�
 
 Responses API 是 OpenAI 面向新项目推荐的统一生成接口。一次请求可以接收文本或图像，返回文本、结构化结果或工具调用，并可通过 `previous_response_id`、手动 history 或 Conversations API 保持上下文。它不是“自动替你执行业务操作”的框架：模型提出 function call 后，仍必须由你的服务端验证、授权、执行并把结果回传。
 
+## `client.responses` 常用操作
+
+`client.responses` 是 SDK 中操作 Responses API 的对象。`parse` 是在普通响应请求之上增加结构化输出解析的辅助方法；`response` 只是接收其返回值的变量名。
+
+| 调用 | 作用 | 适用场景 |
+| --- | --- | --- |
+| `client.responses.create(...)` | 创建一次模型响应 | 普通非流式调用；`stream=True` 时也从这里发起流式请求 |
+| `client.responses.parse(...)` | 创建响应并按 Pydantic 类型自动解析结构化输出 | 程序需要可靠读取固定字段 |
+| `client.responses.stream(...)` | 使用 SDK 的流式辅助接口接收响应 | 需要逐步处理流式事件 |
+| `client.responses.retrieve(response_id)` | 按 ID 取回已存储的响应 | 后续查询已完成或后台任务的结果 |
+| `client.responses.delete(response_id)` | 删除已存储的响应 | 不再需要保留该响应时 |
+| `client.responses.cancel(response_id)` | 取消后台响应 | 仅适用于以 `background=True` 创建且仍在运行的响应 |
+| `client.responses.compact(...)` | 压缩长会话上下文 | 长对话接近上下文窗口时 |
+| `client.responses.connect(...)` | 建立持久 Responses API WebSocket 连接 | 需要通过 WebSocket 发送请求并持续接收事件 |
+| `client.responses.input_items.list(...)` | 列出响应的输入项 | 检查某个已存储响应的输入 |
+| `client.responses.input_tokens.count(...)` | 估算输入 token 数 | 发送请求前预估上下文长度或成本 |
+
+> [!note]
+> `input_items` 和 `input_tokens` 是 `client.responses` 下的子资源，不是 `Responses` 类本身的方法；上表写的是实际调用路径。不同 SDK 版本可能增减辅助方法，部署时仍应以项目锁定的版本为准。
+
 ## 先建立全局心智模型
 
 一次 Responses 调用可以简化为：

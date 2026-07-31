@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/14.函数和模块.md
 translation_route: zh-CN/Python基础/Day01-20/14.函数和模块
 translation_default_route: zh-CN/Python基础/Day01-20/14.函数和模块
-translation_source_hash: 2c8282df71d7d8431f61136560a78b15102298f84e1642d05ad2ebf3e094f404
+translation_source_hash: 030e09d0244c8b4d99f788c7c3fde4d04f02f796d10a817120be718d5ec0fc32
 ---
 
 # Python Fundamentals upstream reference

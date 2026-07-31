@@ -7,16 +7,13 @@ tags:
 aliases:
   - Toy Vector Store Project
 source_checked: 2026-07-22
-source_baseline: "This knowledge base's teaching implementation and tests;
-  Faiss, pgvector, Qdrant, and PostgreSQL official material, checked through
-  2026-07-22; 41 unittest cases were verified in normal and -O modes with -W
-  error"
+source_baseline: "This knowledge base's teaching implementation and tests; Faiss, pgvector, Qdrant, and PostgreSQL official material, checked through 2026-07-22; 41 unittest cases were verified in normal and -O modes with -W error"
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated
 lang: en
 translation_key: 向量数据库/08-项目-玩具向量存储.md
-translation_source_hash: 5add170cb0c3d6e17ecf4c9a4a725c9186bdfc55256a150724509271ea90bc5f
+translation_source_hash: b7c21d60c3ec642607ffee6bf46a17889782c15cc1b9a58e3752ff8faef741e0
 translation_route: zh-CN/向量数据库/08-项目-玩具向量存储
 translation_default_route: zh-CN/向量数据库/08-项目-玩具向量存储
 ---

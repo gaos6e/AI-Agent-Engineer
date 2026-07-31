@@ -3,6 +3,7 @@ title: "Python之禅的最佳翻译"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/%E7%95%AA%E5%A4%96%E7%AF%87/Python%E4%B9%8B%E7%A6%85%E7%9A%84%E6%9C%80%E4%BD%B3%E7%BF%BB%E8%AF%91.md"
 lang: zh-CN
 translation_key: Python基础/番外篇/Python之禅的最佳翻译.md
 translation_route: en/python-fundamentals/upstream-references/section-1/python-821c4e68

@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-14-11 / reference-06-11-5"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_optimization/minibatch-sgd.html"
 lang: en
 translation_key: 深度学习/14-11-优化算法/06-11.5-小批量随机梯度下降.md
 translation_route: zh-CN/深度学习/14-11-优化算法/06-11.5-小批量随机梯度下降
 translation_default_route: zh-CN/深度学习/14-11-优化算法/06-11.5-小批量随机梯度下降
-translation_source_hash: 6301d6e2a49b4a1ec46347029d85b74d26904a7e4ef5769facdcc66c3d3af026
+translation_source_hash: c21fe667c13daf618519981f52b6bc3b202930ef4e3e9058af0101854e822dff
 ---
 
 # Deep Learning upstream reference — chapter-14-11 / reference-06-11-5

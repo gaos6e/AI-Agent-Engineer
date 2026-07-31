@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day61-65/64.使用Selenium抓取网页动态内容.md
 translation_route: zh-CN/Python基础/Day61-65/64.使用Selenium抓取网页动态内容
 translation_default_route: zh-CN/Python基础/Day61-65/64.使用Selenium抓取网页动态内容
-translation_source_hash: 1aefb7d33daccbd0f8aee59014a1a95cf64f9d58918a61e30d9a9fddf945f8cb
+translation_source_hash: 4ae05814b2a1e71279d0bf7233fb9b9ccd34db72c3c04c8c1fa02900a1568a97
 ---
 
 # Python Fundamentals upstream reference

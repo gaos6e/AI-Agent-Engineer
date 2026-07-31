@@ -3,6 +3,7 @@ title: "Python学习资源汇总"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/Python%E5%AD%A6%E4%B9%A0%E8%B5%84%E6%BA%90%E6%B1%87%E6%80%BB.md"
 lang: zh-CN
 translation_key: Python基础/Python学习资源汇总.md
 translation_route: en/python-fundamentals/upstream-references/python-2f46657e

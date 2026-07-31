@@ -10,9 +10,7 @@ aliases:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: Original RAG/DPR/BEIR/Self-RAG/RAGAS/ARES/Lost in the Middle
-  papers; W3C PROV/Web Annotation; RFC 8785; JSON Schema 2020-12; and official
-  NIST AI RMF Playbook and OWASP GenAI/RAG Security resources through 2026-07-22
+source_baseline: Original RAG/DPR/BEIR/Self-RAG/RAGAS/ARES/Lost in the Middle papers; W3C PROV/Web Annotation; RFC 8785; JSON Schema 2020-12; and official NIST AI RMF Playbook and OWASP GenAI/RAG Security resources through 2026-07-22
 ai_learning_stage: 4. RAG and Knowledge Bases
 ai_learning_order: 29
 ai_learning_schema: 2
@@ -24,7 +22,7 @@ ai_learning_track_rag_order: 1200
 ai_learning_track_rag_kind: core
 lang: en
 translation_key: RAG/00-目录.md
-translation_source_hash: 56d57310b6bc354679d33592a8a953a06c91067cefc5f7f0ee5fb222ce6feac3
+translation_source_hash: c3f31c6010b40eab366ecf446e07b3888cbdd78afb107ceffe8b278b3b46d9aa
 translation_route: zh-CN/RAG/00-目录
 translation_default_route: zh-CN/RAG/00-目录
 ---

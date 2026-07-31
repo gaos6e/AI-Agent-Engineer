@@ -1,0 +1,218 @@
+.aae-account {
+  width: min(92vw, 40rem);
+  max-height: 88vh;
+  padding: 0;
+  border: 1px solid var(--aae-hairline);
+  border-radius: var(--aae-radius-lg);
+  background: var(--aae-canvas);
+  color: var(--aae-ink-soft);
+  box-shadow: 0 1.5rem 5rem rgba(0, 0, 0, 0.24);
+}
+
+.aae-account::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.aae-account [hidden],
+.aae-progress [hidden] {
+  display: none !important;
+}
+
+.aae-account__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem 1.35rem;
+  border-bottom: 1px solid var(--aae-hairline);
+}
+
+.aae-account__head > div {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.aae-account__head span,
+.aae-progress > div:first-child > span {
+  color: var(--aae-ink);
+  font: 700 0.72rem/1 var(--aae-font-mono);
+  letter-spacing: 0.09em;
+}
+
+.aae-account h2,
+.aae-progress h2 {
+  margin: 0;
+  color: var(--aae-ink);
+  font-family: var(--aae-font-display);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.aae-account__head > button {
+  width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.4rem;
+}
+
+.aae-account > section,
+.aae-account > p {
+  margin: 0;
+  padding: 1.25rem 1.35rem;
+}
+
+.aae-account > section {
+  display: grid;
+  gap: 1rem;
+}
+
+.aae-account label,
+.aae-account legend {
+  color: var(--aae-ink);
+  font-weight: 650;
+}
+
+.aae-account input,
+.aae-account select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--aae-hairline);
+  border-radius: var(--aae-radius-sm);
+  background: var(--aae-canvas);
+  color: var(--aae-ink);
+  font: 1rem/1 var(--aae-font-sans);
+  box-sizing: border-box;
+}
+
+.aae-account button,
+.aae-progress button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--aae-hairline);
+  border-radius: var(--aae-pill);
+  background: var(--aae-canvas);
+  color: var(--aae-ink);
+  font: 650 0.94rem/1 var(--aae-font-sans);
+  cursor: pointer;
+}
+
+.aae-account button:hover,
+.aae-progress button:hover,
+.aae-progress button[aria-pressed="true"] {
+  border-color: var(--aae-ink);
+  background: var(--aae-ink);
+  color: var(--aae-canvas);
+}
+
+.aae-account button:disabled,
+.aae-progress button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.aae-account form,
+.aae-account fieldset {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--aae-hairline);
+  border-radius: var(--aae-radius-sm);
+}
+
+.aae-account fieldset {
+  border-color: color-mix(in srgb, #b3261e 45%, var(--aae-hairline));
+}
+
+.aae-account__row,
+.aae-account form > div,
+.aae-account__actions,
+.aae-progress__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.aae-account__row > :first-child,
+.aae-account form > div > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.aae-account__actions {
+  flex-wrap: wrap;
+}
+
+.aae-account__unavailable {
+  background: var(--aae-cream);
+  color: #201b10;
+}
+
+.aae-account__status {
+  min-height: 1.5rem;
+  border-top: 1px solid var(--aae-hairline);
+  font-size: 0.92rem;
+}
+
+.aae-account__privacy {
+  border-top: 1px solid var(--aae-hairline);
+  text-align: right;
+}
+
+.aae-account__privacy a {
+  color: var(--aae-ink);
+  font-weight: 650;
+}
+
+.aae-account__status[data-state="error"],
+.aae-progress output[data-state="error"] {
+  color: #b3261e;
+}
+
+.aae-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  margin: 0 0 1.5rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--aae-hairline);
+  border-radius: var(--aae-radius-lg);
+  background: var(--aae-surface-soft);
+}
+
+.aae-progress > div:first-child {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.aae-progress h2 {
+  font-size: 1.25rem;
+}
+
+.aae-progress p,
+.aae-progress output {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.aae-progress output:not(:empty) {
+  display: block;
+}
+
+@media (max-width: 700px) {
+  .aae-account__row,
+  .aae-account form > div,
+  .aae-progress,
+  .aae-progress__actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .aae-progress__actions {
+    width: 100%;
+  }
+}

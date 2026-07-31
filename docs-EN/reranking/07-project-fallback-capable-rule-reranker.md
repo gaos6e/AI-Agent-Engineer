@@ -11,13 +11,10 @@ source_checked: 2026-07-22
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated
-source_baseline: Teaching implementation and tests in this course, the BERT
-  reranking paper, and current official reranking documentation, checked through
-  2026-07-22; 30 unittest cases verified in normal, -O, -W error, and -O -W
-  error modes
+source_baseline: Teaching implementation and tests in this course, the BERT reranking paper, and current official reranking documentation, checked through 2026-07-22; 30 unittest cases verified in normal, -O, -W error, and -O -W error modes
 lang: en
 translation_key: Reranking/07-项目-可降级规则重排器.md
-translation_source_hash: 56a275b1ccb8fec01055ee49530d1df87222a0fece7000caa7410fc3b94f9c74
+translation_source_hash: 54bf0fa59209fa3c813a9961b90112ca16617075e785865594a28766892e1230
 translation_route: zh-CN/Reranking/07-项目-可降级规则重排器
 translation_default_route: zh-CN/Reranking/07-项目-可降级规则重排器
 ---

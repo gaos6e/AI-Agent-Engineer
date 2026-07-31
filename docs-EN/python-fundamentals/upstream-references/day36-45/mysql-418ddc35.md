@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day36-45/36.关系型数据库和MySQL概述.md
 translation_route: zh-CN/Python基础/Day36-45/36.关系型数据库和MySQL概述
 translation_default_route: zh-CN/Python基础/Day36-45/36.关系型数据库和MySQL概述
-translation_source_hash: da1a122eb4e5d200110adc57f13d3e0bdbd558dde0206c8570362d091c0484a4
+translation_source_hash: f28491c6d1a442d35bc38e1f140dda67d965cad832e0797696c86d0337a7f7cc
 ---
 
 # Python Fundamentals upstream reference

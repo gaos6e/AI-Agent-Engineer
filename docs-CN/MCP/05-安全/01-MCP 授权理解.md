@@ -3,6 +3,9 @@ title: "MCP 授权理解"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://modelcontextprotocol.io/docs/tutorials/security/authorization.md"
 lang: zh-CN
 translation_key: MCP/05-安全/01-MCP 授权理解.md
 translation_route: en/mcp/upstream-references/section-05/mcp-81f62b4a

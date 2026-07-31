@@ -1,6 +1,5 @@
 ---
-title: "2026-07-22 Phase 22 Deep Review Record: Realtime, Environment, and
-  Multi-Agent Control Plane"
+title: "2026-07-22 Phase 22 Deep Review Record: Realtime, Environment, and Multi-Agent Control Plane"
 aliases:
   - Phase 22 optimization record
 tags:

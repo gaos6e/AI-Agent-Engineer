@@ -8,8 +8,7 @@ aliases:
   - Vector Database Selection
   - Vector-store selection
 source_checked: 2026-07-22
-source_baseline: "Faiss, pgvector, Qdrant, and PostgreSQL official material,
-  checked through 2026-07-22"
+source_baseline: "Faiss, pgvector, Qdrant, and PostgreSQL official material, checked through 2026-07-22"
 lang: en
 translation_key: 向量数据库/07-选型与基准评测.md
 translation_source_hash: 4fa90cf542836c58b6cf58c1443f363b2d891e022a7cea984a534ae5039d7e7e

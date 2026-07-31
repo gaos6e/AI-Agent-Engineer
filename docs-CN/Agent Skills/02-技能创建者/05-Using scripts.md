@@ -3,6 +3,7 @@ title: "在技能中使用脚本"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/skill-creation/using-scripts.md"
 lang: zh-CN
 translation_key: Agent Skills/02-技能创建者/05-Using scripts.md
 translation_route: en/agent-skills/upstream-references/skill-authors/using-scripts

@@ -3,6 +3,7 @@ title: "第 14 章：知识检索（RAG）"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%2014_%20Knowledge%20Retrieval%20%28RAG%29.md"
 lang: zh-CN
 translation_key: Agentic Design Patterns/01-核心模式/14-知识检索（RAG）.md
 translation_route: en/agentic-design-patterns/upstream-references/section-01/rag-f15ced59

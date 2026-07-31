@@ -388,8 +388,17 @@ class HTTPBoundaryTests(unittest.TestCase):
             "Accept": "application/json, text/event-stream",
             "Content-Type": "application/json",
         }
-        result = self.client.request("POST", MCP_PATH, headers=headers, body=b"x" * (MAX_BODY_BYTES + 1))
-        self.assertEqual(result.status, 413)
+        # Header-only delivery proves the server rejects before reading or decoding
+        # an entity, without creating an unread-body TCP reset race on Windows.
+        with contextlib.closing(http.client.HTTPConnection(*self.running.address, timeout=2.0)) as connection:
+            connection.putrequest("POST", MCP_PATH)
+            for name, value in headers.items():
+                connection.putheader(name, value)
+            connection.putheader("Content-Length", str(MAX_BODY_BYTES + 1))
+            connection.endheaders()
+            response = connection.getresponse()
+            self.assertEqual(response.status, 413)
+            self.assertEqual(strict_json_loads(response.read()), {"error": "body_too_large"})
 
     def test_post_rejects_duplicate_json_keys(self) -> None:
         headers = {

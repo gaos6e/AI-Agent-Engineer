@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-07-04 / reference-03-04-2"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/mlp-scratch.html"
 lang: en
 translation_key: 深度学习/07-04-多层感知机/03-04.2-多层感知机的从零开始实现.md
 translation_route: zh-CN/深度学习/07-04-多层感知机/03-04.2-多层感知机的从零开始实现
 translation_default_route: zh-CN/深度学习/07-04-多层感知机/03-04.2-多层感知机的从零开始实现
-translation_source_hash: 22aa16ab1d4ac675365503471278ce4ba10a10ef868dd198fd8f1b0119a316c1
+translation_source_hash: 3ad5915fa5f91b89aef3bffcc578fe849363f32e57e6e0bfbb719056e91555df
 ---
 
 # Deep Learning upstream reference — chapter-07-04 / reference-03-04-2

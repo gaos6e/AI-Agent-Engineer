@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day36-45/43.索引.md
 translation_route: zh-CN/Python基础/Day36-45/43.索引
 translation_default_route: zh-CN/Python基础/Day36-45/43.索引
-translation_source_hash: 7b8aa1760455122bb466362f1c9551eb9cc5410d1bcf564c301555c41994e8b5
+translation_source_hash: 25f2faed12f1c118d77f7102d0e6a409d800d590faf6eb9d72e608173c2072c2
 ---
 
 # Python Fundamentals upstream reference

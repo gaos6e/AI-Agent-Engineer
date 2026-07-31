@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/Python参考书籍.md
 translation_route: zh-CN/Python基础/番外篇/Python参考书籍
 translation_default_route: zh-CN/Python基础/番外篇/Python参考书籍
-translation_source_hash: 76c5b1d46db7d2e7234bbf537958ecc93ba5236eac18fa5b0c14347cd90887a7
+translation_source_hash: 1b5a0a28933d800ea88299dfb3b0408f7cf04c55024708f35e4244cd7cca4263
 ---
 
 # Python Fundamentals upstream reference

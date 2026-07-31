@@ -9,8 +9,7 @@ aliases:
   - Multi-Agent Authorization Delegation
   - Agent Cross-Boundary Trust
 source_checked: 2026-07-22
-source_baseline: A2A 1.0, MCP Authorization 2025-11-25, and framework official
-  documentation checked through 2026-07-22
+source_baseline: A2A 1.0, MCP Authorization 2025-11-25, and framework official documentation checked through 2026-07-22
 content_origin: original
 content_status: dynamic
 lang: en

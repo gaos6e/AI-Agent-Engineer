@@ -3,6 +3,7 @@ title: "案例研究"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langgraph/case-studies"
 lang: zh-CN
 translation_key: LangChain/06-Additional Resources/02-Case Studies.md
 translation_route: en/langchain/upstream-references/additional-resources/case-studies

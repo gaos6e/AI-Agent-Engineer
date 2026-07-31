@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-09-06 / reference-03-06-2"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_convolutional-neural-networks/conv-layer.html"
 lang: en
 translation_key: 深度学习/09-06-卷积神经网络/03-06.2-图像卷积.md
 translation_route: zh-CN/深度学习/09-06-卷积神经网络/03-06.2-图像卷积
 translation_default_route: zh-CN/深度学习/09-06-卷积神经网络/03-06.2-图像卷积
-translation_source_hash: 0f075e1f8cbe7fdf74ed050756027baeb41f2d9c4a5c37a6599d874954d8179f
+translation_source_hash: 9c482ffd328677bd65c25a120e8c8e83c817d37d01f7c3a7a159ee232e60c96c
 ---
 
 # Deep Learning upstream reference — chapter-09-06 / reference-03-06-2

@@ -11,14 +11,13 @@ aliases:
 source_checked: 2026-07-22
 source_baseline:
   - D2L Chinese 2.0.0 licensed course snapshot
-  - PyTorch official installation, AMP, reproducibility, and distributed
-    documentation
+  - PyTorch official installation, AMP, reproducibility, and distributed documentation
   - Attention Is All You Need, BERT, and Decoupled Weight Decay Regularization
 content_origin: original
 content_status: validated
 lang: en
 translation_key: 深度学习/00-工程实践与现代化路线.md
-translation_source_hash: 05c78a27e9e42f912547fb3c0540e737f0fa2ce0730a327f5b18193148eb7155
+translation_source_hash: 6369a95fd846d30107f12c01b42fe1914b49acb91c8e9779991b28b7be07326c
 translation_route: zh-CN/深度学习/00-工程实践与现代化路线
 translation_default_route: zh-CN/深度学习/00-工程实践与现代化路线
 ---

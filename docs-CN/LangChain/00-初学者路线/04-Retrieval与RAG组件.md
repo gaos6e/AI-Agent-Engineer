@@ -7,8 +7,7 @@ tags:
   - retrieval
   - rag
 source_checked: 2026-07-20
-source_baseline: LangChain Retrieval、langchain-core 1.4.9 源码/API 与 PyPI，以及 NumPy
-  2.4.6 截至 2026-07-20
+source_baseline: LangChain Retrieval、langchain-core 1.4.9 源码/API 与 PyPI，以及 NumPy 2.4.6 截至 2026-07-20
 execution_verified: 2026-07-22
 content_origin: original
 content_status: dynamic

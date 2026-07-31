@@ -10,11 +10,10 @@ source_checked: 2026-07-22
 source_baseline:
   - scikit-learn 1.9.0 official documentation
   - Python 3.11.9 isolated runtime validation (2026-07-20 historical snapshot)
-  - scikit-learn 1.7.1 local compatibility check with warnings promoted to
-    errors (2026-07-22)
+  - scikit-learn 1.7.1 local compatibility check with warnings promoted to errors (2026-07-22)
 lang: en
 translation_key: 机器学习/08-项目-工单意图路由.md
-translation_source_hash: 5613ff974e381c0a54833c7aab616b392180d3c84a6e912c46f131be97a918d6
+translation_source_hash: c23e56cc5a05a2fb57af61fbab640e0528133f88ef2c94b16b117022a393d5eb
 translation_route: zh-CN/机器学习/08-项目-工单意图路由
 translation_default_route: zh-CN/机器学习/08-项目-工单意图路由
 ---

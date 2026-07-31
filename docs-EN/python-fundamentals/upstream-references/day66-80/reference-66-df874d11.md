@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day66-80/66.数据分析概述.md
 translation_route: zh-CN/Python基础/Day66-80/66.数据分析概述
 translation_default_route: zh-CN/Python基础/Day66-80/66.数据分析概述
-translation_source_hash: 13b24dcabdd5f268e915a19075e6fdb4eba5e1976f7c33a7b022192e870983fe
+translation_source_hash: 5a6bd33c020cd12ae6cbf82e002b70f48d79908f7f84310f4f5f200944b44709
 ---
 
 # Python Fundamentals upstream reference

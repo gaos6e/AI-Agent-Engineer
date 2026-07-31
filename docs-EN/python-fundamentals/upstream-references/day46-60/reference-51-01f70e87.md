@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/51.日志和调试工具栏.md
 translation_route: zh-CN/Python基础/Day46-60/51.日志和调试工具栏
 translation_default_route: zh-CN/Python基础/Day46-60/51.日志和调试工具栏
-translation_source_hash: e786ac9f2b4e54c825c105d169ca158f25bf42c3760d9a406b8ead28576b654d
+translation_source_hash: 1036930e8b4dc58b2d7e91376fa1d1709d74b72d8ee5b988d16bd32feca1583e
 ---
 
 # Python Fundamentals upstream reference

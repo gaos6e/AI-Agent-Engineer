@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/公开课/第04次公开课-好玩的Python/好玩的Python.md
 translation_route: zh-CN/Python基础/公开课/第04次公开课-好玩的Python/好玩的Python
 translation_default_route: zh-CN/Python基础/公开课/第04次公开课-好玩的Python/好玩的Python
-translation_source_hash: eaaafc7a6ed02eaa3749926d4fa55e2588f954ccce7d3d6b29e22dff5924ec45
+translation_source_hash: 1b7fd8595ae2469eb08ad79beab90e685b171e04d0a5f93b0e332ffda7af131f
 ---
 
 # Python Fundamentals upstream reference

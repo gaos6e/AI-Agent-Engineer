@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%204_%20Reflection.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/04-反思.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/04-反思
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/04-反思
-translation_source_hash: 06cfe6fafedde2c6643689539a9ef3a0a123500f6d10a23ec9e7247c2a9e2328
+translation_source_hash: 7fa392fa993970aa03357b992dcd838936690a070ef193b4e4a12dcd0bca05e1
 ---
 
 # Agentic Design Patterns upstream reference

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day91-100/96.软件测试和自动化测试.md
 translation_route: zh-CN/Python基础/Day91-100/96.软件测试和自动化测试
 translation_default_route: zh-CN/Python基础/Day91-100/96.软件测试和自动化测试
-translation_source_hash: 55cb58068a9ee1ee38ff40891e0bb7fbdc405da1664fda7b9460774416819aa9
+translation_source_hash: 53d1de68886bd09792227b630a41b1b4eddaa13575317ab4624d211cb378c203
 ---
 
 # Python Fundamentals upstream reference

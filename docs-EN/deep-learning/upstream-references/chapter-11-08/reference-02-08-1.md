@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-11-08 / reference-02-08-1"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_recurrent-neural-networks/sequence.html"
 lang: en
 translation_key: 深度学习/11-08-循环神经网络/02-08.1-序列模型.md
 translation_route: zh-CN/深度学习/11-08-循环神经网络/02-08.1-序列模型
 translation_default_route: zh-CN/深度学习/11-08-循环神经网络/02-08.1-序列模型
-translation_source_hash: 7694918b747b5d9770a83c80160f341f7676e5850c5f10dce31c4b165e88b8f4
+translation_source_hash: 5c8eb753838d48a87fcbcd783bb7abc795c8b59b52b1437f5af39dae07de0706
 ---
 
 # Deep Learning upstream reference — chapter-11-08 / reference-02-08-1

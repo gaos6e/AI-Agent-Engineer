@@ -3,6 +3,7 @@ title: "README"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/README.md"
 lang: zh-CN
 translation_key: Python基础/README.md
 translation_route: en/python-fundamentals/upstream-references/readme-20bdf812

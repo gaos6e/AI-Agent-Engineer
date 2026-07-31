@@ -1,6 +1,5 @@
 ---
-title: "2026-07-21 Phase 15 Prompt, API, and Retrieval State Contract Deep
-  Review Record"
+title: "2026-07-21 Phase 15 Prompt, API, and Retrieval State Contract Deep Review Record"
 aliases:
   - Phase 15 optimization record
 tags:

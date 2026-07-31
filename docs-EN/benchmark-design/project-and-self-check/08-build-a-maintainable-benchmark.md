@@ -11,8 +11,7 @@ source_checked: 2026-07-21
 execution_verified: 2026-07-21
 content_origin: original
 content_status: validated
-source_baseline: "Offline Python 3 standard-library fixtures and 42 unittest
-  cases; primary Benchmark-design materials through 2026-07-21"
+source_baseline: "Offline Python 3 standard-library fixtures and 42 unittest cases; primary Benchmark-design materials through 2026-07-21"
 lang: en
 translation_key: Benchmark设计/03-项目与自测/08-项目-构建可维护Benchmark.md
 translation_source_hash: 5e7879c4bd01284265b967a6266c0169b7bdf515ef2a0f7d1314243653df60a4

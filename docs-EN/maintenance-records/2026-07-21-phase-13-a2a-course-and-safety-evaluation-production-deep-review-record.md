@@ -1,6 +1,5 @@
 ---
-title: "2026-07-21 Phase 13 A2A Course and Safety, Evaluation, Production Deep
-  Review Record"
+title: "2026-07-21 Phase 13 A2A Course and Safety, Evaluation, Production Deep Review Record"
 aliases:
   - Phase 13 optimization record
 tags:

@@ -10,8 +10,7 @@ tags:
 source_checked: 2026-07-21
 content_origin: original
 content_status: validated
-source_baseline: "NIST, MLPerf, and OpenAI primary materials plus original work
-  on Model Cards and paired resampling through 2026-07-21"
+source_baseline: "NIST, MLPerf, and OpenAI primary materials plus original work on Model Cards and paired resampling through 2026-07-21"
 lang: en
 translation_key: Benchmark设计/02-方法与质量/05-复现统计与结果报告.md
 translation_source_hash: efb373261c83e6a69b5c2b4a30af23ad1998d30265a9e324fc6b9c31f2e25077

@@ -7,8 +7,7 @@ aliases:
   - Chunk Size Fundamentals
   - Chunk Budgets
 source_checked: 2026-07-14
-source_baseline: tiktoken, Azure AI Search, and Unstructured official material
-  checked through 2026-07-14
+source_baseline: tiktoken, Azure AI Search, and Unstructured official material checked through 2026-07-14
 lang: en
 translation_key: Chunking策略/01-切分单位预算与基线.md
 translation_source_hash: 893c00bc8b22a464a8fc3d490be5f659537ede0a74afe4f8fb235d19c3a11271

@@ -7,9 +7,7 @@ source_baseline:
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "The official entry point and model-migration notice were
-  checked with offline syntax validation; no real credentials or network calls
-  were used."
+verification_note: "The official entry point and model-migration notice were checked with offline syntax validation; no real credentials or network calls were used."
 tags: [ api, ai-api, deepseek, python ]
 aliases: [ DeepSeek API ]
 lang: en

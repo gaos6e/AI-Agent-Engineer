@@ -3,6 +3,7 @@ title: "获取帮助"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/get-help"
 lang: zh-CN
 translation_key: LangChain/06-Additional Resources/03-Get Help.md
 translation_route: en/langchain/upstream-references/additional-resources/get-help

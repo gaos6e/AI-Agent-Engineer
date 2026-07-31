@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day91-100/98.项目部署上线和性能调优.md
 translation_route: zh-CN/Python基础/Day91-100/98.项目部署上线和性能调优
 translation_default_route: zh-CN/Python基础/Day91-100/98.项目部署上线和性能调优
-translation_source_hash: 0e52363fa4bcd28825934bd99f993a4c0869001af2d2db70b556b45f3d95e4dd
+translation_source_hash: de8e061828fd844773de2b81f452adbd7bca888f8d8fb248bbd72bf84793ddb1
 ---
 
 # Python Fundamentals upstream reference

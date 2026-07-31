@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day81-90/87.集成学习算法.md
 translation_route: zh-CN/Python基础/Day81-90/87.集成学习算法
 translation_default_route: zh-CN/Python基础/Day81-90/87.集成学习算法
-translation_source_hash: a7c90ad9f72befac61701ac7bcef987763faccfeed78f6536bba772c3b9710bf
+translation_source_hash: 45ed76b81b879e0195a3be8c93ecfb215a1854ce603afac9a629d30487447d31
 ---
 
 # Python Fundamentals upstream reference

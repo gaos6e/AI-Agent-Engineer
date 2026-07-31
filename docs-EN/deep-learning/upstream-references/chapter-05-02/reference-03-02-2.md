@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-05-02 / reference-03-02-2"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_preliminaries/pandas.html"
 lang: en
 translation_key: 深度学习/05-02-预备知识/03-02.2-数据预处理.md
 translation_route: zh-CN/深度学习/05-02-预备知识/03-02.2-数据预处理
 translation_default_route: zh-CN/深度学习/05-02-预备知识/03-02.2-数据预处理
-translation_source_hash: 6290cad5ca4c2b49ce57a3887e03629bd7f7b16b20255d1635667f7a12dea667
+translation_source_hash: e83c7ec9624e6a5e3ce3ea09989dc88d2055ed38f20b58dc5a108ddea190ae46
 ---
 
 # Deep Learning upstream reference — chapter-05-02 / reference-03-02-2

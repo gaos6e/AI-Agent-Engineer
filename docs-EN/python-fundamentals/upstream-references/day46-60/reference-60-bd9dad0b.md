@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/60.项目上线.md
 translation_route: zh-CN/Python基础/Day46-60/60.项目上线
 translation_default_route: zh-CN/Python基础/Day46-60/60.项目上线
-translation_source_hash: 35dd3a7a7db7d19271f89a29e488a24d81047c983cbfe73ad00af0a49735a9f5
+translation_source_hash: fef3529b32ff12ce1b22baea653231c90ec05939af04369b746cb359d49bf019
 ---
 
 # Python Fundamentals upstream reference

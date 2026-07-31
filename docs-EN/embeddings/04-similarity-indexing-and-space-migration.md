@@ -9,8 +9,7 @@ aliases:
   - Embedding version migration
   - Embedding space migration
 source_checked: 2026-07-14
-source_baseline: Sentence Transformers, Faiss, and provider official embedding
-  documentation checked through 2026-07-14
+source_baseline: Sentence Transformers, Faiss, and provider official embedding documentation checked through 2026-07-14
 lang: en
 translation_key: Embedding/04-相似度索引与版本迁移.md
 translation_source_hash: b1ccbf943a854f6ef333dd0b93830316188498d959d4aa75840a9d7088931814

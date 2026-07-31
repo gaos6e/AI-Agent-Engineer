@@ -11,8 +11,7 @@ source_checked: 2026-07-22
 source_snapshot_created: 2026-05-07
 source_baseline:
   - D2L Chinese 2.0.0 documentation and d2l-zh repository
-  - PyTorch official installation, AMP, reproducibility, and distributed
-    documentation
+  - PyTorch official installation, AMP, reproducibility, and distributed documentation
   - Attention Is All You Need, BERT, and Decoupled Weight Decay Regularization
 content_origin: mixed
 content_status: dynamic
@@ -29,7 +28,7 @@ ai_learning_track_multimodal_realtime_order: 95
 ai_learning_track_multimodal_realtime_kind: recommended
 lang: en
 translation_key: 深度学习/00-目录.md
-translation_source_hash: 6175a713d78ae3d56d6d58eb6ca497267aefdd153c5e3f80f7b561e8b640e13d
+translation_source_hash: 32c4c9a334c5ba86ed6f434714b81c40f65c826f42201ed76d7bacfb7339c032
 translation_route: zh-CN/深度学习/00-目录
 translation_default_route: zh-CN/深度学习/00-目录
 ---

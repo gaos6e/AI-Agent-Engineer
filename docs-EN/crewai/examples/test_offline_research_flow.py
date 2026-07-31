@@ -52,7 +52,7 @@ class CatalogTests(ProjectTestCase):
         with self.assertRaises(project.FlowError):
             project.validate_catalog(catalog)
 
-    def test_invalid_source_id_is_rejected(self) -> None:
+    def test_non_ascii_source_id_is_rejected(self) -> None:
         catalog = copy.deepcopy(self.catalog)
         catalog["sources"][0]["id"] = "sourcé"
         with self.assertRaises(project.FlowError):

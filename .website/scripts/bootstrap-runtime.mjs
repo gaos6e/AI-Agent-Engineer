@@ -443,6 +443,40 @@ export function removeMermaidCdnPreconnect(source) {
   return patched
 }
 
+const QUARTZ_KATEX_CSS_URL = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
+const QUARTZ_COPY_TEX_URL = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/copy-tex.min.js"
+
+export function localKatexResources(source) {
+  let patched = source.replace(
+    "externalResources() {",
+    'externalResources(ctx) {\n      const basePath = new URL(`https://${ctx.cfg.configuration.baseUrl ?? "example.com"}`).pathname.replace(/\\\/$/, "");',
+  )
+  patched = patched.replace(`"${QUARTZ_KATEX_CSS_URL}"`, '`${basePath}/static/katex/katex.min.css`')
+  patched = patched.replace(
+    /js:\s*\[\s*\{\s*src:\s*"https:\/\/cdn\.jsdelivr\.net\/npm\/katex@0\.16\.11\/dist\/contrib\/copy-tex\.min\.js",\s*loadTime:\s*"afterDOMReady",\s*contentType:\s*"external",?\s*\},?\s*\]/,
+    "js: []",
+  )
+  if (!patched.includes("externalResources(ctx)") ||
+      !patched.includes("`${basePath}/static/katex/katex.min.css`") ||
+      !patched.includes("js: []") ||
+      patched.includes(QUARTZ_KATEX_CSS_URL) ||
+      patched.includes(QUARTZ_COPY_TEX_URL)) {
+    throw new Error("Unable to switch KaTeX resources to same-origin static assets")
+  }
+  return patched
+}
+
+export function woff2OnlyKatexCss(source) {
+  const patched = source.replace(
+    /,url\(fonts\/[^)]+\.woff\) format\("woff"\),url\(fonts\/[^)]+\.ttf\) format\("truetype"\)/g,
+    "",
+  )
+  if (!patched.includes('.woff2) format("woff2")') || /fonts\/[^)]+\.(?:woff|ttf)\)/.test(patched)) {
+    throw new Error("Unable to restrict KaTeX CSS to WOFF2 fonts")
+  }
+  return patched
+}
+
 export function secureMermaidCompiled(compiled) {
   const scriptMarker = "// src/scripts/mermaid.inline.ts"
   const styleMarker = "// src/styles/mermaid.inline.scss"
@@ -516,6 +550,18 @@ async function patchMermaidSecurity(pluginLock) {
   await writeFile(marker, `${patchVersion}\n`, "utf8")
 }
 
+async function patchKatexResources() {
+  const pluginDirectory = path.join(RUNTIME_ROOT, ".quartz", "plugins", "latex")
+  for (const target of [
+    path.join(pluginDirectory, "src", "transformer.ts"),
+    path.join(pluginDirectory, "dist", "index.js"),
+  ]) {
+    const source = await readFile(target, "utf8")
+    const patched = localKatexResources(source)
+    if (patched !== source) await writeFile(target, patched, "utf8")
+  }
+}
+
 async function patchQuartzHead() {
   const target = path.join(RUNTIME_ROOT, "quartz", "components", "Head.tsx")
   const source = await readFile(target, "utf8")
@@ -541,6 +587,20 @@ async function stageMermaidAssets() {
   await cp(path.join(packageRoot, "mermaid.esm.min.mjs"), entryTarget, { force: true })
   for (const chunk of chunks) {
     await cp(path.join(packageChunks, chunk.name), path.join(chunkTarget, chunk.name), { force: true })
+  }
+}
+
+async function stageKatexAssets() {
+  const packageRoot = path.join(WEBSITE_ROOT, "node_modules", "katex", "dist")
+  const target = path.join(RUNTIME_ROOT, "quartz", "static", "katex")
+  const targetFonts = path.join(target, "fonts")
+  assertRuntimePath(target)
+  await rm(target, { recursive: true, force: true })
+  await mkdir(targetFonts, { recursive: true })
+  const css = woff2OnlyKatexCss(await readFile(path.join(packageRoot, "katex.min.css"), "utf8"))
+  await writeFile(path.join(target, "katex.min.css"), css, "utf8")
+  for (const font of await readdir(path.join(packageRoot, "fonts"))) {
+    if (font.endsWith(".woff2")) await cp(path.join(packageRoot, "fonts", font), path.join(targetFonts, font), { force: true })
   }
 }
 
@@ -642,9 +702,11 @@ export async function bootstrapRuntime(locale = DEFAULT_LOCALE) {
   await patchSearchBasePath(pluginLock)
   await patchReadOnlyCheckboxes(pluginLock)
   await patchMermaidSecurity(pluginLock)
+  await patchKatexResources()
   await patchQuartzHead()
   await cp(path.join(WEBSITE_ROOT, "overlay"), RUNTIME_ROOT, { recursive: true, force: true })
   await stageMermaidAssets()
+  await stageKatexAssets()
 
   return { runtimeRoot: RUNTIME_ROOT, commit: currentCommit, locale }
 }

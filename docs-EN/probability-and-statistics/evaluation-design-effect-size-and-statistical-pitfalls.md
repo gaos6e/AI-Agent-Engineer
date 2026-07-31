@@ -1,6 +1,5 @@
 ---
-title: "Probability and Statistics: Evaluation Design, Effect Sizes, and
-  Statistical Pitfalls"
+title: "Probability and Statistics: Evaluation Design, Effect Sizes, and Statistical Pitfalls"
 tags:
   - ai-agent-engineer
   - probability-and-statistics

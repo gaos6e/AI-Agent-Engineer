@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day91-100/100.补充内容.md
 translation_route: zh-CN/Python基础/Day91-100/100.补充内容
 translation_default_route: zh-CN/Python基础/Day91-100/100.补充内容
-translation_source_hash: 0294ca38da5ac620a5d6147a2317d7f264382efd57d0c21eee920c59555f99eb
+translation_source_hash: 1bb3c487d5210a3c9a390256deac9d708986b7ca1e1898b69e4e6e3fc89b37e4
 ---
 
 # Python Fundamentals upstream reference

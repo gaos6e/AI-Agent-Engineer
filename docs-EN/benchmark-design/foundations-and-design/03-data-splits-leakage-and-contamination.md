@@ -10,8 +10,7 @@ tags:
 source_checked: 2026-07-21
 content_origin: original
 content_status: validated
-source_baseline: "NIST and OpenAI primary material plus original work on
-  Datasheets and test contamination through 2026-07-21"
+source_baseline: "NIST and OpenAI primary material plus original work on Datasheets and test contamination through 2026-07-21"
 lang: en
 translation_key: Benchmark设计/01-基础与设计/03-数据划分泄漏与污染.md
 translation_source_hash: eebb56d4b0a48dfb4b7ce222ccfec99e33114aae4decb78bf837e04848d7518c

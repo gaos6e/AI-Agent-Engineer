@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/11.常用数据结构之字符串.md
 translation_route: zh-CN/Python基础/Day01-20/11.常用数据结构之字符串
 translation_default_route: zh-CN/Python基础/Day01-20/11.常用数据结构之字符串
-translation_source_hash: 845cb4e6bc82525658479c75b6788ff8e9a98ec2dfdbf02481a89b9cd54ca123
+translation_source_hash: b261a1bad7e0f241dc312744734375d940563783e87762f56fb6408a4fe1f799
 ---
 
 # Python Fundamentals upstream reference

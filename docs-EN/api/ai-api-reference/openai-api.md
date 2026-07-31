@@ -3,14 +3,12 @@ title: "OpenAI API Calls"
 source: https://developers.openai.com/api/docs/quickstart
 source_checked: 2026-07-20
 source_baseline:
-  - OpenAI Responses, Conversation state, Your data, Function calling, and
-    Streaming guides
+  - OpenAI Responses, Conversation state, Your data, Function calling, and Streaming guides
   - openai-python v2.46.0 source and official examples
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "Verified against official documentation and SDK source with
-  offline syntax checks; no real credentials or network calls were used."
+verification_note: "Verified against official documentation and SDK source with offline syntax checks; no real credentials or network calls were used."
 tags:
   - api
   - ai-api
@@ -20,7 +18,7 @@ aliases:
   - OpenAI API
 lang: en
 translation_key: API/AI API 调用/01-OpenAI API.md
-translation_source_hash: c3998c8f2ef1d2b37fae5ec34a123b59ded0a4b6fda8c1a5563cbe2794130936
+translation_source_hash: 1226d8b6a68192fa106733d6fd9b389e5ae485725126ae0b0bcb4444c971ee44
 translation_route: zh-CN/API/AI-API-调用/01-OpenAI-API
 translation_default_route: zh-CN/API/AI-API-调用/01-OpenAI-API
 ---

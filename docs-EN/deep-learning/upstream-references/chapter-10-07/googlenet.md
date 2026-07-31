@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-10-07 / googlenet"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_convolutional-modern/googlenet.html"
 lang: en
 translation_key: 深度学习/10-07-现代卷积神经网络/05-07.4-含并行连结的网络(GoogLeNet).md
 translation_route: zh-CN/深度学习/10-07-现代卷积神经网络/05-07.4-含并行连结的网络(GoogLeNet)
 translation_default_route: zh-CN/深度学习/10-07-现代卷积神经网络/05-07.4-含并行连结的网络(GoogLeNet)
-translation_source_hash: 2d78bcb02a847ba48c64fbb01cb0093ba56058c2d1e42033790cec3ac337e667
+translation_source_hash: 7ff074b0fcf5dec465d34d067652a109ad557715f84b143aa4927c4695ce4fa7
 ---
 
 # Deep Learning upstream reference — chapter-10-07 / googlenet

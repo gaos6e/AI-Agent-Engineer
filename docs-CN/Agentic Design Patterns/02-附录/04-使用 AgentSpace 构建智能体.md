@@ -3,6 +3,7 @@ title: "附录 D：使用 AgentSpace 构建智能体"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Appendix%20D%20-%20Building%20an%20Agent%20with%20AgentSpace%20%28on-line%20only%29.md"
 lang: zh-CN
 translation_key: Agentic Design Patterns/02-附录/04-使用 AgentSpace 构建智能体.md
 translation_route: en/agentic-design-patterns/upstream-references/section-02/agentspace-65fa3ae7

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/06.循环结构.md
 translation_route: zh-CN/Python基础/Day01-20/06.循环结构
 translation_default_route: zh-CN/Python基础/Day01-20/06.循环结构
-translation_source_hash: 6f2adfb53cfaa1af210010688ad35d601e426eca8dca5eeeaea733e227aff832
+translation_source_hash: 4f7f57e79934c8d6fc9135e7479bf7302a197c31613e396be008ddb8f1d8da86
 ---
 
 # Python Fundamentals upstream reference

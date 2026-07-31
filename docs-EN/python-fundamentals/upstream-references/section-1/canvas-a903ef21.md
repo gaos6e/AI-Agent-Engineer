@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/Canvas的使用场景.md
 translation_route: zh-CN/Python基础/番外篇/Canvas的使用场景
 translation_default_route: zh-CN/Python基础/番外篇/Canvas的使用场景
-translation_source_hash: d651278e9b0fff78dd8439e50523d785539e2ed803ab4fcbd6badcb5bf8035da
+translation_source_hash: 98d3d90458cb0c8b6cb74ff8725b820937c7040fded6147e4db2800ea6ad37d9
 ---
 
 # Python Fundamentals upstream reference

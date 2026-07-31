@@ -3,6 +3,7 @@ title: "初始化备选红色球"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/%E7%95%AA%E5%A4%96%E7%AF%87/%E6%88%91%E4%B8%BA%E4%BB%80%E4%B9%88%E9%80%89%E6%8B%A9%E4%BA%86Python.md"
 lang: zh-CN
 translation_key: Python基础/番外篇/我为什么选择了Python.md
 translation_route: en/python-fundamentals/upstream-references/section-1/python-00d446a2

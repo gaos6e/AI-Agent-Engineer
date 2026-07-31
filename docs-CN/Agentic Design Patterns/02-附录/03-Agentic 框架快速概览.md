@@ -3,6 +3,7 @@ title: "附录 C：Agentic 框架快速概览"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Appendix%20C%20-%20Quick%20overview%20of%20Agentic%20Frameworks.md"
 lang: zh-CN
 translation_key: Agentic Design Patterns/02-附录/03-Agentic 框架快速概览.md
 translation_route: en/agentic-design-patterns/upstream-references/section-02/agentic-4b6d888c

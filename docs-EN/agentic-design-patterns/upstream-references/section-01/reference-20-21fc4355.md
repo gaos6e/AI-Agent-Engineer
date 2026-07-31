@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%2020_%20Prioritization.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/20-优先级排序.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/20-优先级排序
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/20-优先级排序
-translation_source_hash: a245054a364261cc4ec91a0dfc2768a8eadec54a328b0ee00059fb3261299928
+translation_source_hash: f0b1a4f537b3d5bbb2a72df943dc16bc8a38c83896b5248958fedfe562e8b9cc
 ---
 
 # Agentic Design Patterns upstream reference

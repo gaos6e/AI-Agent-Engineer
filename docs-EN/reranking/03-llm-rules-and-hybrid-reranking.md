@@ -8,8 +8,7 @@ aliases:
   - LLM reranking
   - Rule reranking
 source_checked: 2026-07-14
-source_baseline: monoT5, RankT5, and RankGPT papers, plus current official
-  reranking documentation, checked through 2026-07-14
+source_baseline: monoT5, RankT5, and RankGPT papers, plus current official reranking documentation, checked through 2026-07-14
 lang: en
 translation_key: Reranking/03-LLM规则与组合重排.md
 translation_source_hash: ff3ea32ee85da2e8dbaa1de29f60e80fca5aec986603d6c7849da9db25da447f

@@ -3,11 +3,12 @@ title: "Model Context Protocol upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://modelcontextprotocol.io/docs/tools/debugging.md"
 lang: en
 translation_key: MCP/06-开发者工具/02-调试.md
 translation_route: zh-CN/MCP/06-开发者工具/02-调试
 translation_default_route: zh-CN/MCP/06-开发者工具/02-调试
-translation_source_hash: fee5a7439a7d8245480dbf500348e30883a9b918873085f3090fde4d70037a90
+translation_source_hash: 889ab4787e5163eb5ef5e99763011f66acde888fb298479abcf39adaad2888c5
 ---
 
 # Model Context Protocol upstream reference

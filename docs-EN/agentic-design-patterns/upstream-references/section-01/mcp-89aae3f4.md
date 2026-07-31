@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%2010_%20Model%20Context%20Protocol%20%28MCP%29.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/10-模型上下文协议（MCP）.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/10-模型上下文协议（MCP）
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/10-模型上下文协议（MCP）
-translation_source_hash: 349528c244261fb4b1cb2b7c9909a3fdbafdd9a1e912df3ae71737d643310d65
+translation_source_hash: e9b38a979d053afc3051739bc087d4b1298311745c122829cfb6d98b995c87e1
 ---
 
 # Agentic Design Patterns upstream reference

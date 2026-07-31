@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Frequently%20Asked%20Questions_%20Agentic%20Design%20Patterns.md"
 lang: en
 translation_key: Agentic Design Patterns/03-参考资料/02-常见问题.md
 translation_route: zh-CN/Agentic-Design-Patterns/03-参考资料/02-常见问题
 translation_default_route: zh-CN/Agentic-Design-Patterns/03-参考资料/02-常见问题
-translation_source_hash: db2da92bff90477f482d1ba712f133c3125bb843f213e57c620f1b7343095a78
+translation_source_hash: 894f24be2542a0da795a13549de4e7d06245de4bf65113c84190fc67538e5e7d
 ---
 
 # Agentic Design Patterns upstream reference

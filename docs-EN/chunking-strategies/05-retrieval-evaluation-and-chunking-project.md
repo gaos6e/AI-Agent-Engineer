@@ -9,14 +9,13 @@ aliases:
   - Chunking Evaluation Project
   - Chunking Lab
 source_checked: 2026-07-22
-source_baseline: Python 3.11 standard-library offline experiment; fixture and 32
-  unittest cases verified on 2026-07-22 in normal and -O modes with -W error
+source_baseline: Python 3.11 standard-library offline experiment; fixture and 32 unittest cases verified on 2026-07-22 in normal and -O modes with -W error
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated
 lang: en
 translation_key: Chunking策略/05-检索评测与切分项目.md
-translation_source_hash: 3589f381fe70599c602a340cf95b0bf18c7fecbb890bfc82195b2d295e43d21c
+translation_source_hash: 43a1cb840a74b7c1f47a052f6c271cbfaf1ef3b49d754bb88a152d85a444b6a3
 translation_route: zh-CN/Chunking策略/05-检索评测与切分项目
 translation_default_route: zh-CN/Chunking策略/05-检索评测与切分项目
 ---

@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-07-04 / dropout"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/dropout.html"
 lang: en
 translation_key: 深度学习/07-04-多层感知机/07-04.6-暂退法(Dropout).md
 translation_route: zh-CN/深度学习/07-04-多层感知机/07-04.6-暂退法(Dropout)
 translation_default_route: zh-CN/深度学习/07-04-多层感知机/07-04.6-暂退法(Dropout)
-translation_source_hash: 48ecabc26ee3e8417e5a7473e7aa7458e08c2d118edf7c4a74a47dbbd52f0113
+translation_source_hash: 7543574968ea317d687877493531b76f0ff9b0306e6b29a0723197763c58bd05
 ---
 
 # Deep Learning upstream reference — chapter-07-04 / dropout

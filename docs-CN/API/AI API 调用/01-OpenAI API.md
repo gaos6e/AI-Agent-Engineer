@@ -3,8 +3,7 @@ title: "OpenAI API 调用"
 source: https://developers.openai.com/api/docs/quickstart
 source_checked: 2026-07-20
 source_baseline:
-  - OpenAI Responses, Conversation state, Your data, Function calling and
-    Streaming guides
+  - OpenAI Responses, Conversation state, Your data, Function calling and Streaming guides
   - openai-python v2.46.0 source and official examples
 content_origin: curated
 content_status: dynamic

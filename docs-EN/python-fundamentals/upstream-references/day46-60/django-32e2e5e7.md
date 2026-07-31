@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/46.Django快速上手.md
 translation_route: zh-CN/Python基础/Day46-60/46.Django快速上手
 translation_default_route: zh-CN/Python基础/Day46-60/46.Django快速上手
-translation_source_hash: 1f0851c8e6bba058534311af36ff64c29de008fcf435a138a8773682ccfafc71
+translation_source_hash: a0ddd8007c57443c33d694536c57c3120a2ab6c6ca79a3b3809e62c04f02938f
 ---
 
 # Python Fundamentals upstream reference

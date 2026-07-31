@@ -3,6 +3,7 @@ title: "LangChain upstream reference — langgraph / custom-sql-agent"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langgraph/sql-agent"
 lang: en
 translation_key: LangChain/03-LangGraph/02-Custom SQL Agent.md
 translation_route: zh-CN/LangChain/03-LangGraph/02-Custom-SQL-Agent

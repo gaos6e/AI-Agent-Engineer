@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/15.函数应用实战.md
 translation_route: zh-CN/Python基础/Day01-20/15.函数应用实战
 translation_default_route: zh-CN/Python基础/Day01-20/15.函数应用实战
-translation_source_hash: c9689b6b507d3750837177e848798bb9b6c1139b477e4db0524103cff6855c9b
+translation_source_hash: 366aa9d50d19efe3429ebf1b8b62f7439084dc38a1cf1f80196ee18e9f90b1fd
 ---
 
 # Python Fundamentals upstream reference

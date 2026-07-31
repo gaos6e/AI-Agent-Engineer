@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-14-11 / reference-02-11-1"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_optimization/optimization-intro.html"
 lang: en
 translation_key: 深度学习/14-11-优化算法/02-11.1-优化和深度学习.md
 translation_route: zh-CN/深度学习/14-11-优化算法/02-11.1-优化和深度学习
 translation_default_route: zh-CN/深度学习/14-11-优化算法/02-11.1-优化和深度学习
-translation_source_hash: e74c081852d679927cd15f5b5fcac40a819f07c2deffea8ada3bebd852b06e3f
+translation_source_hash: 03c7b85a0cf15b8abc1f18ce7e0865843cc2ac3d123a4152cbca06b6dd9b3b51
 ---
 
 # Deep Learning upstream reference — chapter-14-11 / reference-02-11-1

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day21-30/30.正则表达式的应用.md
 translation_route: zh-CN/Python基础/Day21-30/30.正则表达式的应用
 translation_default_route: zh-CN/Python基础/Day21-30/30.正则表达式的应用
-translation_source_hash: 6712e29d629fcc8c074ea0d4f8dda9f708bc81c15f82f0c82dde519fbcef1d53
+translation_source_hash: 9dbc605bd4e841daece9d8798ecdb74441280022e9fe67561f92847664cbb881
 ---
 
 # Python Fundamentals upstream reference

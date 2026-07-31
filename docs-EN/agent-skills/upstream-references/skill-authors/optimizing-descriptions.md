@@ -3,11 +3,12 @@ title: "Agent Skills upstream reference — skill-authors / optimizing-descripti
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/skill-creation/optimizing-descriptions.md"
 lang: en
 translation_key: Agent Skills/02-技能创建者/03-Optimizing descriptions.md
 translation_route: zh-CN/Agent-Skills/02-技能创建者/03-Optimizing-descriptions
 translation_default_route: zh-CN/Agent-Skills/02-技能创建者/03-Optimizing-descriptions
-translation_source_hash: 4f9492d4b73ea07c276763fb67363629ac7fe7edf1c79b6979c4740a51719182
+translation_source_hash: 4f0510a9b475162d4d67b3d24d676dbb90467366327925796e34debcf3c58e71
 ---
 
 # Agent Skills upstream reference — skill-authors / optimizing-descriptions

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day36-45/41.MySQL新特性.md
 translation_route: zh-CN/Python基础/Day36-45/41.MySQL新特性
 translation_default_route: zh-CN/Python基础/Day36-45/41.MySQL新特性
-translation_source_hash: 98f2d9144d4dbb8e014b966f39d9428d9a72122947f7ae857a4a009133f5a486
+translation_source_hash: f43ca7ad4b07936e2f25a2003599c60f13c27a88807317cf180684f05a3146d1
 ---
 
 # Python Fundamentals upstream reference

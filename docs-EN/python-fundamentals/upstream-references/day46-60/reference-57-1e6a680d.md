@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/57.接入三方平台.md
 translation_route: zh-CN/Python基础/Day46-60/57.接入三方平台
 translation_default_route: zh-CN/Python基础/Day46-60/57.接入三方平台
-translation_source_hash: 4da23956d833b2f82b8d922375cff6a83c35b6708faa178f5c15770643b9e29d
+translation_source_hash: 1e8e5acc930388c80ba20c4e6d47544034a98ad3f7030fd188495022e4fd88a4
 ---
 
 # Python Fundamentals upstream reference

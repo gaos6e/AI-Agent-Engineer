@@ -3,6 +3,7 @@ title: "Functional API"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langgraph/functional-api"
 lang: zh-CN
 translation_key: LangChain/01-Conceptual Overviews/07-Functional API.md
 translation_route: en/langchain/upstream-references/conceptual-overviews/functional-api

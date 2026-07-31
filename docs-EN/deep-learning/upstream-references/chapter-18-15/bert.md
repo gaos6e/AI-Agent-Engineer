@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-18-15 / bert"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_natural-language-processing-applications/natural-language-inference-bert.html"
 lang: en
 translation_key: 深度学习/18-15-自然语言处理：应用/08-15.7-自然语言推断：微调BERT.md
 translation_route: zh-CN/深度学习/18-15-自然语言处理：应用/08-15.7-自然语言推断：微调BERT
 translation_default_route: zh-CN/深度学习/18-15-自然语言处理：应用/08-15.7-自然语言推断：微调BERT
-translation_source_hash: 545ffbad42487937e8c76ef25763f94e107df76e995fbe050e4a7f5deb9228c2
+translation_source_hash: 122b2d28611454ed9f8052d1461f2a7c42ac7f90e465a4438aa3ee37fdfbd7cc
 ---
 
 # Deep Learning upstream reference — chapter-18-15 / bert

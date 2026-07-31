@@ -3,6 +3,7 @@ title: "Subagents：个人助手"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/multi-agent/subagents-personal-assistant"
 lang: zh-CN
 translation_key: LangChain/04-Multi-agent/01-Subagents Personal Assistant.md
 translation_route: en/langchain/upstream-references/multi-agent/subagents-personal-assistant

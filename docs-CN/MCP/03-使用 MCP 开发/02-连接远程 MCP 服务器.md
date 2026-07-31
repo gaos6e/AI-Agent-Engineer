@@ -3,6 +3,9 @@ title: "连接远程 MCP 服务器"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://modelcontextprotocol.io/docs/develop/connect-remote-servers.md"
 lang: zh-CN
 translation_key: MCP/03-使用 MCP 开发/02-连接远程 MCP 服务器.md
 translation_route: en/mcp/upstream-references/mcp/mcp-e14fd18b

@@ -11,8 +11,7 @@ tags:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: "NIST AI RMF, NIST SP 800-61 Rev. 3, OpenTelemetry, MLflow, and
-  IETF materials through 2026-07-22"
+source_baseline: "NIST AI RMF, NIST SP 800-61 Rev. 3, OpenTelemetry, MLflow, and IETF materials through 2026-07-22"
 lang: en
 translation_key: 评测体系/02-方法与质量/08-离线到线上证据交接与回归闭环.md
 translation_source_hash: 8a828fcddb1b437da71fef4ef0e33271158c2bd52d320a75d806852b7c663f45

@@ -9,10 +9,7 @@ aliases:
   - Function Calling course index
   - Tool use
 source_checked: 2026-07-21
-source_baseline: "Official OpenAI, Anthropic, and Google tool-calling
-  documentation; JSON Schema 2020-12; RFC 9110; OWASP GenAI; SQLite
-  Transaction/WAL/UPSERT/STRICT; and Stripe/AWS idempotency material, checked
-  through 2026-07-21"
+source_baseline: "Official OpenAI, Anthropic, and Google tool-calling documentation; JSON Schema 2020-12; RFC 9110; OWASP GenAI; SQLite Transaction/WAL/UPSERT/STRICT; and Stripe/AWS idempotency material, checked through 2026-07-21"
 content_origin: original
 content_status: dynamic
 ai_learning_stage: 5. Single agents and tools
@@ -30,7 +27,7 @@ ai_learning_track_multimodal_realtime_order: 500
 ai_learning_track_multimodal_realtime_kind: core
 lang: en
 translation_key: "Tool Calling（含 Function Calling）/00-目录.md"
-translation_source_hash: fda1095027f0dc97b41005d2e74377066c17a29fd00767a9880b6aafac2600ac
+translation_source_hash: f021a588cb6a26b901f8540df1446f4e5ceb2b4dd8e71f1720d4417296c02079
 translation_route: zh-CN/Tool-Calling（含-Function-Calling）/00-目录
 translation_default_route: zh-CN/Tool-Calling（含-Function-Calling）/00-目录
 ---

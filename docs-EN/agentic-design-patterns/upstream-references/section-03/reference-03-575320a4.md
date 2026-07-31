@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Glossary.md"
 lang: en
 translation_key: Agentic Design Patterns/03-参考资料/03-术语表.md
 translation_route: zh-CN/Agentic-Design-Patterns/03-参考资料/03-术语表
 translation_default_route: zh-CN/Agentic-Design-Patterns/03-参考资料/03-术语表
-translation_source_hash: 81b3ca1e4a8aba82f507e07e07668a00e6c0c7eaf51eec7dcb81f406dd91219f
+translation_source_hash: de10b176ee10fbc3153d754d95bf9619e4bb5b7b426e5d92699c382e3152e1fa
 ---
 
 # Agentic Design Patterns upstream reference

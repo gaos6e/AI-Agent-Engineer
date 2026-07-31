@@ -3,11 +3,12 @@ title: "Model Context Protocol upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://modelcontextprotocol.io/docs/tutorials/security/authorization.md"
 lang: en
 translation_key: MCP/05-安全/01-MCP 授权理解.md
 translation_route: zh-CN/MCP/05-安全/01-MCP-授权理解
 translation_default_route: zh-CN/MCP/05-安全/01-MCP-授权理解
-translation_source_hash: 97dc5ee02946aaf266e03cc5e73c5a38582a7001d6cd53997ce4c4a7cccd0718
+translation_source_hash: fbd43f03085d0c9ed57074d43b56866a21837cf54bb43a438d2d4024ea5bfbf4
 ---
 
 # Model Context Protocol upstream reference

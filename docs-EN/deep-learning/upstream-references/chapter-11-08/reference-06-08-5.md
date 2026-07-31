@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-11-08 / reference-06-08-5"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_recurrent-neural-networks/rnn-scratch.html"
 lang: en
 translation_key: 深度学习/11-08-循环神经网络/06-08.5-循环神经网络的从零开始实现.md
 translation_route: zh-CN/深度学习/11-08-循环神经网络/06-08.5-循环神经网络的从零开始实现
 translation_default_route: zh-CN/深度学习/11-08-循环神经网络/06-08.5-循环神经网络的从零开始实现
-translation_source_hash: 961a9681cd513f02d865bb6e464c02e3caf47e390412a3aecaa822e1f91d55de
+translation_source_hash: 69140ab3e7ceef61d23c6d3d550c4b4f6227c2b920b9a6bc08013305dbff1d65
 ---
 
 # Deep Learning upstream reference — chapter-11-08 / reference-06-08-5

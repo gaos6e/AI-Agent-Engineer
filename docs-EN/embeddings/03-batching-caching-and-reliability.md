@@ -9,12 +9,10 @@ aliases:
   - Embedding batching
   - Embedding generation pipeline
 source_checked: 2026-07-22
-source_baseline: Sentence Transformers and official OpenAI, Gemini, and Cohere
-  materials checked through 2026-07-22; reliability principles align with the
-  API course
+source_baseline: Sentence Transformers and official OpenAI, Gemini, and Cohere materials checked through 2026-07-22; reliability principles align with the API course
 lang: en
 translation_key: Embedding/03-批处理缓存与可靠性.md
-translation_source_hash: 4063df9395df766c33fc6dedfc1a7849f1e4d1eb906ccb510771c7b8ea279fe3
+translation_source_hash: 8e34798a9a204961b18edb44eed2a15ce591ac14bb7296a49ad5d4c6b4f90f8c
 translation_route: zh-CN/Embedding/03-批处理缓存与可靠性
 translation_default_route: zh-CN/Embedding/03-批处理缓存与可靠性
 ---

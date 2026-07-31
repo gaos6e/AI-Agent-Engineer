@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day81-90/89.自然语言处理入门.md
 translation_route: zh-CN/Python基础/Day81-90/89.自然语言处理入门
 translation_default_route: zh-CN/Python基础/Day81-90/89.自然语言处理入门
-translation_source_hash: 7f259f5cd010411f77ac379b7bfb873d88924b1283a4c46ae54ffb0d87a56871
+translation_source_hash: e3e139929b1bf8d6abf2ff0153bcbd479705b04cb5c54f29dc5f37f83d834037
 ---
 
 # Python Fundamentals upstream reference

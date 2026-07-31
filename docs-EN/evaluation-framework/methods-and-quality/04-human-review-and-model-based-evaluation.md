@@ -8,9 +8,7 @@ tags:
 source_checked: 2026-07-21
 content_origin: original
 content_status: dynamic
-source_baseline: "OpenAI, Anthropic, Google, and NIST primary materials, plus
-  original research on MT-Bench, position bias, and judge prompt injection,
-  through 2026-07-21"
+source_baseline: "OpenAI, Anthropic, Google, and NIST primary materials, plus original research on MT-Bench, position bias, and judge prompt injection, through 2026-07-21"
 lang: en
 translation_key: 评测体系/02-方法与质量/04-人工评审与模型评审.md
 translation_source_hash: 1e6beacd83626ac1824fb4ba2e8ceca230f1c4801c7444c349036dfb254daa70

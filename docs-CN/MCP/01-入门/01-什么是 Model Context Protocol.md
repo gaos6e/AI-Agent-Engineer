@@ -3,6 +3,9 @@ title: "什么是 Model Context Protocol"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://modelcontextprotocol.io/docs/getting-started/intro.md"
 lang: zh-CN
 translation_key: MCP/01-入门/01-什么是 Model Context Protocol.md
 translation_route: en/mcp/upstream-references/section-01/model-context-protocol-e83708fd

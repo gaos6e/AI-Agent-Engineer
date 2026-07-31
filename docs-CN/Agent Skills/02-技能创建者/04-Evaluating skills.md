@@ -3,6 +3,7 @@ title: "评估技能输出质量"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/skill-creation/evaluating-skills.md"
 lang: zh-CN
 translation_key: Agent Skills/02-技能创建者/04-Evaluating skills.md
 translation_route: en/agent-skills/upstream-references/skill-authors/evaluating-skills

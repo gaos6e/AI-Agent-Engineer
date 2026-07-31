@@ -16,7 +16,7 @@ original_url: https://huangduo.me/2025/08/15/context-engineering/
 original_published: 2025-08-15
 retrieved: 2026-07-21
 source_baseline:
-  - Duo Huang's Zhihu article, "Context Engineering: One Guide Is Enough"
+  - 'Duo Huang''s Zhihu article, "Context Engineering: One Guide Is Enough"'
   - The original article of the same title on the author's personal site
 lang: en
 translation_key: 上下文工程/01-Context Engineering，一篇就够了.md

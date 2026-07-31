@@ -1,9 +1,9 @@
 ---
-title: "LangChain upstream reference — conceptual-overviews /
-  langchain-vs-langgraph-vs-deep-agents"
+title: "LangChain upstream reference — conceptual-overviews / langchain-vs-langgraph-vs-deep-agents"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/concepts/products"
 lang: en
 translation_key: LangChain/01-Conceptual Overviews/01-LangChain vs LangGraph vs Deep Agents.md
 translation_route: zh-CN/LangChain/01-Conceptual-Overviews/01-LangChain-vs-LangGraph-vs-Deep-Agents

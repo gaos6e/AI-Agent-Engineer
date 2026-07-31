@@ -8,9 +8,7 @@ aliases:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: "OpenAI, NIST, and OpenTelemetry primary materials checked
-  through 2026-07-22; the GenAI semantic-convention migration, schema-version
-  boundary, and component-stability boundary were reviewed."
+source_baseline: "OpenAI, NIST, and OpenTelemetry primary materials checked through 2026-07-22; the GenAI semantic-convention migration, schema-version boundary, and component-stability boundary were reviewed."
 lang: en
 translation_key: 运行监控/02-生产监控/03-质量、安全与成本信号.md
 translation_source_hash: 7c56e19cf83b8a66f1bafc5dad24ad161b24c9f663724f38e6266cc29f4a22e9

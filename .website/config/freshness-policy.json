@@ -1,0 +1,1132 @@
+{
+  "schema_version": 1,
+  "manual_reasons": {
+    "no-canonical-source": "The page has no machine-declared canonical source URL. HTTP reachability cannot establish its claims, so it remains in the human review queue."
+  },
+  "dynamic_pages": {
+    "多模态AI/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "多Agent协作/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "多Agent协作/02-工程与质量/08-身份、授权与跨边界信任.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "环境型Agent/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "评测体系/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "评测体系/02-方法与质量/04-人工评审与模型评审.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "评测体系/02-方法与质量/05-RAG生成与Agent分层评测.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "评测体系/02-方法与质量/06-离线在线统计与回归.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "评测体系/02-方法与质量/07-报告审计与治理.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "评测体系/02-方法与质量/08-离线到线上证据交接与回归闭环.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "上下文工程/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "上下文工程/01-Context Engineering，一篇就够了.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zhuanlan.zhihu.com/p/1938967453951571269",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 403,
+            "final_url": "https://zhuanlan.zhihu.com/p/1938967453951571269",
+            "status_only_reason": "non-success-response"
+          }
+        },
+        {
+          "url": "https://huangduo.me/2025/08/15/context-engineering/",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://huangduo.me/2025/08/15/context-engineering/",
+            "status_only_reason": "unstable-rendered-html"
+          }
+        }
+      ]
+    },
+    "上下文工程/02-Token、上下文窗口与预算.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "上下文工程/03-选择、相关性与来源.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "上下文工程/04-组织、顺序与信任分区.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "上下文工程/05-对话历史、状态与记忆.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "上下文工程/06-裁剪、摘要、压缩与缓存.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "上下文工程/07-长上下文失效模式与评测.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "深度学习/00-来源与目录.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/",
+            "etag": "\"aeb86b7f15aa57cc4d9c6ac27dbdac86\""
+          }
+        }
+      ]
+    },
+    "深度学习/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "深度学习/02-安装/01-安装.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_installation/index.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_installation/index.html",
+            "etag": "\"f6fb5c9f127db5ae4e7d10a139fe63c9\""
+          }
+        }
+      ]
+    },
+    "深度学习/04-01-引言/01-01-引言.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_introduction/index.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_introduction/index.html",
+            "etag": "\"5159b70354f49ff373f97dbe90b9099d\""
+          }
+        }
+      ]
+    },
+    "深度学习/05-02-预备知识/06-02.5-自动微分.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_preliminaries/autograd.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_preliminaries/autograd.html",
+            "etag": "\"9fa9d8337b64201ddbb07c54fa2a3047\""
+          }
+        }
+      ]
+    },
+    "深度学习/07-04-多层感知机/05-04.4-模型选择、欠拟合和过拟合.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/underfit-overfit.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/underfit-overfit.html",
+            "etag": "\"e488ada6d5afa3b6cf3cf813183242b0\""
+          }
+        }
+      ]
+    },
+    "深度学习/07-04-多层感知机/09-04.8-数值稳定性和模型初始化.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/numerical-stability-and-init.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/numerical-stability-and-init.html",
+            "etag": "\"05e1adae10273a2eeba05eb9581c147f\""
+          }
+        }
+      ]
+    },
+    "深度学习/07-04-多层感知机/10-04.9-环境和分布偏移.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/environment.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/environment.html",
+            "etag": "\"027062874a7484f1b0f9553d48489765\""
+          }
+        }
+      ]
+    },
+    "深度学习/08-05-深度学习计算/06-05.5-读写文件.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_deep-learning-computation/read-write.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_deep-learning-computation/read-write.html",
+            "etag": "\"b743ddf081c8b221e1d384cfc5623ee4\""
+          }
+        }
+      ]
+    },
+    "深度学习/13-10-注意力机制/08-10.7-Transformer.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_attention-mechanisms/transformer.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_attention-mechanisms/transformer.html",
+            "etag": "\"f2261d82c867a43cc54d03b9d3f1aaec\""
+          }
+        }
+      ]
+    },
+    "深度学习/14-11-优化算法/11-11.10-Adam算法.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_optimization/adam.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_optimization/adam.html",
+            "etag": "\"a8e2a863848e54cdbcfda1f64991fce9\""
+          }
+        }
+      ]
+    },
+    "深度学习/15-12-计算性能/03-12.2-异步计算.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_computational-performance/async-computation.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_computational-performance/async-computation.html",
+            "etag": "\"17be6698bc566ac5ee3bd0492d95435d\""
+          }
+        }
+      ]
+    },
+    "深度学习/15-12-计算性能/06-12.5-多GPU训练.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_computational-performance/multiple-gpus.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_computational-performance/multiple-gpus.html",
+            "etag": "\"f34443594b98c7b436bbc63197ba61c5\""
+          }
+        }
+      ]
+    },
+    "深度学习/17-14-自然语言处理：预训练/11-14.10-预训练BERT.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_natural-language-processing-pretraining/bert-pretraining.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_natural-language-processing-pretraining/bert-pretraining.html",
+            "etag": "\"51787029bb38ae6f63d66ba05178b606\""
+          }
+        }
+      ]
+    },
+    "深度学习/19-16-附录：深度学习工具/01-16-附录：深度学习工具.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://zh-v2.d2l.ai/chapter_appendix-tools-for-deep-learning/index.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://zh-v2.d2l.ai/chapter_appendix-tools-for-deep-learning/index.html",
+            "etag": "\"2089e1ab267eaa13193adfe1947f4175\""
+          }
+        }
+      ]
+    },
+    "实时多模态交互/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "实时多模态交互/01-架构与端到端合同.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "实时多模态交互/02-会话事件与传输边界.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "实时多模态交互/03-VAD轮次与用户打断.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "实时多模态交互/04-低延迟背压与抖动.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "实时多模态交互/05-工具调用与对话状态.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "实时多模态交互/06-断线恢复超时与终态.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "实时多模态交互/07-隐私安全与信任边界.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "实时多模态交互/08-端到端评测与离线项目.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "视频生成/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "数据合成/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "提示词工程/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "提示词工程/01-任务定义、指令层级与边界.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "提示词工程/02-零样本、示例与反例.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "提示词工程/03-结构化输出与契约.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "提示词工程/04-模板、变量与版本管理.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "提示词工程/05-评测驱动迭代.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "提示词工程/06-提示注入与信任边界.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "图像生成/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "文档解析/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "现代LLM能力与模型选择/00-目录.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://crfm.stanford.edu/helm/index.html",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://crfm.stanford.edu/helm/index.html",
+            "etag": "\"6a606a56-50f\""
+          }
+        },
+        {
+          "url": "https://crfm.stanford.edu/helm/long-context/latest/",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://crfm.stanford.edu/helm/long-context/latest/",
+            "etag": "\"6a606a56-50f\""
+          }
+        },
+        {
+          "url": "https://doi.org/10.6028/NIST.AI.600-1",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf",
+            "etag": "\"37d1e58af09cdb1:0\"",
+            "last_modified": "Mon, 24 Mar 2025 19:11:27 GMT"
+          }
+        },
+        {
+          "url": "https://doi.org/10.1145/3287560.3287596",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 403,
+            "final_url": "https://dl.acm.org/doi/10.1145/3287560.3287596",
+            "status_only_reason": "non-success-response"
+          }
+        },
+        {
+          "url": "https://ai.google.dev/gemini-api/docs/models",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://ai.google.dev/gemini-api/docs/models",
+            "last_modified": "Thu, 30 Jul 2026 14:48:55 GMT"
+          }
+        },
+        {
+          "url": "https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions",
+            "status_only_reason": "probe-unavailable"
+          }
+        }
+      ]
+    },
+    "现代LLM能力与模型选择/01-能力契约与选择对象.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "现代LLM能力与模型选择/02-推理、有效上下文与结构化输出.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "现代LLM能力与模型选择/03-工具支持与Agent运行时适配.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "现代LLM能力与模型选择/04-多模态、Embedding与专用模型.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "现代LLM能力与模型选择/05-硬门槛、隐私与部署边界.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "现代LLM能力与模型选择/06-任务级多Trial评测.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "现代LLM能力与模型选择/07-Pareto权衡与敏感性分析.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "现代LLM能力与模型选择/08-项目-可审计模型选择评分卡.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "向量数据库/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "向量数据库/04-写入更新删除与版本.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "向量数据库/05-一致性分片与副本.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "隐私计算/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "隐私计算/01-基础与风险/01-数据最小化与去标识.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "隐私计算/02-控制与治理/04-MPC同态加密与TEE.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "隐私计算/02-控制与治理/06-隐私评测与泄露响应.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语义搜索/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语义搜索/06-召回与离线评测.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音合成/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音合成/01-基础与数据/01-TTS全流程与文本规范化.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音合成/01-基础与数据/02-音素韵律与声码器直觉.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音合成/01-基础与数据/03-数据与声音授权.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音合成/02-工程与质量/05-声音选择批处理与流式.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音合成/02-工程与质量/06-质量可懂度延迟与评测.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音合成/02-工程与质量/07-克隆风险披露与可追溯性.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音合成/03-项目与自测/08-项目-离线合成计划与SSML.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音识别/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音识别/01-基础与数据/01-声音数字化与ASR全流程.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音识别/01-基础与数据/02-声学语言与端到端直觉.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音识别/01-基础与数据/03-数据标注与切分.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音识别/02-工程与质量/06-WER-CER与切片评测.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音识别/02-工程与质量/07-公平隐私部署与排查.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "语音识别/03-项目与自测/08-项目-离线转录评估.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "运行监控/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "运行监控/01-可观测性基础/02-仪器化、Collector与关联.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "运行监控/02-生产监控/03-质量、安全与成本信号.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "知识库构建/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "A2A/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "A2A/01-协议边界与架构.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "A2A/02-Agent Card发现与信任.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "A2A/03-Task消息与工件生命周期.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "A2A/04-传输流式异步与版本协商.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "A2A/05-认证授权与多租户安全.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "A2A/06-互操作测试迁移与采用决策.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent 核心/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent 核心/01-Agent Loop与环境反馈.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent 核心/02-Agent与工作流的边界.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent 核心/03-状态、上下文与记忆.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent 核心/04-计划、进度与终止条件.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent 核心/05-长任务检查点、恢复与幂等.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent 核心/06-人在回路与控制权.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent 核心/07-不可信工具结果与防护.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Agent Skills/00-目录.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://agentskills.io/llms.txt",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://agentskills.io/llms.txt",
+            "sha256": "5557e4c365e84c23f922ff1b60d7fc18aa640186e47edb4b60fdb94d56855a36"
+          }
+        }
+      ]
+    },
+    "Agentic Design Patterns/00-目录.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://github.com/xindoo/agentic-design-patterns/tree/effb52f1730913be650a04e5ffb251c093096894/chapters",
+          "baseline": {
+            "captured_at": "2026-07-22",
+            "status": 200,
+            "final_url": "https://github.com/xindoo/agentic-design-patterns/tree/effb52f1730913be650a04e5ffb251c093096894/chapters",
+            "status_only_reason": "version-pinned-source"
+          }
+        },
+        {
+          "url": "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Agentic%20Design%20Patterns.md",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Agentic%20Design%20Patterns.md",
+            "status_only_reason": "version-pinned-source"
+          }
+        }
+      ]
+    },
+    "AI安全/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI安全/01-基础与风险/02-提示注入与间接注入.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI安全/02-控制与治理/04-身份最小权限与供应链.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI安全/02-控制与治理/06-红队监控与事件响应.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI基础认知/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI基础认知/01-概念地图/06-Agent如何完成任务.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI基础认知/02-工程决策/07-能力边界与失败模式.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI基础认知/02-工程决策/09-从原型到上线与退出.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI基础认知/02-工程决策/10-负责任使用与风险控制.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI治理/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI治理/01-基础与风险/02-风险分级与影响评估.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI治理/02-控制与治理/03-数据模型与供应商治理.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI治理/02-控制与治理/04-文档透明与可追溯证据.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI治理/02-控制与治理/05-上线审批与变更管理.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI治理/02-控制与治理/06-运行监控事故与退役.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "AI治理/02-控制与治理/07-法规标准与地区复核.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "API/AI API 调用/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "API/AI API 调用/01-OpenAI API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://developers.openai.com/api/docs/quickstart",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://developers.openai.com/api/docs/quickstart",
+            "etag": "\"f73a043a388b9bce59cb44a8ab64b6a8\""
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/02-Anthropic Claude API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://platform.claude.com/docs/en/claude_api_primer",
+          "baseline": {
+            "captured_at": "2026-07-22",
+            "status": 200,
+            "final_url": "https://platform.claude.com/docs/en/claude_api_primer",
+            "status_only_reason": "probe-unavailable"
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/03-Google Gemini API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://ai.google.dev/gemini-api/docs/get-started",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://ai.google.dev/gemini-api/docs/get-started",
+            "last_modified": "Thu, 30 Jul 2026 12:03:03 GMT"
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/04-DeepSeek API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://api-docs.deepseek.com/",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://api-docs.deepseek.com/",
+            "etag": "\"b8f5f8a9e7652f7f257c86101c3f3fce\""
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/05-Qwen API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://help.aliyun.com/zh/model-studio/first-api-call-to-qwen",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://help.aliyun.com/zh/model-studio/first-api-call-to-qwen",
+            "status_only_reason": "unstable-rendered-html"
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/06-Kimi API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://platform.kimi.com/docs/guide/start-using-kimi-api",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://platform.kimi.com/docs/overview",
+            "etag": "\"uim3jjzurq8jr7\""
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/07-智谱 GLM API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://docs.bigmodel.cn/cn/guide/develop/python/introduction",
+          "baseline": {
+            "captured_at": "2026-07-22",
+            "status": 200,
+            "final_url": "https://docs.bigmodel.cn/cn/guide/develop/python/introduction",
+            "status_only_reason": "probe-unavailable"
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/08-Mistral API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://docs.mistral.ai/resources/sdks",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://docs.mistral.ai/resources/sdks",
+            "etag": "\"266c16d8b0ff81eb61416df499f3c714\""
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/09-Cohere API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://docs.cohere.com/v2/cohere-documentation",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://docs.cohere.com/v2/cohere-documentation.md",
+            "sha256": "51830db26c5e1dddcf8bef09b1523df99af04ca4ebffecac3d6e26793ff16da2"
+          }
+        }
+      ]
+    },
+    "API/AI API 调用/10-xAI Grok API.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://docs.x.ai/developers/quickstart",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://docs.x.ai/developers/quickstart",
+            "status_only_reason": "unstable-rendered-html"
+          }
+        }
+      ]
+    },
+    "Benchmark设计/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Chunking策略/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "CrewAI/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "CrewAI/02-Flow State与事件.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "CrewAI/06-安全失败恢复与生产边界.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Embedding/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LangChain/00-初学者路线/04-Retrieval与RAG组件.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LangChain/00-初学者路线/05-Memory State与Persistence.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LangChain/00-初学者路线/06-LangGraph边界审批恢复与评测.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LangChain/00-初学者路线/07-项目-离线工具代理骨架.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LangChain/00-初学者路线/09-测试评测与升级清单.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LangChain/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/01-环境、依赖与密钥管理.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/02-HTTP、SDK与请求生命周期.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/03-消息、配置与版本意识.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/04-结构化输出与流式响应.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/05-超时、错误、限流与重试.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/06-用量、可观测性与供应商适配.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/09-OpenAI Responses API常见用法.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLM API集成/10-OpenAI Platform API Key 与 Codex OAuth：认证、路由与 Runtime.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLMOps/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "LLMOps/02-生产工程/08-持续评测、供应商漂移与治理.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "MCP/00-目录.md": {
+      "mode": "http",
+      "sources": [
+        {
+          "url": "https://modelcontextprotocol.io/llms.txt",
+          "baseline": {
+            "captured_at": "2026-07-31",
+            "status": 200,
+            "final_url": "https://modelcontextprotocol.io/llms.txt",
+            "sha256": "e08a51325149feaf486ac94bf195e7e5ad8f777aa4d0ff093eae8dacd2ea1de0"
+          }
+        }
+      ]
+    },
+    "MCP/学习路线/07-前沿专题-扩展Apps与版本兼容.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "MLOps/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "MLOps/02-生产工程/06-模型监控、漂移与反馈.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "OCR/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Python基础/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "RAG/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Reranking/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Tool Calling（含 Function Calling）/00-目录.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Tool Calling（含 Function Calling）/01-工具契约与Schema设计.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Tool Calling（含 Function Calling）/02-调用建议、校验与授权.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Tool Calling（含 Function Calling）/03-执行循环与调用关联.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Tool Calling（含 Function Calling）/04-多调用、并行与依赖.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Tool Calling（含 Function Calling）/05-结果、错误与不可信数据.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Tool Calling（含 Function Calling）/06-幂等、超时与可观测性.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    },
+    "Tool Calling（含 Function Calling）/07-工具调用评测与离线项目.md": {
+      "mode": "manual",
+      "reason": "no-canonical-source"
+    }
+  },
+  "needs_review": {
+    "LangChain/02-LangChain/01-Semantic Search.md": {
+      "disposition": "original-replacement-candidate",
+      "reason": "The frozen reference should be replaced by a current, source-grounded original lesson before it can re-enter the maintained learning path."
+    },
+    "MCP/01-入门/01-什么是 Model Context Protocol.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/02-了解 MCP/01-MCP 架构概览.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/02-了解 MCP/02-理解 MCP 服务器.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/02-了解 MCP/03-理解 MCP 客户端.md": {
+      "disposition": "original-replacement-candidate",
+      "reason": "The frozen reference should be replaced by a current, source-grounded original lesson before it can re-enter the maintained learning path."
+    },
+    "MCP/02-了解 MCP/04-版本管理.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/03-使用 MCP 开发/01-连接本地 MCP 服务器.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/03-使用 MCP 开发/02-连接远程 MCP 服务器.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/03-使用 MCP 开发/03-使用 Agent Skills 构建.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/03-使用 MCP 开发/04-构建 MCP 服务器.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/03-使用 MCP 开发/05-构建 MCP 客户端.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/04-客户端/01-客户端最佳实践.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/04-客户端/02-SDKs.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/05-安全/01-MCP 授权理解.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/05-安全/02-安全最佳实践.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/06-开发者工具/01-MCP Inspector.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/06-开发者工具/02-调试.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/07-示例/01-示例客户端.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    },
+    "MCP/07-示例/02-示例服务器.md": {
+      "disposition": "continue-frozen",
+      "reason": "Keep this private reference frozen until a maintainer completes page-specific provenance, license, and currentness review."
+    }
+  }
+}

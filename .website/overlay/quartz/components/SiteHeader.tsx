@@ -1,9 +1,14 @@
 import { QuartzComponent, QuartzComponentConstructor, QuartzComponentProps } from "./types"
 import { resolveRelative } from "../util/path"
 import styles from "./styles/site-header.scss"
+import accountStyles from "./styles/account.scss"
 import { localeCopy, uiLocale } from "./locale-copy"
+// @ts-ignore This build-only module validates public environment variables.
+import { readPublicAuthConfig } from "../../../config/public-auth.mjs"
 // @ts-ignore Quartz's esbuild loader imports `.inline.ts` files as source text.
 import script from "./scripts/site-enhancements.inline"
+
+const authConfig = readPublicAuthConfig()
 
 function pageByRelativePath(allFiles: QuartzComponentProps["allFiles"], target: string) {
   return allFiles.find((file) => file.relativePath?.replaceAll("\\", "/") === target)
@@ -25,6 +30,7 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
   const home = pageByRelativePath(allFiles, "index.md")
   const roadmap = allFiles.find((file) => file.frontmatter?.site_page === "roadmap")
   const resources = allFiles.find((file) => file.frontmatter?.site_page === "resources")
+  const privacy = allFiles.find((file) => file.frontmatter?.site_page === "privacy")
   const current = fileData.slug!
   const showCourseNavigation = Boolean(fileData.relativePath) && fileData.slug !== "index"
   const counterpart = typeof fileData.frontmatter?.translation_route === "string"
@@ -74,6 +80,16 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
         <button
           type="button"
           class="aae-site-header__button aae-site-header__button--compact"
+          data-aae-action="account"
+          aria-controls="aae-account-dialog"
+          aria-haspopup="dialog"
+          aria-label={copy.account.open}
+        >
+          <span aria-hidden="true">◎</span>
+        </button>
+        <button
+          type="button"
+          class="aae-site-header__button aae-site-header__button--compact"
           data-aae-action="theme"
           aria-label={copy.header.themeAria}
         >
@@ -89,11 +105,61 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
           {copy.header.switch}
         </a>
       </nav>
+      <dialog
+        id="aae-account-dialog"
+        class="aae-account"
+        aria-labelledby="aae-account-title"
+        data-aae-account-config
+        data-supabase-enabled={authConfig.enabled ? "true" : "false"}
+        data-supabase-url={authConfig.url}
+        data-supabase-key={authConfig.key}
+        data-magic-link-enabled={authConfig.magicLinkEnabled ? "true" : "false"}
+      >
+        <div class="aae-account__head">
+          <div><span>{copy.progress.eyebrow}</span><h2 id="aae-account-title">{copy.account.title}</h2></div>
+          <button type="button" data-aae-action="close-account" aria-label={copy.account.close}>×</button>
+        </div>
+        <p class="aae-account__unavailable" data-aae-auth-unavailable hidden>{copy.account.unavailable}</p>
+        <section data-aae-auth-signed-out>
+          <p>{copy.account.signedOut}</p>
+          <button type="button" data-aae-auth-action="github">{copy.account.github}</button>
+          {authConfig.magicLinkEnabled && (
+            <form data-aae-magic-form>
+              <label for="aae-magic-email">{copy.account.magicLabel}</label>
+              <div><input id="aae-magic-email" name="email" type="email" required autoComplete="email" placeholder={copy.account.magicPlaceholder} /><button type="submit">{copy.account.magicSend}</button></div>
+            </form>
+          )}
+        </section>
+        <section data-aae-auth-signed-in hidden>
+          <p>{copy.account.signedIn}</p>
+          <label for="aae-role-track">{copy.account.roleLabel}</label>
+          <div class="aae-account__row">
+            <select id="aae-role-track" data-aae-role-track>
+              <option value="">{copy.account.roleNone}</option>
+              {copy.roles.map(([id, label]) => <option value={id}>{label}</option>)}
+            </select>
+            <button type="button" data-aae-auth-action="save-role">{copy.account.saveRole}</button>
+          </div>
+          <div class="aae-account__actions">
+            <button type="button" data-aae-auth-action="export">{copy.account.export}</button>
+            <button type="button" data-aae-auth-action="clear">{copy.account.clear}</button>
+            <button type="button" data-aae-auth-action="sign-out">{copy.account.signOut}</button>
+          </div>
+          <fieldset>
+            <legend>{copy.account.deleteTitle}</legend>
+            <p>{copy.account.deleteHelp}</p>
+            <label for="aae-delete-confirm">{copy.account.deleteLabel}</label>
+            <div class="aae-account__row"><input id="aae-delete-confirm" data-aae-delete-confirm autoComplete="off" /><button type="button" data-aae-auth-action="delete" disabled>{copy.account.delete}</button></div>
+          </fieldset>
+        </section>
+        <p class="aae-account__status" data-aae-auth-status role="status" aria-live="polite" />
+        {privacy?.slug && <p class="aae-account__privacy"><a href={resolveRelative(current, privacy.slug)}>{copy.account.privacy}</a></p>}
+      </dialog>
     </div>
   )
 }
 
-SiteHeader.css = styles
+SiteHeader.css = `${styles}\n${accountStyles}`
 SiteHeader.afterDOMLoaded = script
 
 export default (() => SiteHeader) satisfies QuartzComponentConstructor

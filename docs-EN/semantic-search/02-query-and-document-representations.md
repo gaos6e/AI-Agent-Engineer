@@ -8,8 +8,7 @@ aliases:
   - Asymmetric retrieval representations
   - Asymmetric Retrieval
 source_checked: 2026-07-14
-source_baseline: "DPR, SPLADE, ColBERT original papers and Sentence Transformers
-  official semantic-search documentation through 2026-07-14"
+source_baseline: "DPR, SPLADE, ColBERT original papers and Sentence Transformers official semantic-search documentation through 2026-07-14"
 lang: en
 translation_key: 语义搜索/02-Query与Document表示.md
 translation_source_hash: e5b82b80d9fcb0893aa13e8bcd81eb32c8cfd3cef74efcb9f78de975e5c85d84

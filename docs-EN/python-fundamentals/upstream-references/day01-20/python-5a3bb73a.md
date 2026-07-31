@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/01.初识Python.md
 translation_route: zh-CN/Python基础/Day01-20/01.初识Python
 translation_default_route: zh-CN/Python基础/Day01-20/01.初识Python
-translation_source_hash: 2dd11ef7ad79f59eb8ee7a60063c675c246a3d65e1ddcd6ab5ae3dcc781a35da
+translation_source_hash: c4fb301fd4fc83fcaf7e97492ae6bc23d0d831233df7ace72dfd9f9ad25a3d0d
 ---
 
 # Python Fundamentals upstream reference

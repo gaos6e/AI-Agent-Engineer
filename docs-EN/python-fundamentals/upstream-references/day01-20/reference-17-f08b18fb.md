@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/17.函数高级应用.md
 translation_route: zh-CN/Python基础/Day01-20/17.函数高级应用
 translation_default_route: zh-CN/Python基础/Day01-20/17.函数高级应用
-translation_source_hash: 7f3524a269241e15b7433549eb0bfec4ce95ddb553fda51ed0f2a08a5fcf1bd8
+translation_source_hash: f4fe28e7a049f6bcf2c73383ea0f757ce48231c1f7b70666a338036a86103558
 ---
 
 # Python Fundamentals upstream reference

@@ -10,9 +10,7 @@ tags:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: "NIST, OpenAI, Anthropic, Google, MLflow, OpenTelemetry, IETF
-  materials, and original evaluation papers through 2026-07-22; the OpenAI Evals
-  retirement schedule was verified"
+source_baseline: "NIST, OpenAI, Anthropic, Google, MLflow, OpenTelemetry, IETF materials, and original evaluation papers through 2026-07-22; the OpenAI Evals retirement schedule was verified"
 ai_learning_stage: 7. Production, Evaluation, and Governance
 ai_learning_order: 39
 ai_learning_schema: 2
@@ -30,7 +28,7 @@ ai_learning_track_multimodal_realtime_order: 800
 ai_learning_track_multimodal_realtime_kind: core
 lang: en
 translation_key: 评测体系/00-目录.md
-translation_source_hash: f792f40bb4390d58e5e305c6947b4582278e0388642a2019494795b5c9f3433a
+translation_source_hash: 86f5fa1d65c825a99f27fe9c016dc8ff30f6c1a5098f1375a0c0103193f7e8bb
 translation_route: zh-CN/评测体系/00-目录
 translation_default_route: zh-CN/评测体系/00-目录
 ---

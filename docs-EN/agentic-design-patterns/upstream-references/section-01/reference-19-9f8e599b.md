@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%2019_%20Evaluation%20and%20Monitoring.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/19-评估和监控.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/19-评估和监控
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/19-评估和监控
-translation_source_hash: 543ded55644fdb491c8424f949c83caa96ce6028278c2977727cc626553b6090
+translation_source_hash: bfd90b014fea78cda9ddd81d24c51290b63439f8c8350ac6e8efa3f5821eb072
 ---
 
 # Agentic Design Patterns upstream reference

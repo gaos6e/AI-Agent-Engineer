@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-18-15 / reference-05-15-4"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_natural-language-processing-applications/natural-language-inference-and-dataset.html"
 lang: en
 translation_key: 深度学习/18-15-自然语言处理：应用/05-15.4-自然语言推断与数据集.md
 translation_route: zh-CN/深度学习/18-15-自然语言处理：应用/05-15.4-自然语言推断与数据集
 translation_default_route: zh-CN/深度学习/18-15-自然语言处理：应用/05-15.4-自然语言推断与数据集
-translation_source_hash: 5e3d864f63bac73d139ea1839ac77389eb678b6e123e80d05a54120fc07981b1
+translation_source_hash: 6c8574e01290c2dae964b55b717401e5f13af24cbda0c206fadbc2cef9aa189d
 ---
 
 # Deep Learning upstream reference — chapter-18-15 / reference-05-15-4

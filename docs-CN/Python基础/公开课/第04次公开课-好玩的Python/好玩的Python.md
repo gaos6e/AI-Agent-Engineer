@@ -3,6 +3,7 @@ title: "好玩的Python"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/%E5%85%AC%E5%BC%80%E8%AF%BE/%E7%AC%AC04%E6%AC%A1%E5%85%AC%E5%BC%80%E8%AF%BE-%E5%A5%BD%E7%8E%A9%E7%9A%84Python/%E5%A5%BD%E7%8E%A9%E7%9A%84Python.md"
 lang: zh-CN
 translation_key: Python基础/公开课/第04次公开课-好玩的Python/好玩的Python.md
 translation_route: en/python-fundamentals/upstream-references/section-1/04-python/python-e2e3eb96

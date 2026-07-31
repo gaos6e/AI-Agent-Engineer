@@ -8,8 +8,7 @@ aliases:
   - Query processing and secure filtering
   - Query Processing
 source_checked: 2026-07-22
-source_baseline: "Sentence Transformers and Qdrant official documentation, and
-  DPR/BEIR papers, through 2026-07-22"
+source_baseline: "Sentence Transformers and Qdrant official documentation, and DPR/BEIR papers, through 2026-07-22"
 lang: en
 translation_key: 语义搜索/05-Query处理与过滤.md
 translation_source_hash: 5d84c51654cab9d47b465aa067a220b8ae5e582c74b374528f13f6ff93bc37b4

@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%2013_%20Human-in-the-Loop.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/13-人机协同.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/13-人机协同
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/13-人机协同
-translation_source_hash: 7b0b002f71686529ace8dd410648c66da24d3efc073f74010e19beeda030b3fc
+translation_source_hash: aaf41ec725f2a1b2488d7fee4f063714e06c8fcd1884365002afb4a232274bca
 ---
 
 # Agentic Design Patterns upstream reference

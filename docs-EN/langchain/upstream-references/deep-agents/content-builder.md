@@ -3,11 +3,12 @@ title: "LangChain upstream reference — deep-agents / content-builder"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/deepagents/content-builder"
 lang: en
 translation_key: LangChain/05-Deep Agents/03-Content Builder.md
 translation_route: zh-CN/LangChain/05-Deep-Agents/03-Content-Builder
 translation_default_route: zh-CN/LangChain/05-Deep-Agents/03-Content-Builder
-translation_source_hash: f882c7668f893f47cae6bb1078a8b3a9e814bc1d5ddc2ba60380a4fda74c91d6
+translation_source_hash: c165bc44da9b8b7472f1e4e32dbd90126812fd1a9a259ac5d14f05c3f7d3c72f
 ---
 
 # LangChain upstream reference — deep-agents / content-builder

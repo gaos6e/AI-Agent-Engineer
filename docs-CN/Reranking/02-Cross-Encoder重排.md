@@ -8,8 +8,7 @@ aliases:
   - 交叉编码器重排
   - Cross Encoder Reranker
 source_checked: 2026-07-14
-source_baseline: "BERT/monoT5/RankT5 原始论文及 Sentence Transformers、Elasticsearch
-  官方资料截至 2026-07-14"
+source_baseline: "BERT/monoT5/RankT5 原始论文及 Sentence Transformers、Elasticsearch 官方资料截至 2026-07-14"
 lang: zh-CN
 translation_key: Reranking/02-Cross-Encoder重排.md
 translation_route: en/reranking/02-cross-encoder-reranking

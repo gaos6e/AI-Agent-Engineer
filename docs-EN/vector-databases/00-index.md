@@ -8,8 +8,7 @@ aliases:
   - Vector Databases index
   - Vector Database learning path
 source_checked: 2026-07-22
-source_baseline: pgvector, Qdrant, Faiss, and PostgreSQL official materials,
-  plus the original HNSW and Faiss papers, checked through 2026-07-22
+source_baseline: pgvector, Qdrant, Faiss, and PostgreSQL official materials, plus the original HNSW and Faiss papers, checked through 2026-07-22
 content_origin: original
 content_status: dynamic
 ai_learning_stage: 4. RAG and knowledge bases

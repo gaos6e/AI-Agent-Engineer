@@ -15,7 +15,7 @@ content_origin: original
 content_status: dynamic
 lang: en
 translation_key: LLM API集成/09-OpenAI Responses API常见用法.md
-translation_source_hash: 02b0264f9868ee83d27252198829a6fa194cd5f64f6c039b381ffaec2376312f
+translation_source_hash: 3b64a2bcab1c91cdd5ebdc2aab46479bb1e53a2c01cd752641747d0d7d5b2756
 translation_route: zh-CN/LLM-API集成/09-OpenAI-Responses-API常见用法
 translation_default_route: zh-CN/LLM-API集成/09-OpenAI-Responses-API常见用法
 ---
@@ -25,6 +25,26 @@ translation_default_route: zh-CN/LLM-API集成/09-OpenAI-Responses-API常见用�
 > Source review date: 2026-07-22. Model identifiers, SDK types, tool parameters, data retention, and prices change. Before copying an example, follow the SDK version pinned by your project and the [Responses API Reference](https://developers.openai.com/api/docs/api-reference/responses). This page uses the Python SDK and puts the model name in an environment variable by default, rather than scattering a mutable model choice throughout business code.
 
 The Responses API is OpenAI's recommended unified generation interface for new projects. A request can accept text or images, return text, structured results, or tool calls, and retain context through `previous_response_id`, manual history, or the Conversations API. It is not a framework that “executes business actions for you”: after a model proposes a function call, your server must still validate, authorize, execute, and return the result.
+
+## Common `client.responses` operations
+
+`client.responses` is the SDK object for operating the Responses API. `parse` is a structured-output convenience method layered on a normal response request; `response` is only the variable that receives its return value.
+
+| Call | Purpose | When to use it |
+| --- | --- | --- |
+| `client.responses.create(...)` | Create one model response | Ordinary non-streaming calls; set `stream=True` here to start a streaming request |
+| `client.responses.parse(...)` | Create a response and automatically parse structured output into a Pydantic type | A program needs to read fixed fields reliably |
+| `client.responses.stream(...)` | Receive a response through the SDK streaming helper | Streaming events need incremental handling |
+| `client.responses.retrieve(response_id)` | Retrieve a stored response by ID | Query the result of a completed or background task later |
+| `client.responses.delete(response_id)` | Delete a stored response | The response no longer needs to be retained |
+| `client.responses.cancel(response_id)` | Cancel a background response | Only for a response created with `background=True` that is still running |
+| `client.responses.compact(...)` | Compact a long conversation context | A long conversation approaches the context window |
+| `client.responses.connect(...)` | Open a persistent Responses API WebSocket connection | Requests and events need to be sent and received through a WebSocket |
+| `client.responses.input_items.list(...)` | List a response's input items | Inspect the input of a stored response |
+| `client.responses.input_tokens.count(...)` | Estimate input token count | Estimate context length or cost before sending a request |
+
+> [!note]
+> `input_items` and `input_tokens` are sub-resources of `client.responses`, not methods on the `Responses` class itself; the table shows the actual call paths. SDK versions can add or remove helpers, so deployment should still follow the version pinned by the project.
 
 ## Establish a global mental model first
 

@@ -8,8 +8,7 @@ aliases:
   - Offline retrieval evaluation
   - Retrieval Evaluation
 source_checked: 2026-07-21
-source_baseline: "MS MARCO, BEIR, and MTEB original papers and TREC official
-  resources through 2026-07-21"
+source_baseline: "MS MARCO, BEIR, and MTEB original papers and TREC official resources through 2026-07-21"
 content_origin: original
 content_status: dynamic
 lang: en

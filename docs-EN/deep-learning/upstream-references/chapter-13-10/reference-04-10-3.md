@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-13-10 / reference-04-10-3"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_attention-mechanisms/attention-scoring-functions.html"
 lang: en
 translation_key: 深度学习/13-10-注意力机制/04-10.3-注意力评分函数.md
 translation_route: zh-CN/深度学习/13-10-注意力机制/04-10.3-注意力评分函数
 translation_default_route: zh-CN/深度学习/13-10-注意力机制/04-10.3-注意力评分函数
-translation_source_hash: 69049fa5ec6cf51e9580ac621b20f5d70f528fcee7e3251424a2cb6ee63cd8c6
+translation_source_hash: aebf7ae4119db92bf555a82a08159c164f8d9ae17c9068891d6f915c49458aea
 ---
 
 # Deep Learning upstream reference — chapter-13-10 / reference-04-10-3

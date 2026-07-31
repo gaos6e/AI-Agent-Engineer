@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-16-13 / reference-13-13-12"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_computer-vision/neural-style.html"
 lang: en
 translation_key: 深度学习/16-13-计算机视觉/13-13.12-风格迁移.md
 translation_route: zh-CN/深度学习/16-13-计算机视觉/13-13.12-风格迁移
 translation_default_route: zh-CN/深度学习/16-13-计算机视觉/13-13.12-风格迁移
-translation_source_hash: 43b2252f8a738291102286de9fd30f6dc5f456aeb55309ec70a133c8088adf2f
+translation_source_hash: 2efd9f1c74bd3fa05026efe7dfc4cb0f5446d800592b99a4a31a08de4c3b5c8e
 ---
 
 # Deep Learning upstream reference — chapter-16-13 / reference-13-13-12

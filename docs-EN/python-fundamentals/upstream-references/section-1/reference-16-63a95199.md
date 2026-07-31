@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/一个小例子助你彻底理解协程.md
 translation_route: zh-CN/Python基础/番外篇/一个小例子助你彻底理解协程
 translation_default_route: zh-CN/Python基础/番外篇/一个小例子助你彻底理解协程
-translation_source_hash: b721abf04d7dba2a6bfda568beebaa74316ab433c55f8eb054c65dde11927357
+translation_source_hash: 86019b21b5cbaaf4af6ac75116b2975e44c648143ad797a14cbcfc8810ca8607
 ---
 
 # Python Fundamentals upstream reference

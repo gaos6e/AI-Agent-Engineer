@@ -3,6 +3,7 @@ title: "技能创建最佳实践"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/skill-creation/best-practices.md"
 lang: zh-CN
 translation_key: Agent Skills/02-技能创建者/02-Best practices.md
 translation_route: en/agent-skills/upstream-references/skill-authors/best-practices

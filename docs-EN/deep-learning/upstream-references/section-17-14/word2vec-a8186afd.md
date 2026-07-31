@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_natural-language-processing-pretraining/word2vec.html"
 lang: en
 translation_key: 深度学习/17-14-自然语言处理：预训练/02-14.1-词嵌入(word2vec).md
 translation_route: zh-CN/深度学习/17-14-自然语言处理：预训练/02-14.1-词嵌入(word2vec)
 translation_default_route: zh-CN/深度学习/17-14-自然语言处理：预训练/02-14.1-词嵌入(word2vec)
-translation_source_hash: 38509b7ea324b4bdccd7369921f1191d44105454b1ea76d77406476b9208e4d5
+translation_source_hash: 9c5442dbb04b0f77b71518da3eb22c8b9010ed7727d51e89b3b0c518e0df9e12
 ---
 
 # Deep Learning upstream reference

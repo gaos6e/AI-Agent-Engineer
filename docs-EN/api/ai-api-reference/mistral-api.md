@@ -7,8 +7,7 @@ source_baseline:
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "The current official Python SDK primary entry point and
-  offline syntax were checked; no network call was made with real credentials."
+verification_note: "The current official Python SDK primary entry point and offline syntax were checked; no network call was made with real credentials."
 tags: [ api, ai-api, mistral, python ]
 aliases: [ Mistral AI API ]
 lang: en

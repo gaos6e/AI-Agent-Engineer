@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/55.RESTful架构和DRF进阶.md
 translation_route: zh-CN/Python基础/Day46-60/55.RESTful架构和DRF进阶
 translation_default_route: zh-CN/Python基础/Day46-60/55.RESTful架构和DRF进阶
-translation_source_hash: 4d0cad995710b74a9b59ba627634a46a8c3a7efc1d21f4732045eb27f166c0a5
+translation_source_hash: 77d6777bdb0e0e8f962cf6d60c5fceb272953b84b1fbafb1fab92687e3a7d299
 ---
 
 # Python Fundamentals upstream reference

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/用函数还是用复杂的表达式.md
 translation_route: zh-CN/Python基础/番外篇/用函数还是用复杂的表达式
 translation_default_route: zh-CN/Python基础/番外篇/用函数还是用复杂的表达式
-translation_source_hash: 9ce13681c4f1724cde3f33f67626404e1b69041734f0b406115f31e8f2a0cac5
+translation_source_hash: a6c0952046c3a07ae7d132b38cd3477ab738baa63d4dc21e2b0920cfbcf3a946
 ---
 
 # Python Fundamentals upstream reference

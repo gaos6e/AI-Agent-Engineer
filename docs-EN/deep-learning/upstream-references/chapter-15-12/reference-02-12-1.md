@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-15-12 / reference-02-12-1"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_computational-performance/hybridize.html"
 lang: en
 translation_key: 深度学习/15-12-计算性能/02-12.1-编译器和解释器.md
 translation_route: zh-CN/深度学习/15-12-计算性能/02-12.1-编译器和解释器
 translation_default_route: zh-CN/深度学习/15-12-计算性能/02-12.1-编译器和解释器
-translation_source_hash: aa0c94f1b46e548a5825a0f83de9b2661dd29675743349c4927d0ccebafb63a0
+translation_source_hash: 20db78d924281bd634a7a6958ec152f9fece2f29f199709921e70f5353e90a68
 ---
 
 # Deep Learning upstream reference — chapter-15-12 / reference-02-12-1

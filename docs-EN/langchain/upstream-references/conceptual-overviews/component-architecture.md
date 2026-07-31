@@ -3,11 +3,12 @@ title: "LangChain upstream reference — conceptual-overviews / component-archit
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/component-architecture"
 lang: en
 translation_key: LangChain/01-Conceptual Overviews/03-Component Architecture.md
 translation_route: zh-CN/LangChain/01-Conceptual-Overviews/03-Component-Architecture
 translation_default_route: zh-CN/LangChain/01-Conceptual-Overviews/03-Component-Architecture
-translation_source_hash: 3d64dd6e11d9a68690ce9e359ac9a11938ea44dd4d0f872116a3795633f0a91e
+translation_source_hash: 37b11328ecb606884e858a476d6584c66b6f7b353cb52b0978170fbd0ec002e2
 ---
 
 # LangChain upstream reference — conceptual-overviews / component-architecture

@@ -3,19 +3,16 @@ title: "Google Gemini API Calls (Interactions and GenerateContent)"
 source: https://ai.google.dev/gemini-api/docs/get-started
 source_checked: 2026-07-22
 source_baseline:
-  - Gemini API Getting started, Interactions overview, Interactions migration,
-    and Gemini 3.5 GenerateContent migration
+  - Gemini API Getting started, Interactions overview, Interactions migration, and Gemini 3.5 GenerateContent migration
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "The current Interactions/GenerateContent boundary was
-  checked and examples received offline syntax review; no network call was made
-  with real credentials."
+verification_note: "The current Interactions/GenerateContent boundary was checked and examples received offline syntax review; no network call was made with real credentials."
 tags: [ api, ai-api, gemini, google, python ]
 aliases: [ Gemini API, Google GenAI API ]
 lang: en
 translation_key: API/AI API 调用/03-Google Gemini API.md
-translation_source_hash: 78104b4ade5230892525ed9f560504038490746ce1f65bc2f3f4ce886756d61a
+translation_source_hash: 106600d7813b6b913fd018c672dd847fa0e90843084596ee4ebb6244d9b78d6a
 translation_route: zh-CN/API/AI-API-调用/03-Google-Gemini-API
 translation_default_route: zh-CN/API/AI-API-调用/03-Google-Gemini-API
 ---

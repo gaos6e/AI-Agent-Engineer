@@ -3,6 +3,7 @@ title: "LangChain upstream reference — langgraph / custom-rag-agent"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langgraph/agentic-rag"
 lang: en
 translation_key: LangChain/03-LangGraph/01-Custom RAG Agent.md
 translation_route: zh-CN/LangChain/03-LangGraph/01-Custom-RAG-Agent

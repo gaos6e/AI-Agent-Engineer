@@ -8,11 +8,10 @@ aliases:
   - Reranker evaluation and fallback
   - Reranker metrics and fallbacks
 source_checked: 2026-07-22
-source_baseline: BEIR and BERT reranking papers, plus Sentence Transformers and
-  Elasticsearch documentation, checked through 2026-07-22
+source_baseline: BEIR and BERT reranking papers, plus Sentence Transformers and Elasticsearch documentation, checked through 2026-07-22
 lang: en
 translation_key: Reranking/06-指标延迟成本与降级.md
-translation_source_hash: 6c247fc2c39cdf5a924eab45954f22f0729af14fb31178848a08341167a8f37b
+translation_source_hash: c0a53ee27f2979c07b1efbb0d9a52eb4a18813e45fb5761fb08c5c487335a63b
 translation_route: zh-CN/Reranking/06-指标延迟成本与降级
 translation_default_route: zh-CN/Reranking/06-指标延迟成本与降级
 ---

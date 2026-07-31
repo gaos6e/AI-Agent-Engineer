@@ -8,9 +8,7 @@ aliases:
   - Reranking windows and diversity
   - Rerank window
 source_checked: 2026-07-14
-source_baseline: BERT reranking and Lost in the Middle papers, plus
-  Elasticsearch long-document reranking documentation, checked through
-  2026-07-14
+source_baseline: BERT reranking and Lost in the Middle papers, plus Elasticsearch long-document reranking documentation, checked through 2026-07-14
 lang: en
 translation_key: Reranking/04-候选窗口长文与多样性.md
 translation_source_hash: b88fbc728fb28aab0e6b3b87c89019f1425765347f75f450c7a066a11ab05b9b

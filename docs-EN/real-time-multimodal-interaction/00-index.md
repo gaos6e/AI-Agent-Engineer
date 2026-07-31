@@ -12,12 +12,10 @@ aliases:
 source_checked: 2026-07-22
 source_baseline:
   - "W3C WebRTC Recommendation (2025-03-13)"
-  - "W3C Media Capture and Streams Candidate Recommendation Draft (2025-10-09;
-    checked 2026-07-22)"
+  - "W3C Media Capture and Streams Candidate Recommendation Draft (2025-10-09; checked 2026-07-22)"
   - "IETF RFC 6455 (WebSocket) and RFC 3261 (SIP)"
   - "Full-Duplex-Bench (arXiv:2503.04721, ASRU 2025)"
-  - "OpenAI Realtime and audio; Google Live API reference and session management
-    (dynamic examples; checked 2026-07-22)"
+  - "OpenAI Realtime and audio; Google Live API reference and session management (dynamic examples; checked 2026-07-22)"
 ai_learning_stage: 8. Extended applications and complex collaboration
 ai_learning_order: 51.5
 ai_learning_schema: 2
@@ -34,7 +32,7 @@ content_origin: original
 content_status: dynamic
 lang: en
 translation_key: 实时多模态交互/00-目录.md
-translation_source_hash: 82b8169f966c8a4660171b47aad25e2dd8c00db2f4f5faec3d23b2d627191478
+translation_source_hash: 464d89f403baf2bb2838e62c4ececba9d20b7058da9ad9ebcad68bec132fe36a
 translation_route: zh-CN/实时多模态交互/00-目录
 translation_default_route: zh-CN/实时多模态交互/00-目录
 ---

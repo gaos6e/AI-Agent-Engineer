@@ -10,15 +10,13 @@ aliases:
   - Embedding evaluation project
   - Embedding Space Lab
 source_checked: 2026-07-22
-source_baseline: Hand-authored vector exercise using the Python 3.11 standard
-  library; 32 unit tests verified on 2026-07-22 in normal, -O, -W error, and -O
-  -W error modes
+source_baseline: Hand-authored vector exercise using the Python 3.11 standard library; 32 unit tests verified on 2026-07-22 in normal, -O, -W error, and -O -W error modes
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated
 lang: en
 translation_key: Embedding/05-评测与迁移项目.md
-translation_source_hash: 977702e80acc93acd01c275c2d118254d12ce41f754f0b03ac10103b01a5a910
+translation_source_hash: 1fa01fbcfd015fe20c6bad40118cb5700f562532274e69070b3256ce4fd4527c
 translation_route: zh-CN/Embedding/05-评测与迁移项目
 translation_default_route: zh-CN/Embedding/05-评测与迁移项目
 ---

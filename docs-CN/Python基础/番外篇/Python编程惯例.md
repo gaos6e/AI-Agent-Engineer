@@ -3,6 +3,7 @@ title: "Python编程惯例"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/%E7%95%AA%E5%A4%96%E7%AF%87/Python%E7%BC%96%E7%A8%8B%E6%83%AF%E4%BE%8B.md"
 lang: zh-CN
 translation_key: Python基础/番外篇/Python编程惯例.md
 translation_route: en/python-fundamentals/upstream-references/section-1/python-957789c3

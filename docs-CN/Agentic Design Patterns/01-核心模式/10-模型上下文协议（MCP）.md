@@ -3,6 +3,7 @@ title: "第 10 章：模型上下文协议（MCP）"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%2010_%20Model%20Context%20Protocol%20%28MCP%29.md"
 lang: zh-CN
 translation_key: Agentic Design Patterns/01-核心模式/10-模型上下文协议（MCP）.md
 translation_route: en/agentic-design-patterns/upstream-references/section-01/mcp-89aae3f4

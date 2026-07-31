@@ -3,11 +3,12 @@ title: "LangChain upstream reference — additional-resources / get-help"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/get-help"
 lang: en
 translation_key: LangChain/06-Additional Resources/03-Get Help.md
 translation_route: zh-CN/LangChain/06-Additional-Resources/03-Get-Help
 translation_default_route: zh-CN/LangChain/06-Additional-Resources/03-Get-Help
-translation_source_hash: e9c758ca0093f98b4e68d5fcc416ea04c8d59249af873720094025fa1a64ea26
+translation_source_hash: a4789d242b0a723e30ba64c194408712e9470670a462bebe0d7161d7112f16d9
 ---
 
 # LangChain upstream reference — additional-resources / get-help

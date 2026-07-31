@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day91-100/97.电商网站技术要点剖析.md
 translation_route: zh-CN/Python基础/Day91-100/97.电商网站技术要点剖析
 translation_default_route: zh-CN/Python基础/Day91-100/97.电商网站技术要点剖析
-translation_source_hash: b25f0ac0a7ef48ce2315fa933809e7df560aba56789e4b9fcf88a91c82044404
+translation_source_hash: 475df05800ad33a212337930747efcf8989ea676adfaa3fc78c2d045d78631ba
 ---
 
 # Python Fundamentals upstream reference

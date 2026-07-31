@@ -3,6 +3,7 @@ title: "Agent Skills 快速开始"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/skill-creation/quickstart.md"
 lang: zh-CN
 translation_key: Agent Skills/02-技能创建者/01-Quickstart.md
 translation_route: en/agent-skills/upstream-references/skill-authors/quickstart

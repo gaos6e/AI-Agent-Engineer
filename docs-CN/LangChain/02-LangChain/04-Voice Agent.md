@@ -3,6 +3,7 @@ title: "语音代理"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/voice-agent"
 lang: zh-CN
 translation_key: LangChain/02-LangChain/04-Voice Agent.md
 translation_route: en/langchain/upstream-references/langchain/voice-agent

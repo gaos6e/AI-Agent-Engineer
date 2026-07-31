@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%202_%20Routing.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/02-路由.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/02-路由
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/02-路由
-translation_source_hash: 8f4cbf2c6ca0a0744b3245884b0c4c67c68e4777086337f697b61ea883fc4883
+translation_source_hash: a0b66671f9865cba32375078d96998e8aee075ac50d8d30c06f62d9ab39862ea
 ---
 
 # Agentic Design Patterns upstream reference

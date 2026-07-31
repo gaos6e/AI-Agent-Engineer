@@ -3,6 +3,7 @@ title: "PEP8风格指南"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/jackfrued/Python-100-Days/blob/master/%E7%95%AA%E5%A4%96%E7%AF%87/PEP8%E9%A3%8E%E6%A0%BC%E6%8C%87%E5%8D%97.md"
 lang: zh-CN
 translation_key: Python基础/番外篇/PEP8风格指南.md
 translation_route: en/python-fundamentals/upstream-references/section-1/pep8-b44ff127

@@ -3,6 +3,7 @@ title: "Agent Skills 概览"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/home.md"
 lang: zh-CN
 translation_key: Agent Skills/01-概览/01-Agent Skills Overview.md
 translation_route: en/agent-skills/upstream-references/overview/agent-skills-overview

@@ -3,11 +3,12 @@ title: "LangChain upstream reference — multi-agent / skills-sql-assistant"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/multi-agent/skills-sql-assistant"
 lang: en
 translation_key: LangChain/04-Multi-agent/04-Skills SQL Assistant.md
 translation_route: zh-CN/LangChain/04-Multi-agent/04-Skills-SQL-Assistant
 translation_default_route: zh-CN/LangChain/04-Multi-agent/04-Skills-SQL-Assistant
-translation_source_hash: e89167652fe281de477b5b79f6af9b92069e82251ce8531463dccf9d8e7787be
+translation_source_hash: 59f1dbf184ca26351b091a33ef54e880e5eeda8b91f3a925c5722a7290529bef
 ---
 
 # LangChain upstream reference — multi-agent / skills-sql-assistant

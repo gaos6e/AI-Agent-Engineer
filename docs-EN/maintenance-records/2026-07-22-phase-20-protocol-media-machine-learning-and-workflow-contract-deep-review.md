@@ -1,6 +1,5 @@
 ---
-title: "2026-07-22 Phase 20 Deep Review Record: Protocol, Media, Machine
-  Learning, and Workflow Contracts"
+title: "2026-07-22 Phase 20 Deep Review Record: Protocol, Media, Machine Learning, and Workflow Contracts"
 aliases:
   - Phase 20 optimization record
 tags:

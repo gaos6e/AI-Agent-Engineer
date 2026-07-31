@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day36-45/44.Python接入MySQL数据库.md
 translation_route: zh-CN/Python基础/Day36-45/44.Python接入MySQL数据库
 translation_default_route: zh-CN/Python基础/Day36-45/44.Python接入MySQL数据库
-translation_source_hash: 82d86ab54088eb5e161216017d8a0ef20a5ffd4b5707d55867f868126904091a
+translation_source_hash: b2f595a7193d08597a8114f944bb9b731915c7dab12a0896ec5a1eba2c733e20
 ---
 
 # Python Fundamentals upstream reference

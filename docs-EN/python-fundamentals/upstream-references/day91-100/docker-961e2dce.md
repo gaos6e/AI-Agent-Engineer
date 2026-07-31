@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day91-100/92.Docker容器技术详解.md
 translation_route: zh-CN/Python基础/Day91-100/92.Docker容器技术详解
 translation_default_route: zh-CN/Python基础/Day91-100/92.Docker容器技术详解
-translation_source_hash: 88ae625d7ce9acbaa49ef295fecff6e9e03e74229a72f6edad732becb023bfa7
+translation_source_hash: 61d034dd4a39335e7b1cde7f1ddfc4c6eb5d3b1f0721af4cfb13661102784bfd
 ---
 
 # Python Fundamentals upstream reference

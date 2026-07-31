@@ -1,0 +1,2 @@
+-- Production user data is never seeded. Integration tests create and delete
+-- isolated users through the local Auth API.

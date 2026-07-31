@@ -103,6 +103,8 @@
 
 .aae-site-header__button--compact {
   width: 2.75rem;
+  min-width: 2.75rem;
+  flex: 0 0 2.75rem;
   padding: 0;
   border-color: var(--aae-hairline);
   border-radius: 50%;
@@ -179,6 +181,8 @@
 
   .aae-site-header__button--compact {
     width: 2.5rem;
+    min-width: 2.5rem;
+    flex-basis: 2.5rem;
     min-height: 2.5rem;
     padding: 0;
   }

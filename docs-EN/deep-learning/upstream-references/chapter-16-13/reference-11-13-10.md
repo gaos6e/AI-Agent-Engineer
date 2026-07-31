@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-16-13 / reference-11-13-10"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_computer-vision/transposed-conv.html"
 lang: en
 translation_key: 深度学习/16-13-计算机视觉/11-13.10-转置卷积.md
 translation_route: zh-CN/深度学习/16-13-计算机视觉/11-13.10-转置卷积
 translation_default_route: zh-CN/深度学习/16-13-计算机视觉/11-13.10-转置卷积
-translation_source_hash: 807b74574fbee6b135fb44a029276eee959fcc2e9ca989bffedb5b5917bd83ae
+translation_source_hash: 26402f8807620ad9a483ddb4e28e304d8907d39fbbfaadf4515829f1b685d40f
 ---
 
 # Deep Learning upstream reference — chapter-16-13 / reference-11-13-10

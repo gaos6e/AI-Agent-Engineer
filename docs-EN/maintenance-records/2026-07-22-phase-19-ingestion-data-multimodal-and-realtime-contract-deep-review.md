@@ -1,6 +1,5 @@
 ---
-title: "2026-07-22 Phase 19 Deep Review Record: Ingestion, Data, Multimodal, and
-  Realtime Contracts"
+title: "2026-07-22 Phase 19 Deep Review Record: Ingestion, Data, Multimodal, and Realtime Contracts"
 aliases:
   - Phase 19 optimization record
 tags:

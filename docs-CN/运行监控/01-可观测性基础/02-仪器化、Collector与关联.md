@@ -10,8 +10,7 @@ aliases:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: "OpenTelemetry、W3C Trace
-  Context官方资料截至2026-07-22；GenAI语义约定独立仓库、schema版本与组件稳定性边界已复核"
+source_baseline: "OpenTelemetry、W3C Trace Context官方资料截至2026-07-22；GenAI语义约定独立仓库、schema版本与组件稳定性边界已复核"
 lang: zh-CN
 translation_key: 运行监控/01-可观测性基础/02-仪器化、Collector与关联.md
 translation_route: en/runtime-monitoring/foundations/02-instrumentation-collector-and-correlation

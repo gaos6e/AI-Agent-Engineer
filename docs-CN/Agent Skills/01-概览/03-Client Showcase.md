@@ -3,6 +3,7 @@ title: "Agent Skills 客户端展示"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/clients.md"
 lang: zh-CN
 translation_key: Agent Skills/01-概览/03-Client Showcase.md
 translation_route: en/agent-skills/upstream-references/overview/client-showcase

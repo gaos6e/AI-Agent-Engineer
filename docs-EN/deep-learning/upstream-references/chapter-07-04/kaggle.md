@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-07-04 / kaggle"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/kaggle-house-price.html"
 lang: en
 translation_key: 深度学习/07-04-多层感知机/11-04.10-实战Kaggle比赛：预测房价.md
 translation_route: zh-CN/深度学习/07-04-多层感知机/11-04.10-实战Kaggle比赛：预测房价
 translation_default_route: zh-CN/深度学习/07-04-多层感知机/11-04.10-实战Kaggle比赛：预测房价
-translation_source_hash: bc47613c43d507abb04f18570dca3aa7638a98702ac3b657f1f9d68e2904f9c7
+translation_source_hash: 8cf508bb1e5ecfacc70e7f5e81bedbf5c395dd3f8aadf989d59fc26e1203ec1c
 ---
 
 # Deep Learning upstream reference — chapter-07-04 / kaggle

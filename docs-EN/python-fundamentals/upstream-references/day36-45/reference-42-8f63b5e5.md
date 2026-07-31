@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day36-45/42.视图、函数和过程.md
 translation_route: zh-CN/Python基础/Day36-45/42.视图、函数和过程
 translation_default_route: zh-CN/Python基础/Day36-45/42.视图、函数和过程
-translation_source_hash: fae2dc0472bfab65a4e072ae04a92f5f36a56857a08eacf262c0f80bdb1fb24c
+translation_source_hash: 41a98f1fd41ab97d9b028a3fde1834c2f5edddc21352ca65dd59eea49882444a
 ---
 
 # Python Fundamentals upstream reference

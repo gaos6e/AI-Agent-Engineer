@@ -3,11 +3,12 @@ title: "Model Context Protocol upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://modelcontextprotocol.io/docs/learn/versioning.md"
 lang: en
 translation_key: MCP/02-了解 MCP/04-版本管理.md
 translation_route: zh-CN/MCP/02-了解-MCP/04-版本管理
 translation_default_route: zh-CN/MCP/02-了解-MCP/04-版本管理
-translation_source_hash: 02c50e8f4b6bfca14c73d1726c862ca9f1d81d0819f389f16bd044af927ca888
+translation_source_hash: d1b8914cdad070cced8ad6e4fe07db7c8d3a3f22a730af8a8d84e0031d5498b4
 ---
 
 # Model Context Protocol upstream reference

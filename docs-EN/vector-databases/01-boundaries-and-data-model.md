@@ -8,8 +8,7 @@ aliases:
   - Vector Record Model
   - Vector Data Model
 source_checked: 2026-07-22
-source_baseline: "pgvector and the Qdrant Points and Overview documentation,
-  checked through 2026-07-22"
+source_baseline: "pgvector and the Qdrant Points and Overview documentation, checked through 2026-07-22"
 lang: en
 translation_key: 向量数据库/01-边界与数据模型.md
 translation_source_hash: f11bee09462a6b641dd1f665a426540026c80d0ec1187ef57ec9718173b65442

@@ -8,8 +8,7 @@ aliases:
   - Interpreting retrieval scores
   - Retrieval Similarity Score
 source_checked: 2026-07-22
-source_baseline: "pgvector and Qdrant official resources, and the MTEB paper,
-  through 2026-07-22"
+source_baseline: "pgvector and Qdrant official resources, and the MTEB paper, through 2026-07-22"
 lang: en
 translation_key: 语义搜索/03-相似度分数与阈值.md
 translation_source_hash: 087dcce47358091b79b78bc2866b1454342fc9761e5d5917b3d80922c3bca713

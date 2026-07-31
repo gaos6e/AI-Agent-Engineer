@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/更新日志.md
 translation_route: zh-CN/Python基础/更新日志
 translation_default_route: zh-CN/Python基础/更新日志
-translation_source_hash: 910f3f9d905d74568fe8e2d76178c66b35249f9801d854a602d372d4c8395302
+translation_source_hash: 2ec38854144e35a0d38431ff74235d782aba4011ad7b59d9f9f5c443451d1400
 ---
 
 # Python Fundamentals upstream reference

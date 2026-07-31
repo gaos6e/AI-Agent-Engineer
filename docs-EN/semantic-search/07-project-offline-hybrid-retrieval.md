@@ -8,16 +8,13 @@ aliases:
   - Offline hybrid-retrieval project
   - Toy Hybrid Search Project
 source_checked: 2026-07-22
-source_baseline: "Teaching implementation and tests in this knowledge base;
-  original BM25/RRF research and current official hybrid-retrieval documentation
-  through 2026-07-22; 34 unittest cases verified in normal, -O, -W error, and -O
-  -W error modes"
+source_baseline: "Teaching implementation and tests in this knowledge base; original BM25/RRF research and current official hybrid-retrieval documentation through 2026-07-22; 34 unittest cases verified in normal, -O, -W error, and -O -W error modes"
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated
 lang: en
 translation_key: 语义搜索/07-项目-离线混合检索.md
-translation_source_hash: 021e539195c9ec9a847cabccce261316c7b0f10d6a4a9039e2e3f44eb8aca606
+translation_source_hash: 8204207464db3a9a90f73fc5512900cf762e1e5cf27480e445a78cc1f35bcbaa
 translation_route: zh-CN/语义搜索/07-项目-离线混合检索
 translation_default_route: zh-CN/语义搜索/07-项目-离线混合检索
 ---

@@ -3,6 +3,9 @@ title: "MCP Inspector"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://modelcontextprotocol.io/docs/tools/inspector.md"
 lang: zh-CN
 translation_key: MCP/06-开发者工具/01-MCP Inspector.md
 translation_route: en/mcp/upstream-references/section-06/mcp-inspector-168aa4da

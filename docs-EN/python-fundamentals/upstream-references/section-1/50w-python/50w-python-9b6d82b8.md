@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/公开课/年薪50W+的Python程序员如何写代码/年薪50W+的Python程序员如何写代码.md
 translation_route: zh-CN/Python基础/公开课/年薪50W+的Python程序员如何写代码/年薪50W+的Python程序员如何写代码
 translation_default_route: zh-CN/Python基础/公开课/年薪50W+的Python程序员如何写代码/年薪50W+的Python程序员如何写代码
-translation_source_hash: d9a08b02dee0f666865ce1dfd6527b92fbc255b481729303c06c199690139214
+translation_source_hash: 1bcc6bbbc103ef73e481c8b2376c10d35cec7b4436bfb5df4af87fad85b594c6
 ---
 
 # Python Fundamentals upstream reference

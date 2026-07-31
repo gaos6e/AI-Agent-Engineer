@@ -2,6 +2,7 @@ import { lstat, readFile, readdir } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
+import { supabaseJwtRole } from "../config/public-auth.mjs"
 
 const MAX_REPOSITORY_FILE_BYTES = 8_500_000
 const BINARY_EXTENSIONS = new Set([".gif", ".jpeg", ".jpg", ".png", ".webp"])
@@ -41,7 +42,12 @@ const FORBIDDEN_FILE_NAMES = new Set([
   "id_ed25519",
   "id_rsa",
 ])
-const ALLOWED_WORKFLOW_FILES = new Set([".github/workflows/deploy-pages.yml"])
+export const ALLOWED_WORKFLOW_FILES = new Set([
+  ".github/workflows/course-tests.yml",
+  ".github/workflows/deploy-pages.yml",
+  ".github/workflows/freshness.yml",
+  ".github/workflows/supabase-tests.yml",
+])
 const PROGRESS_TOKEN = ["ai", "learning", "completed"].join("_")
 
 export const HIGH_CONFIDENCE_SECRET_PATTERNS = [
@@ -55,7 +61,16 @@ export const HIGH_CONFIDENCE_SECRET_PATTERNS = [
   ["Slack token", /(?<![A-Za-z0-9])xox[baprs]-[A-Za-z0-9-]{20,}(?![A-Za-z0-9-])/],
   ["Hugging Face token", /(?<![A-Za-z0-9])hf_[A-Za-z0-9]{30,}(?![A-Za-z0-9])/],
   ["Stripe live key", /(?<![A-Za-z0-9])sk_live_[A-Za-z0-9]{20,}(?![A-Za-z0-9])/],
+  ["Supabase secret key", /(?<![A-Za-z0-9])sb_secret_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/],
 ]
+
+export function containsNonAnonSupabaseRoleJwt(text) {
+  return (text.match(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g) ?? [])
+    .some((value) => {
+      const role = supabaseJwtRole(value)
+      return role !== null && role !== "anon"
+    })
+}
 
 function toPosix(value) {
   return value.split(path.sep).join("/")
@@ -74,8 +89,29 @@ export function validateWorkflow(relative, text) {
   if (!/^permissions:\s*\{\}\s*$/m.test(text)) {
     throw new Error(`Workflow must default to no permissions: ${relative}`)
   }
-  if (!/^\s*persist-credentials:\s*false\s*$/m.test(text)) {
-    throw new Error(`Workflow checkout must disable persisted credentials: ${relative}`)
+  const lines = text.split(/\r?\n/)
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!/actions\/checkout@/.test(lines[index].split("#", 1)[0])) continue
+    const checkout = lines[index].match(/^(\s*)(?:-\s+)?uses:\s*actions\/checkout@[^\s#]+/)
+    if (!checkout) throw new Error(`Workflow checkout must use the supported block syntax: ${relative}`)
+    let stepStart = index
+    let stepIndent = checkout[1].length
+    if (!lines[index].trimStart().startsWith("- ")) {
+      for (stepStart = index - 1; stepStart >= 0; stepStart -= 1) {
+        const step = lines[stepStart].match(/^(\s*)-\s+/)
+        if (step && step[1].length < checkout[1].length) {
+          stepIndent = step[1].length
+          break
+        }
+      }
+      if (stepStart < 0) throw new Error(`Workflow checkout is outside a step: ${relative}`)
+    }
+    let stepEnd = stepStart + 1
+    while (stepEnd < lines.length && !new RegExp(`^\\s{${stepIndent}}-\\s+`).test(lines[stepEnd])) stepEnd += 1
+    const block = lines.slice(stepStart, stepEnd)
+    if (!block.some((line) => /^\s*persist-credentials:\s*false\s*(?:#.*)?$/.test(line))) {
+      throw new Error(`Workflow checkout must disable persisted credentials: ${relative}`)
+    }
   }
   if (/^\s*(?:pull_request_target|workflow_run)\s*:/m.test(text)) {
     throw new Error(`Privileged workflow trigger is not allowed: ${relative}`)
@@ -83,6 +119,7 @@ export function validateWorkflow(relative, text) {
   const actions = [...text.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)]
   if (actions.length === 0) throw new Error(`Workflow has no pinned actions: ${relative}`)
   for (const match of actions) {
+    if (["./.github/workflows/course-tests.yml", "./.github/workflows/supabase-tests.yml"].includes(match[1])) continue
     if (!/@[0-9a-f]{40}$/i.test(match[1])) {
       throw new Error(`Workflow action is not pinned to a full commit SHA: ${relative}: ${match[1]}`)
     }
@@ -155,6 +192,9 @@ export async function scanPublicRepository(rootArgument, options = {}) {
     if (file.relative.startsWith(".github/workflows/")) validateWorkflow(file.relative, text)
     for (const [label, pattern] of HIGH_CONFIDENCE_SECRET_PATTERNS) {
       if (pattern.test(text)) throw new Error(`Possible ${label} in public repository file: ${file.relative}`)
+    }
+    if (containsNonAnonSupabaseRoleJwt(text)) {
+      throw new Error(`Possible non-anon Supabase role JWT in public repository file: ${file.relative}`)
     }
     if (/^docs-(?:CN|EN)\//.test(file.relative) && text.toLowerCase().includes(PROGRESS_TOKEN)) {
       throw new Error(`Learning-progress metadata entered the public snapshot: ${file.relative}`)

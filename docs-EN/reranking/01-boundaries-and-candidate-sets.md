@@ -8,8 +8,7 @@ aliases:
   - Reranker candidate sets
   - Candidate sets for reranking
 source_checked: 2026-07-14
-source_baseline: BERT reranking and BEIR papers, plus current official reranking
-  documentation, checked through 2026-07-14
+source_baseline: BERT reranking and BEIR papers, plus current official reranking documentation, checked through 2026-07-14
 lang: en
 translation_key: Reranking/01-边界与候选集.md
 translation_source_hash: 313d9936705e1fba4228e0c3ab52941b7c3530e7f00c3d8a3dcd818761ab877d

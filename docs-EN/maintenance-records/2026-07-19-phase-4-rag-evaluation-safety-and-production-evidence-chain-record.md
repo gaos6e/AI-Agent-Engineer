@@ -1,6 +1,5 @@
 ---
-title: "2026-07-19 Phase 4 RAG, Evaluation, Safety, and Production Evidence
-  Chain Record"
+title: "2026-07-19 Phase 4 RAG, Evaluation, Safety, and Production Evidence Chain Record"
 aliases:
   - AI Agent Engineer Phase 4 optimization record
 tags:

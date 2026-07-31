@@ -15,13 +15,21 @@
     "dev": "node scripts/dev.mjs",
     "preview": "node scripts/preview-static.mjs",
     "export:repo": "node scripts/export-public-repository.mjs",
+    "freshness:check": "node scripts/check-freshness.mjs --root ..",
+    "freshness:validate": "node scripts/check-freshness.mjs --root .. --validate-only",
     "scan:repo": "node scripts/scan-public-repository.mjs",
+    "test:supabase": "node --test tests/supabase.integration.mjs",
     "test": "node --test tests/*.test.mjs",
     "validate": "node scripts/validate-site.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.111.0",
     "gsap": "3.15.0",
+    "katex": "0.16.47",
     "mermaid": "11.16.0",
     "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "supabase": "2.110.0"
   }
 }

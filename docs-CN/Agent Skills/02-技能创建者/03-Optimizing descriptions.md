@@ -3,6 +3,7 @@ title: "优化技能描述"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/skill-creation/optimizing-descriptions.md"
 lang: zh-CN
 translation_key: Agent Skills/02-技能创建者/03-Optimizing descriptions.md
 translation_route: en/agent-skills/upstream-references/skill-authors/optimizing-descriptions

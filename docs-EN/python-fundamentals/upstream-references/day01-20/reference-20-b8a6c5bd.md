@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day01-20/20.面向对象编程应用.md
 translation_route: zh-CN/Python基础/Day01-20/20.面向对象编程应用
 translation_default_route: zh-CN/Python基础/Day01-20/20.面向对象编程应用
-translation_source_hash: d9d334a34a1560d346c5776edd872c1615954c654dd24249145337c13d613f85
+translation_source_hash: e8e2766bcad58c5adc03b894537285dfc2d15d55d3fa9266b0a940aab6b53cf8
 ---
 
 # Python Fundamentals upstream reference

@@ -10,12 +10,10 @@ aliases:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: "OpenTelemetry and W3C Trace Context primary materials checked
-  through 2026-07-22; the separate GenAI semantic-convention repository,
-  schema-version boundary, and component-stability boundary were reviewed."
+source_baseline: "OpenTelemetry and W3C Trace Context primary materials checked through 2026-07-22; the separate GenAI semantic-convention repository, schema-version boundary, and component-stability boundary were reviewed."
 lang: en
 translation_key: 运行监控/01-可观测性基础/02-仪器化、Collector与关联.md
-translation_source_hash: 048a0447bbb5a81245c239ab537af3823e2933c3dde4f276f396e57e3e10c275
+translation_source_hash: ec0aca156d19d914eae0c8461d8777c9e2a3d5b6bd1428658733fe647ddf50ab
 translation_route: zh-CN/运行监控/01-可观测性基础/02-仪器化、Collector与关联
 translation_default_route: zh-CN/运行监控/01-可观测性基础/02-仪器化、Collector与关联
 ---

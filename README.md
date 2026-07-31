@@ -101,3 +101,16 @@ npm run preview
 <a href="https://gaos6e.github.io/AI-Agent-Engineer/">开始学习</a> · <a href="docs-CN/All%20of%20AI.md">浏览课程地图</a>
 
 </div>
+
+| 类别         | 建议形态         | 主要内容                                                                                                                                                              |
+| ---------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 运行环境与调试    | 文件夹          | Python、WebUI、Gateway 的运行方式；配置加载位置；CLI、WebUI、API 的启动路径；日志位置；断点调试方法；最小验证命令；常见启动故障的定位顺序                                                                              |
+| 项目全貌与源码地图  | 文件夹          | nanobot 的职责与边界；整体架构；顶层目录职责；Python、React/TypeScript、Bridge 之间的关系；CLI、SDK、Gateway、API、WebUI 等入口；推荐源码阅读顺序；模块依赖方向                                                     |
+| 端到端执行流程    | 每条主要流程一个文档   | 从入口到结果的完整调用链；涉及的文件、类和函数；消息与参数如何变化；异步任务和队列在哪里切换；状态在哪里保存；流式输出如何返回；异常、中断和重试如何传播                                                                                      |
+| Agent 核心机制 | 文件夹          | `AgentLoop` 与 `AgentRunner` 的职责划分；一次 turn 的生命周期；上下文和 system prompt 构建；LLM 调用循环；tool call 解析与执行；流式事件；结果回传；超时、取消、持续目标和 subagent 协作                                  |
+| 子系统详解      | 每个子系统一个或多个文档 | MessageBus 与消息模型；Provider、模型选择和 fallback；Tool、MCP、App 与 Skill；Session、上下文压缩、Memory 和 Dream；配置系统；Channel、Pairing 与命令路由；Cron 与自动化；Gateway、API 和 WebUI；音频、图像与媒体；安全模块 |
+| 数据模型与运行状态  | 文件夹          | 核心对象及其关系；入站和出站消息；session key；tool schema；provider response；流式事件；配置 schema；持久化文件；workspace、session、memory、goal、automation 的生命周期及归属                                 |
+| 扩展开发       | 每种扩展类型一个文档   | 新增 Tool、Provider、Channel、Skill、MCP、命令或 WebUI 功能时需要理解的契约；最小修改范围；发现和注册机制；配置接入；测试位置；兼容性与安全要求；容易遗漏的同步修改                                                               |
+| 工程实现与安全    | 文件夹          | asyncio 并发模型；任务取消和资源清理；错误处理与重试；日志和可观测性；原子写入与数据一致性；测试目录和测试策略；Python 打包、WebUI 构建及 wheel 集成；跨平台处理；workspace、shell sandbox、SSRF、凭据和访问控制边界                             |
+| 源码学习实践     | 文件夹          | 按难度递进的阅读任务、调试任务和修改任务；每项任务包含目标、需要阅读的代码、预期观察、完成条件、验证方法和复盘问题。重点是让学习者实际跟踪运行状态，而不只是阅读结论                                                                                |
+| 速查参考       | 多个短文档        | 术语表；目录与模块索引；关键类和函数索引；入口索引；配置字段索引；CLI 命令索引；事件和协议索引；源码与测试对应表；常见问题定位表                                                                                                |

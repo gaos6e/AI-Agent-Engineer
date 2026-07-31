@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-17-14 / reference-07-14-6"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_natural-language-processing-pretraining/subword-embedding.html"
 lang: en
 translation_key: 深度学习/17-14-自然语言处理：预训练/07-14.6-子词嵌入.md
 translation_route: zh-CN/深度学习/17-14-自然语言处理：预训练/07-14.6-子词嵌入
 translation_default_route: zh-CN/深度学习/17-14-自然语言处理：预训练/07-14.6-子词嵌入
-translation_source_hash: 04ed7642763fd7bc21c2c822adbced81cb831ccefb0c6a1512c2f4bf3484864a
+translation_source_hash: 38257c2c4d66d221f47ca4a3ab704808e6b8765d987df6d9e728cf42391b02a0
 ---
 
 # Deep Learning upstream reference — chapter-17-14 / reference-07-14-6

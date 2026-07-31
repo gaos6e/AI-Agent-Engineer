@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day61-65/63.Python中的并发编程-1.md
 translation_route: zh-CN/Python基础/Day61-65/63.Python中的并发编程-1
 translation_default_route: zh-CN/Python基础/Day61-65/63.Python中的并发编程-1
-translation_source_hash: 5db6f7bbf04fbd7e0a0b6d2443027942fd864680543d828ca7109417c15e5c14
+translation_source_hash: 99d13789da1649e9b11e2bbcd6cccd4dcce1272ab41ca53fb26339ee83dd8cc9
 ---
 
 # Python Fundamentals upstream reference

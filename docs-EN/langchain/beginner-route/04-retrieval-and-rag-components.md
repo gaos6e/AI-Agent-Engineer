@@ -7,14 +7,13 @@ tags:
   - retrieval
   - rag
 source_checked: 2026-07-20
-source_baseline: LangChain Retrieval, langchain-core 1.4.9 source/API and PyPI,
-  and NumPy 2.4.6 through 2026-07-20
+source_baseline: LangChain Retrieval, langchain-core 1.4.9 source/API and PyPI, and NumPy 2.4.6 through 2026-07-20
 execution_verified: 2026-07-22
 content_origin: original
 content_status: dynamic
 lang: en
 translation_key: "LangChain/00-初学者路线/04-Retrieval与RAG组件.md"
-translation_source_hash: e79684f710d15e3a45aff5b0e7ac5d0215e907f9ca2874535ce6dfa2e111a863
+translation_source_hash: aa556bf877f89eb51996dce199a13a994c20cb3aa7e496a0df4c81d064e934b9
 translation_route: zh-CN/LangChain/00-初学者路线/04-Retrieval与RAG组件
 translation_default_route: zh-CN/LangChain/00-初学者路线/04-Retrieval与RAG组件
 ---

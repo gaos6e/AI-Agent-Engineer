@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Appendix%20C%20-%20Quick%20overview%20of%20Agentic%20Frameworks.md"
 lang: en
 translation_key: Agentic Design Patterns/02-附录/03-Agentic 框架快速概览.md
 translation_route: zh-CN/Agentic-Design-Patterns/02-附录/03-Agentic-框架快速概览
 translation_default_route: zh-CN/Agentic-Design-Patterns/02-附录/03-Agentic-框架快速概览
-translation_source_hash: e52fc9184488b5f04a15ff77e7e641916b1d518a9e22a5d19aa9b79d738999ae
+translation_source_hash: 5d132d5b67b4eca352db8202bca453c1afaf66011f7d7ce0fb67c93274d7bd49
 ---
 
 # Agentic Design Patterns upstream reference

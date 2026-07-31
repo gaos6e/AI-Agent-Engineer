@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-07-04 / reference-06-04-5"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_multilayer-perceptrons/weight-decay.html"
 lang: en
 translation_key: 深度学习/07-04-多层感知机/06-04.5-权重衰减.md
 translation_route: zh-CN/深度学习/07-04-多层感知机/06-04.5-权重衰减
 translation_default_route: zh-CN/深度学习/07-04-多层感知机/06-04.5-权重衰减
-translation_source_hash: 8faa87c567cfc0fdf8fa6b05e574d8177e76103803765515e3798fa28aa0751f
+translation_source_hash: ba867c16d0e9b0cd6c16a3ecaccea85384091a8efcaf5532f53b70260c701ed3
 ---
 
 # Deep Learning upstream reference — chapter-07-04 / reference-06-04-5

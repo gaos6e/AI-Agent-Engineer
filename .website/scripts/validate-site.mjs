@@ -13,7 +13,7 @@ import {
   sourceRootFor,
 } from "../config/site-locales.mjs"
 import { GENERATED_ROOT, WEBSITE_ROOT } from "./prepare-content.mjs"
-import { HIGH_CONFIDENCE_SECRET_PATTERNS } from "./scan-public-repository.mjs"
+import { containsNonAnonSupabaseRoleJwt, HIGH_CONFIDENCE_SECRET_PATTERNS } from "./scan-public-repository.mjs"
 import { localeSiteUrl, SITE_BASE_PATH, SITE_ORIGIN } from "./site-config.mjs"
 
 export { slugifyPublishedPath }
@@ -266,9 +266,13 @@ async function validateLocale(locale, manifest, relativeFiles, fileSet, errors) 
   const interactiveCheckboxes = new Set()
   const katexErrorPages = new Map()
   const remoteMermaidLoaders = new Set()
+  const remoteKatexResources = new Set()
   for (const relativeHtml of htmlFiles) {
     const html = await readFile(path.join(PUBLIC_ROOT, ...relativeHtml.split("/")), "utf8")
     if (/https:\/\/cdnjs\.cloudflare\.com/i.test(html)) remoteMermaidLoaders.add(relativeHtml)
+    if (/<(?:script|link)\b[^>]*(?:src|href)=["'][^"']*https:\/\/(?:cdn\.jsdelivr\.net\/npm\/katex@|cdnjs\.cloudflare\.com)/i.test(html)) {
+      remoteKatexResources.add(relativeHtml)
+    }
     const katexErrors = countKatexErrorSpans(html)
     if (katexErrors > 0) katexErrorPages.set(relativeHtml, katexErrors)
     for (const match of html.matchAll(/<t[dh]\b[^>]*>[\s\S]*?<\/t[dh]>/gi)) {
@@ -294,6 +298,7 @@ async function validateLocale(locale, manifest, relativeFiles, fileSet, errors) 
     }
   }
   if (remoteMermaidLoaders.size > 0) errors.push(`Remote cdnjs references remain in ${locale} HTML`)
+  if (remoteKatexResources.size > 0) errors.push(`Remote KaTeX resources remain in ${locale} HTML`)
   if (unsupportedSchemes.size > 0) errors.push(`Unsupported ${locale} public URL schemes:\n${[...unsupportedSchemes].slice(0, 20).join("\n")}`)
   if (broken.size > 0) errors.push(`Broken ${locale} local links (${broken.size}):\n${[...broken].slice(0, 100).join("\n")}`)
   if (outsideBase.size > 0) errors.push(`URLs escape ${SITE_BASE_PATH} in ${locale}:\n${[...outsideBase].slice(0, 20).join("\n")}`)
@@ -357,6 +362,7 @@ export async function validateSite() {
     for (const [label, pattern] of HIGH_CONFIDENCE_SECRET_PATTERNS) {
       if (pattern.test(text)) sensitiveLeaks.push(`${relative}: ${label}`)
     }
+    if (containsNonAnonSupabaseRoleJwt(text)) sensitiveLeaks.push(`${relative}: non-anon Supabase role JWT`)
   }
   if (sensitiveLeaks.length > 0) errors.push(`Sensitive public content (${sensitiveLeaks.length}):\n${sensitiveLeaks.slice(0, 30).join("\n")}`)
   if (checkboxProgressRuntimeLeaks.length > 0) errors.push(`Checkbox progress persistence is present`)

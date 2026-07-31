@@ -1,0 +1,75 @@
+name: Supabase learning-progress tests
+
+on:
+  pull_request:
+    paths:
+      - "supabase/**"
+      - ".website/config/public-auth.mjs"
+      - ".website/overlay/quartz/components/ProgressPanel.tsx"
+      - ".website/overlay/quartz/components/SiteHeader.tsx"
+      - ".website/overlay/quartz/components/locale-copy.ts"
+      - ".website/overlay/quartz/components/scripts/account.inline.ts"
+      - ".website/overlay/quartz/components/styles/account.scss"
+      - ".website/tests/supabase.integration.mjs"
+      - ".website/package.json"
+      - ".website/package-lock.json"
+      - ".github/workflows/supabase-tests.yml"
+      - ".github/workflows/deploy-pages.yml"
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .website
+    steps:
+      - name: Checkout publication repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: .website/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Test public Auth and workflow security contracts
+        run: node --test tests/security-gates.test.mjs
+
+      - name: Start the local Supabase stack
+        shell: bash
+        run: |
+          if ! npx supabase start > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
+            sed -E 's/eyJ[A-Za-z0-9._-]{20,}/[REDACTED_JWT]/g; s/sb_[A-Za-z0-9_-]{20,}/[REDACTED_KEY]/g' "$RUNNER_TEMP/supabase-start.log"
+            exit 1
+          fi
+
+      - name: Lint migrations and run integration tests
+        shell: bash
+        run: |
+          npx supabase db lint --local --level error
+          status="$(npx supabase status -o env 2>/dev/null)"
+          eval "$status"
+          SUPABASE_URL="$API_URL" \
+          SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY" \
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+          SUPABASE_FUNCTIONS_URL="$FUNCTIONS_URL" \
+          SUPABASE_MAILPIT_URL="$MAILPIT_URL" \
+          npm run test:supabase
+
+      - name: Stop the local Supabase stack
+        if: ${{ always() }}
+        run: npx supabase stop --no-backup

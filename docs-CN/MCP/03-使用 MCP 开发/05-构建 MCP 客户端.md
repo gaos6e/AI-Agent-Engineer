@@ -3,6 +3,9 @@ title: "构建 MCP 客户端"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://modelcontextprotocol.io/docs/develop/build-client.md"
 lang: zh-CN
 translation_key: MCP/03-使用 MCP 开发/05-构建 MCP 客户端.md
 translation_route: en/mcp/upstream-references/mcp/mcp-162d781b

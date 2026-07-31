@@ -10,8 +10,7 @@ aliases:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: Original BM25/RRF research; DPR/BEIR/MTEB papers; Sentence
-  Transformers, Elasticsearch, and Qdrant official resources through 2026-07-22
+source_baseline: Original BM25/RRF research; DPR/BEIR/MTEB papers; Sentence Transformers, Elasticsearch, and Qdrant official resources through 2026-07-22
 ai_learning_stage: 4. RAG and knowledge bases
 ai_learning_order: 27
 ai_learning_schema: 2
@@ -23,7 +22,7 @@ ai_learning_track_rag_order: 1000
 ai_learning_track_rag_kind: core
 lang: en
 translation_key: 语义搜索/00-目录.md
-translation_source_hash: 792ead9b0f7b009998b02f77c451f8dd29dbfcece0f5b2c6fcb9b8ca7c3894d8
+translation_source_hash: 37aa885ae46ecf307b9b3e2b37245ffa57ca7358ce144061c9946377c4d04742
 translation_route: zh-CN/语义搜索/00-目录
 translation_default_route: zh-CN/语义搜索/00-目录
 ---

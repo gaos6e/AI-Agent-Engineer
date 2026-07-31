@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day31-35/32-33.Web前端入门.md
 translation_route: zh-CN/Python基础/Day31-35/32-33.Web前端入门
 translation_default_route: zh-CN/Python基础/Day31-35/32-33.Web前端入门
-translation_source_hash: 4a3edd39ac2d4db0cbe7891c90ff89ccb86559f404db3c050087f32bc6562005
+translation_source_hash: cb2d6fe1594c4ddffff9090be30e456b9bc4fd1419415a9e532f7805b1989c90
 ---
 
 # Python Fundamentals upstream reference

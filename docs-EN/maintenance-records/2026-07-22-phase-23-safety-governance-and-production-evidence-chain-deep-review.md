@@ -1,6 +1,5 @@
 ---
-title: "2026-07-22 Phase 23 Deep Review Record: Safety, Governance, and
-  Production Evidence Chain"
+title: "2026-07-22 Phase 23 Deep Review Record: Safety, Governance, and Production Evidence Chain"
 aliases:
   - Phase 23 optimization record
 tags:

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/52.中间件的应用.md
 translation_route: zh-CN/Python基础/Day46-60/52.中间件的应用
 translation_default_route: zh-CN/Python基础/Day46-60/52.中间件的应用
-translation_source_hash: 21f054cee2e276d7a04c0e5ecc14831d60801bc27367e836d7ae7d8015dea098
+translation_source_hash: 0aa8156624b47c82900be01b77541a93b01bb3d9515637c75540794cecad7ef8
 ---
 
 # Python Fundamentals upstream reference

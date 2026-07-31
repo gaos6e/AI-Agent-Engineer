@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-19-16 / jupyter-notebook"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_appendix-tools-for-deep-learning/jupyter.html"
 lang: en
 translation_key: 深度学习/19-16-附录：深度学习工具/02-16.1-使用Jupyter-Notebook.md
 translation_route: zh-CN/深度学习/19-16-附录：深度学习工具/02-16.1-使用Jupyter-Notebook
 translation_default_route: zh-CN/深度学习/19-16-附录：深度学习工具/02-16.1-使用Jupyter-Notebook
-translation_source_hash: 25d7bbdb0e21d57fc24639005759b3355298f49dccb2b2a53fea6179b84484fa
+translation_source_hash: 5c928c992585db970528cbcda0c4a25eb13574ed719b2489378d9cbc4985f648
 ---
 
 # Deep Learning upstream reference — chapter-19-16 / jupyter-notebook

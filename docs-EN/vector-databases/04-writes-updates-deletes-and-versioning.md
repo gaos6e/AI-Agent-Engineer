@@ -9,8 +9,7 @@ aliases:
   - Vector Data Lifecycle
   - Vector-store data lifecycle
 source_checked: 2026-07-22
-source_baseline: "Qdrant Points, pgvector, and PostgreSQL Transactions official
-  material, checked through 2026-07-22"
+source_baseline: "Qdrant Points, pgvector, and PostgreSQL Transactions official material, checked through 2026-07-22"
 content_origin: original
 content_status: dynamic
 lang: en

@@ -9,8 +9,7 @@ aliases:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: BERT, monoT5, RankT5, and RankGPT papers, plus Sentence
-  Transformers and Elasticsearch documentation, checked through 2026-07-22
+source_baseline: BERT, monoT5, RankT5, and RankGPT papers, plus Sentence Transformers and Elasticsearch documentation, checked through 2026-07-22
 ai_learning_stage: 4. RAG and knowledge bases
 ai_learning_order: 28
 ai_learning_schema: 2
@@ -22,7 +21,7 @@ ai_learning_track_rag_order: 1100
 ai_learning_track_rag_kind: core
 lang: en
 translation_key: Reranking/00-目录.md
-translation_source_hash: a4db3d9ae501f158288efb92d5229dec912004e21a0f83e5377ceb4ae6297c45
+translation_source_hash: 0865146a2e4a94472cbe22aaf2a37b1c54386aab4e3946bdd63856f1e43e34a3
 translation_route: zh-CN/Reranking/00-目录
 translation_default_route: zh-CN/Reranking/00-目录
 ---

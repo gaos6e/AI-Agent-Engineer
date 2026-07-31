@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day66-80/72.深入浅出pandas-1.md
 translation_route: zh-CN/Python基础/Day66-80/72.深入浅出pandas-1
 translation_default_route: zh-CN/Python基础/Day66-80/72.深入浅出pandas-1
-translation_source_hash: f88d6dabfd3fb960a52ea6de03b9f89fab9424f35955f4c971a891cfdfe838cf
+translation_source_hash: 1db0f0873a725580cee9ab086f06086763a2ac126a00025c6b92bdc0e59abe67
 ---
 
 # Python Fundamentals upstream reference

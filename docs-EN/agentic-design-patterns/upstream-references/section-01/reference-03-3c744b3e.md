@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%203_%20Parallelization.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/03-并行化.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/03-并行化
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/03-并行化
-translation_source_hash: 82832f9a46b7f94d08a795797e6587a402aacd5f212616943c8619e6bba18dc5
+translation_source_hash: ad7a4603bfaaca36eaceecf1e2adc5729aaafb4dcdafb852ea76fd56d526b24c
 ---
 
 # Agentic Design Patterns upstream reference

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Python学习资源汇总.md
 translation_route: zh-CN/Python基础/Python学习资源汇总
 translation_default_route: zh-CN/Python基础/Python学习资源汇总
-translation_source_hash: 7d6363747fa32ba3befdc1b73393d90ec23079a474bee66fd71a05992bf97449
+translation_source_hash: 3fbc5b0092f56806e88029148c758af9d56deb0445acca0131e3912a904200c9
 ---
 
 # Python Fundamentals upstream reference

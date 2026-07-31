@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day66-80/67.环境准备.md
 translation_route: zh-CN/Python基础/Day66-80/67.环境准备
 translation_default_route: zh-CN/Python基础/Day66-80/67.环境准备
-translation_source_hash: db2a8fdec0c37e83f5471362d9d71c57f5a2dc935bd31f66910b7b570da58913
+translation_source_hash: 8debd3ba66121456d02bc67e93c7fa4957980fbff9dbb839350ac886179af7d1
 ---
 
 # Python Fundamentals upstream reference

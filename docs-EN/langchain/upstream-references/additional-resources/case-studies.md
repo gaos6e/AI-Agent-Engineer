@@ -3,11 +3,12 @@ title: "LangChain upstream reference — additional-resources / case-studies"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langgraph/case-studies"
 lang: en
 translation_key: LangChain/06-Additional Resources/02-Case Studies.md
 translation_route: zh-CN/LangChain/06-Additional-Resources/02-Case-Studies
 translation_default_route: zh-CN/LangChain/06-Additional-Resources/02-Case-Studies
-translation_source_hash: 756eebbfb314696850d698b58412a4bdea29016d3cc48eae45cb28884475a533
+translation_source_hash: b55f5051432b740844b39cc48f1f8f1a6527b5dd33c89867bc533b6de2e7439c
 ---
 
 # LangChain upstream reference — additional-resources / case-studies

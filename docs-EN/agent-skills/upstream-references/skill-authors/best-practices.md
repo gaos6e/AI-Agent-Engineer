@@ -3,11 +3,12 @@ title: "Agent Skills upstream reference — skill-authors / best-practices"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/skill-creation/best-practices.md"
 lang: en
 translation_key: Agent Skills/02-技能创建者/02-Best practices.md
 translation_route: zh-CN/Agent-Skills/02-技能创建者/02-Best-practices
 translation_default_route: zh-CN/Agent-Skills/02-技能创建者/02-Best-practices
-translation_source_hash: 8c2284b1d3f4c063aeb66266fb31171df055528faa5e96a85877bfa46c18fe15
+translation_source_hash: 81a6efcfc36676fce64a9abbcfcb1c3c98d689c8faff3110dcdbdc8596ade11b
 ---
 
 # Agent Skills upstream reference — skill-authors / best-practices

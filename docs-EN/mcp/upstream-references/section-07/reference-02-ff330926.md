@@ -3,11 +3,12 @@ title: "Model Context Protocol upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://modelcontextprotocol.io/examples.md"
 lang: en
 translation_key: MCP/07-示例/02-示例服务器.md
 translation_route: zh-CN/MCP/07-示例/02-示例服务器
 translation_default_route: zh-CN/MCP/07-示例/02-示例服务器
-translation_source_hash: a22ee9638756dc117f2e87c537debc580a320a386b45b72ba7149c03131cd67a
+translation_source_hash: 7d26c21a2084abe936254d79e01dd98c53ac0ed22856c5bb5222baee58170a5f
 ---
 
 # Model Context Protocol upstream reference

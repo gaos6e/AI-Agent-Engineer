@@ -8,8 +8,7 @@ aliases:
   - Recursive Character Splitting
   - Fixed-Window Splitting
 source_checked: 2026-07-22
-source_baseline: LangChain Text Splitters and Unstructured Chunking official
-  documentation checked through 2026-07-22
+source_baseline: LangChain Text Splitters and Unstructured Chunking official documentation checked through 2026-07-22
 lang: en
 translation_key: Chunking策略/02-固定窗口与递归切分.md
 translation_source_hash: b30fd77f9e2de03a0a8fe9df9ec1092029ec15f2802487773672a8eb0d176668

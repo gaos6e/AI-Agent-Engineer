@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/Python之禅的最佳翻译.md
 translation_route: zh-CN/Python基础/番外篇/Python之禅的最佳翻译
 translation_default_route: zh-CN/Python基础/番外篇/Python之禅的最佳翻译
-translation_source_hash: e40ddf086437aa6784f1eb5f5253dd5f684db5045ff99b44aeece78081fe6c84
+translation_source_hash: cd74c71d0af70aad7fb6351dc24a8656ba695d2b34496f21df81486066aa07d7
 ---
 
 # Python Fundamentals upstream reference

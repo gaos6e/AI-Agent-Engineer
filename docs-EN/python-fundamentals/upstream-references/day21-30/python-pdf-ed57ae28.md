@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day21-30/27.Python操作PDF文件.md
 translation_route: zh-CN/Python基础/Day21-30/27.Python操作PDF文件
 translation_default_route: zh-CN/Python基础/Day21-30/27.Python操作PDF文件
-translation_source_hash: aa21efc9c3d93cd0e976afe16f32f893595f5f19c36283f56f365896cbd3af31
+translation_source_hash: 0e65f2db86d27c56c7fb9cf1804c0f38e45b94d3e8a4b93cfcf8d70f95dcabbf
 ---
 
 # Python Fundamentals upstream reference

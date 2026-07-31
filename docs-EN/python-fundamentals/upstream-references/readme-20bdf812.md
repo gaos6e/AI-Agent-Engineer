@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/README.md
 translation_route: zh-CN/Python基础/README
 translation_default_route: zh-CN/Python基础/README
-translation_source_hash: 072b64718956b28dc2feffe35455483509cff43c66683682385d5292bae4e2fd
+translation_source_hash: aad94d4e4f46209a860ded084c828d9396818496c2502bd7304030590fbc4cee
 ---
 
 # Python Fundamentals upstream reference

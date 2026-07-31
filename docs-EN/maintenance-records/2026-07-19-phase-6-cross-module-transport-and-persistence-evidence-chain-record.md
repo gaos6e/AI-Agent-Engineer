@@ -1,6 +1,5 @@
 ---
-title: "2026-07-19 Phase 6 Cross-Module, Transport, and Persistence Evidence
-  Chain Record"
+title: "2026-07-19 Phase 6 Cross-Module, Transport, and Persistence Evidence Chain Record"
 aliases:
   - AI Agent Engineer Phase 6 optimization record
 tags:

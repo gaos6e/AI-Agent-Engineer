@@ -7,9 +7,7 @@ source_baseline:
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "The current official quickstart and model-capability
-  boundary were checked with offline syntax review; no network call was made
-  with real credentials."
+verification_note: "The current official quickstart and model-capability boundary were checked with offline syntax review; no network call was made with real credentials."
 tags: [ api, ai-api, kimi, moonshot, python ]
 aliases: [ Moonshot API, Kimi API ]
 lang: en

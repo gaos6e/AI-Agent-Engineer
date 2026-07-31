@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-12-09 / seq2seq"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_recurrent-modern/seq2seq.html"
 lang: en
 translation_key: 深度学习/12-09-现代循环神经网络/08-09.7-序列到序列学习(seq2seq).md
 translation_route: zh-CN/深度学习/12-09-现代循环神经网络/08-09.7-序列到序列学习(seq2seq)
 translation_default_route: zh-CN/深度学习/12-09-现代循环神经网络/08-09.7-序列到序列学习(seq2seq)
-translation_source_hash: de33f97f3cf57cc745f2397e400643459ade392680d6009255e7c476b338aa0e
+translation_source_hash: 731d0eda5ff104025fe3438774cf57e29ddb65bd2888f85c3e61c65aa567d989
 ---
 
 # Deep Learning upstream reference — chapter-12-09 / seq2seq

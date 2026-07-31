@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%2014_%20Knowledge%20Retrieval%20%28RAG%29.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/14-知识检索（RAG）.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/14-知识检索（RAG）
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/14-知识检索（RAG）
-translation_source_hash: 8e37fd0bc9d1c8075e6da3cd45003400e8d05d75617d371def8ed6e28188b027
+translation_source_hash: 50d1234d7aa22286ef9d1f4fa0b2262c90525cf044af37a851fc5582715ce65b
 ---
 
 # Agentic Design Patterns upstream reference

@@ -1,6 +1,5 @@
 ---
-title: "2026-07-22 Phase 21 Deep Review Record: Deep Learning, Speech, Data
-  Annotation, and Provider API Contracts"
+title: "2026-07-22 Phase 21 Deep Review Record: Deep Learning, Speech, Data Annotation, and Provider API Contracts"
 aliases:
   - Phase 21 optimization record
 tags:

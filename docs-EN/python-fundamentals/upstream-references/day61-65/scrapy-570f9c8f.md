@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day61-65/65.爬虫框架Scrapy简介.md
 translation_route: zh-CN/Python基础/Day61-65/65.爬虫框架Scrapy简介
 translation_default_route: zh-CN/Python基础/Day61-65/65.爬虫框架Scrapy简介
-translation_source_hash: 67ed33ba02e759d52103499e86f01bef14f9299bb4409d9f7fc1d0dcf69eb773
+translation_source_hash: 12eb544d5526ab9e9a0472157250826870ece0ecb7cf4b620c0b6e9052751e50
 ---
 
 # Python Fundamentals upstream reference

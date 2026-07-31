@@ -3,6 +3,7 @@ title: "LangChain Academy"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://academy.langchain.com/"
 lang: zh-CN
 translation_key: LangChain/06-Additional Resources/01-LangChain Academy.md
 translation_route: en/langchain/upstream-references/additional-resources/langchain-academy

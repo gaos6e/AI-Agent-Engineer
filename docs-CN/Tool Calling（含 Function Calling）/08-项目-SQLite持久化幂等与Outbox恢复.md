@@ -10,8 +10,7 @@ aliases:
   - Tool Calling SQLite 持久化项目
   - Persistent Tool Runtime
 source_checked: 2026-07-21
-source_baseline: SQLite Transaction、WAL、UPSERT、STRICT Tables 与 Python 3.11
-  sqlite3/json 官方文档，Stripe 与 AWS 官方幂等合同截至 2026-07-21
+source_baseline: SQLite Transaction、WAL、UPSERT、STRICT Tables 与 Python 3.11 sqlite3/json 官方文档，Stripe 与 AWS 官方幂等合同截至 2026-07-21
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated

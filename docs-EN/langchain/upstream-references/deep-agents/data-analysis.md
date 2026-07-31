@@ -3,6 +3,7 @@ title: "LangChain upstream reference — deep-agents / data-analysis"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/deepagents/data-analysis"
 lang: en
 translation_key: LangChain/05-Deep Agents/01-Data Analysis.md
 translation_route: zh-CN/LangChain/05-Deep-Agents/01-Data-Analysis

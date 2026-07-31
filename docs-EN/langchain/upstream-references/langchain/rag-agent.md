@@ -3,6 +3,7 @@ title: "LangChain upstream reference — langchain / rag-agent"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/rag"
 lang: en
 translation_key: LangChain/02-LangChain/02-RAG Agent.md
 translation_route: zh-CN/LangChain/02-LangChain/02-RAG-Agent

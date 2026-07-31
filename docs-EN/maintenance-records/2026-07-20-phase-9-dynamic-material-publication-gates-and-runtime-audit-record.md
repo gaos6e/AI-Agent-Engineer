@@ -1,6 +1,5 @@
 ---
-title: "2026-07-20 Phase 9 Dynamic Material, Publication Gates, and Runtime
-  Audit Record"
+title: "2026-07-20 Phase 9 Dynamic Material, Publication Gates, and Runtime Audit Record"
 aliases:
   - AI Agent Engineer Phase 9 optimization record
 tags:

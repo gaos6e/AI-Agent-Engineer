@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day61-65/62.用Python获取网络资源-1.md
 translation_route: zh-CN/Python基础/Day61-65/62.用Python获取网络资源-1
 translation_default_route: zh-CN/Python基础/Day61-65/62.用Python获取网络资源-1
-translation_source_hash: 1e9c2f6c28d66ed8d56364dac4f7c60f5c0597839c9821ce3876794d0b18bdae
+translation_source_hash: c1ea5edf03c1636f4f0ed05bbd6c47b96988f5bfcc8081e8e7d4021415c99e81
 ---
 
 # Python Fundamentals upstream reference

@@ -197,10 +197,12 @@ const LEGAL_LICENSE_FILES = new Set([
   "Agent-Skills-CC-BY-4.0.txt",
   "Apache-2.0.txt",
   "LangChain-MIT.txt",
+  "KaTeX-MIT.txt",
   "MCP-MIT.txt",
   "Mermaid-MIT.txt",
   "Quartz-Community-MIT.txt",
   "Quartz-MIT.txt",
+  "Supabase-JS-MIT.txt",
 ])
 const LEGAL_LICENSE_SHA256 = new Map([
   [
@@ -958,7 +960,7 @@ export function ensureTitleAndStripProgress(markdown, fallbackTitle, extraFields
   for (const [key, value] of fields) {
     if (key !== "title") document.set(key, value)
   }
-  const frontmatter = document.toString().trimEnd()
+  const frontmatter = document.toString({ lineWidth: 0 }).trimEnd()
   return `---\n${frontmatter}\n---\n${parts.body}`
 }
 
@@ -1618,6 +1620,13 @@ export function buildStub(relativePath, markdown, stubReason, locale = DEFAULT_L
   const title = safeStubTitle(rawTitle, fallbackTitle)
   const sourceUrl = sourceUrlFor(relativePath, markdown)
   const safeSourceUrl = sourceUrl ? markdownSafeUrl(sourceUrl) : undefined
+  const sourceStatus = frontmatterValue(markdown, "content_status")
+  const sourceChecked = frontmatterValue(markdown, "source_checked")
+  const retainedMetadata = [
+    CONTENT_STATUSES.has(sourceStatus) ? `content_status: ${yamlString(sourceStatus)}` : undefined,
+    /^\d{4}-\d{2}-\d{2}$/.test(sourceChecked ?? "") ? `source_checked: ${yamlString(sourceChecked)}` : undefined,
+    safeSourceUrl ? `source_url: ${yamlString(safeSourceUrl)}` : undefined,
+  ].filter(Boolean).join("\n")
   const course = relativePath.split("/")[0]
   const chineseReasons = {
     "python-complete-replica": "原 Python-100-Days 课程未在固定来源中提供明确的再分发许可证。",
@@ -1648,6 +1657,7 @@ title: ${yamlString(title)}
 tags:
   - third-party-reference
 third_party_stub: true
+${retainedMetadata}
 ---
 
 # ${title}
@@ -1750,11 +1760,14 @@ This page records third-party materials used or redistributed by the public site
 - [Quartz 5](https://github.com/jackyzha0/quartz/releases/tag/v5.0.0): MIT License; this project pins release v5.0.0 at commit \`ab346fa66a895e12d63a308e70ce330ba795822a\`; [view the Quartz MIT text](_licenses/Quartz-MIT.txt).
 - [Quartz Community plugins](https://github.com/quartz-community): the site pins 28 plugins to exact commits and retains the upstream MIT notice; [view the plugin MIT text](_licenses/Quartz-Community-MIT.txt).
 - [GSAP 3.15.0](https://gsap.com/docs/v3/): used only for interface motion under the [GSAP Standard “No Charge” License](https://gsap.com/standard-license/).
+- [KaTeX 0.16.47](https://github.com/KaTeX/KaTeX/releases/tag/v0.16.47): MIT License; the build copies its stylesheet and fonts into same-origin static assets and does not ship the optional remote copy helper; [view the KaTeX MIT text](_licenses/KaTeX-MIT.txt).
 - [Mermaid 11.16.0](https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4011.16.0): MIT License; the build copies the lockfile-pinned dependency into same-origin static assets instead of loading a browser CDN; [view the Mermaid MIT text](_licenses/Mermaid-MIT.txt).
+- [Supabase JavaScript 2.111.0](https://github.com/supabase/supabase-js/releases/tag/v2.111.0): MIT License; used in the browser for Auth, RLS-protected progress requests, and the account-deletion function; [view the Supabase JS MIT text](_licenses/Supabase-JS-MIT.txt).
 
 ## Build and publishing tools
 
 - [YAML 2.9.0](https://www.npmjs.com/package/yaml/v/2.9.0): ISC License; used only to parse and validate frontmatter during the build; [view the upstream license](https://github.com/eemeli/yaml/blob/v2.9.0/LICENSE).
+- [Supabase CLI 2.110.0](https://www.npmjs.com/package/supabase/v/2.110.0): the npm package declares the MIT License; used only for reproducible local migrations, Auth, Mailpit, Edge Function, RLS integration tests, and CI.
 
 ## Public reference material
 
@@ -1787,11 +1800,14 @@ tags:
 - [Quartz 5](https://github.com/jackyzha0/quartz/releases/tag/v5.0.0)：MIT License；项目锁定正式版 v5.0.0 的 commit \`ab346fa66a895e12d63a308e70ce330ba795822a\`；[查看 Quartz MIT 全文](_licenses/Quartz-MIT.txt)。
 - [Quartz Community 插件](https://github.com/quartz-community)：本站锁定 28 个插件的精确 commit，统一保留上游 MIT 声明；[查看插件 MIT 全文](_licenses/Quartz-Community-MIT.txt)。
 - [GSAP 3.15.0](https://gsap.com/docs/v3/)：按 [GSAP Standard “No Charge” License](https://gsap.com/standard-license/) 使用，仅用于界面动效。
+- [KaTeX 0.16.47](https://github.com/KaTeX/KaTeX/releases/tag/v0.16.47)：MIT License；构建时把样式和字体复制为同源静态资源，不发布可选的远程复制脚本；[查看 KaTeX MIT 全文](_licenses/KaTeX-MIT.txt)。
 - [Mermaid 11.16.0](https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4011.16.0)：MIT License；构建时从 lockfile 固定依赖复制到同源静态资源，不再在浏览器中加载第三方 CDN；[查看 Mermaid MIT 全文](_licenses/Mermaid-MIT.txt)。
+- [Supabase JavaScript 2.111.0](https://github.com/supabase/supabase-js/releases/tag/v2.111.0)：MIT License；浏览器端仅用于 Auth、受 RLS 保护的进度请求和账户删除函数；[查看 Supabase JS MIT 全文](_licenses/Supabase-JS-MIT.txt)。
 
 ## 构建与发布工具
 
 - [YAML 2.9.0](https://www.npmjs.com/package/yaml/v/2.9.0)：ISC License；仅在构建期解析并校验 frontmatter，[查看上游许可](https://github.com/eemeli/yaml/blob/v2.9.0/LICENSE)。
+- [Supabase CLI 2.110.0](https://www.npmjs.com/package/supabase/v/2.110.0)：npm 包声明为 MIT License；仅用于可复现的本地迁移、Auth、Mailpit、Edge Function、RLS 集成测试和 CI。
 
 ## 公开参考材料
 
@@ -1807,6 +1823,73 @@ tags:
 - [xindoo/agentic-design-patterns](https://github.com/xindoo/agentic-design-patterns)：所用固定 commit 未提供明确 LICENSE，本站仅发布原创初学者路线和来源跳转页。
 
 来源跳转页不包含被排除文档的正文或附件。本声明不替代原作者的版权和许可文件，也不构成法律意见。
+`
+}
+
+function buildPrivacyNotice(locale = DEFAULT_LOCALE) {
+  if (locale === "en") {
+    return `---
+title: Privacy notice
+tags:
+  - privacy
+  - legal
+---
+
+Last reviewed: **2026-07-31**. Every course remains readable without an account. Signing in only adds private role-preference and course-progress features.
+
+## Data used
+
+- **Supabase Auth:** the minimum account and session data needed for GitHub OAuth, including the provider identifier and an email when GitHub supplies one. This site does not copy an avatar, public profile, or display name into its application tables.
+- **Role preference:** the authenticated user ID, one optional role-track identifier, and a server-written update time.
+- **Course progress:** the authenticated user ID, stable course ID, “in_progress” or “completed”, and a server-written update time. No row means “not_started”.
+
+The application does not store personal notes, study time, scores, avatars, public nicknames, social relationships, or anonymous-visitor progress. These fields are used only to restore the current user's private learning state across devices.
+
+## Storage and service providers
+
+The static course site is hosted on GitHub Pages. Account, database, and account-deletion processing use Supabase. The browser Supabase client stores its session in this site's localStorage; signing out or deleting the account removes that local session. Tokens, emails, and progress are not written into static HTML, search indexes, analytics, or build manifests. GitHub and Supabase may separately process operational or security data under their own [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Supabase Privacy Policy](https://supabase.com/privacy).
+
+## Your controls
+
+The account dialog can export progress as JSON, clear the role preference and all course progress, sign out, or permanently delete the account. Account deletion is performed by an authenticated server-side function; the two application tables reference the Auth user with cascading deletion. A repeated request after successful deletion is rejected because the old session is no longer valid.
+
+## Availability and email
+
+This project uses Supabase Free and has no paid availability or backup guarantee. A low-activity project can be paused, so sign-in and progress may temporarily fail while public course content remains available. Production setup requires the hosted Auth Email provider to remain disabled, and the production build omits and rejects the magic-link flow until a suitable sending domain and SMTP service exist. Local development tests it only through Mailpit, which does not deliver mail externally.
+
+For a privacy request or problem, open an issue in [gaos6e/AI-Agent-Engineer](https://github.com/gaos6e/AI-Agent-Engineer/issues). Do not include tokens, passwords, private email content, or other sensitive data in a public issue.
+`
+  }
+  return `---
+title: 隐私说明
+tags:
+  - privacy
+  - legal
+---
+
+最后复核：**2026-07-31**。所有课程都无需账户即可阅读；登录只增加私有的角色路径偏好和课程进度功能。
+
+## 使用的数据
+
+- **Supabase Auth：** GitHub OAuth 所需的最少账户与会话数据，包括 Provider 标识，以及 GitHub 在授权时提供的邮箱。本站不会把头像、公开主页或昵称复制到应用数据表。
+- **角色路径偏好：** 已登录用户 ID、一个可选角色路径标识，以及由数据库写入的更新时间。
+- **课程进度：** 已登录用户 ID、稳定课程 ID、“in_progress”或“completed”状态，以及由数据库写入的更新时间；没有记录表示“not_started”。
+
+应用不会保存个人笔记、学习时长、分数、头像、公开昵称、社交关系或匿名访客进度。这些字段只用于在多台设备上恢复当前用户自己的学习状态。
+
+## 存储位置与服务提供方
+
+静态课程网站托管在 GitHub Pages；账户、数据库和账户删除处理使用 Supabase。浏览器端 Supabase client 会把本站会话保存在本域名的 localStorage 中；退出登录或删除账户会清除本地会话。Token、邮箱和进度不会进入静态 HTML、搜索索引、分析日志或构建 manifest。GitHub 和 Supabase 仍可能按照各自的 [GitHub 隐私声明](https://docs.github.com/zh/site-policy/privacy-policies/github-general-privacy-statement) 与 [Supabase 隐私政策](https://supabase.com/privacy)处理运行或安全数据。
+
+## 你的控制方式
+
+账户窗口可以把进度导出为 JSON、清空角色偏好和全部课程进度、退出登录，或永久删除账户。账户删除由验证当前会话的服务端函数执行；两张应用表通过外键级联关联 Auth 用户。删除成功后的重复请求会被拒绝，因为旧会话已失效。
+
+## 可用性与邮件
+
+本项目只使用 Supabase Free，没有付费 SLA 或自动备份保证；低活动项目可能暂停，因此登录和进度可能暂时不可用，但公开课程仍可阅读。生产配置要求托管 Auth 的 Email provider 保持关闭，生产构建也会省略并拒绝 magic-link 流程；在具备合格发信域名与 SMTP 前不会启用。本地开发只通过不会向外发信的 Mailpit 验证。
+
+如需提出隐私请求或报告问题，请在 [gaos6e/AI-Agent-Engineer](https://github.com/gaos6e/AI-Agent-Engineer/issues) 创建 issue。不要在公开 issue 中粘贴 token、密码、私人邮件正文或其他敏感信息。
 `
 }
 
@@ -1915,6 +1998,7 @@ function generatedPagePath(locale, kind) {
   if (kind === "home") return "index.md"
   if (kind === "resources") return definition.resourceIndexFilename
   if (kind === "third-party-notices") return definition.thirdPartyNoticesFilename
+  if (kind === "privacy") return definition.privacyFilename
   throw new Error(`Unknown generated page kind: ${kind}`)
 }
 
@@ -2173,6 +2257,7 @@ async function stageLocaleContent(bundle, pairs, courses, chineseBundle) {
     ["home", generatedPagePath(locale, "home"), buildHomepageFrontmatter(stats, locale)],
     ["resources", generatedPagePath(locale, "resources"), buildResourceIndex(manifest.assets, locale)],
     ["third-party-notices", generatedPagePath(locale, "third-party-notices"), buildThirdPartyNotices(locale)],
+    ["privacy", generatedPagePath(locale, "privacy"), buildPrivacyNotice(locale)],
   ]
   for (const [kind, relativePath, markdown] of generatedPages) {
     const fields = {
@@ -2270,5 +2355,7 @@ export async function prepareContent() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const { validateFreshnessContract } = await import("./check-freshness.mjs")
+  await validateFreshnessContract()
   await prepareContent()
 }

@@ -3,6 +3,7 @@ title: "记忆"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/concepts/memory"
 lang: zh-CN
 translation_key: LangChain/01-Conceptual Overviews/04-Memory.md
 translation_route: en/langchain/upstream-references/conceptual-overviews/memory

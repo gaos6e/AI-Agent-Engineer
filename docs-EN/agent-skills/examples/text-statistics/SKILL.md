@@ -1,19 +1,15 @@
 ---
 title: "Text Statistics"
 name: text-statistics
-description: Count word-like tokens, Unicode characters, and logical lines with
-  deterministic JSON output. Use when a user asks for text-size statistics, word
-  or line counts, or a machine-readable count summary; do not use for rewriting,
-  translation, sentiment, token billing, or semantic analysis.
+description: Count word-like tokens, Unicode characters, and logical lines with deterministic JSON output. Use when a user asks for text-size statistics, word or line counts, or a machine-readable count summary; do not use for rewriting, translation, sentiment, token billing, or semantic analysis.
 license: CC0-1.0
-compatibility: Requires Python 3; reads only an explicit UTF-8 input and does
-  not access the network.
+compatibility: Requires Python 3; reads only an explicit UTF-8 input and does not access the network.
 metadata:
   version: 1.0.0
   source: ai-agent-engineer-course
 lang: en
 translation_key: Agent Skills/examples/text-statistics/SKILL.md
-translation_source_hash: e5bb79bef43a816460fe54a41aeb9b9f41b2f14269c025f031579ee08c15565b
+translation_source_hash: 7c929d57ae4c924fda887b38be96d790257f39821b85bb0392a0b272322c6a44
 translation_route: zh-CN/Agent-Skills/examples/text-statistics/SKILL
 translation_default_route: zh-CN/Agent-Skills/examples/text-statistics/SKILL
 ---

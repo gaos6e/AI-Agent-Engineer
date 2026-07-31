@@ -3,6 +3,9 @@ title: "SDKs"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://modelcontextprotocol.io/docs/sdk.md"
 lang: zh-CN
 translation_key: MCP/04-客户端/02-SDKs.md
 translation_route: en/mcp/upstream-references/section-04/sdks-d79fa5dd

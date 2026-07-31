@@ -9,8 +9,7 @@ aliases:
   - Vector Database Backup
   - Vector-store disaster recovery
 source_checked: 2026-07-22
-source_baseline: "Qdrant Snapshots/Distributed Deployment and PostgreSQL Backup
-  official documentation, checked through 2026-07-22"
+source_baseline: "Qdrant Snapshots/Distributed Deployment and PostgreSQL Backup official documentation, checked through 2026-07-22"
 lang: en
 translation_key: 向量数据库/06-备份恢复与迁移.md
 translation_source_hash: f1e14d290984a562cab6687de6617fda9992e3f0f22baad728312a69c83d0825

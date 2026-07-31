@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/49.Cookie和Session.md
 translation_route: zh-CN/Python基础/Day46-60/49.Cookie和Session
 translation_default_route: zh-CN/Python基础/Day46-60/49.Cookie和Session
-translation_source_hash: 070d1a973329afcfe9fc052f886f777bd48f36cd139341eb38a9ba1d888587b2
+translation_source_hash: 913888c1a2b6298c27ccb3c89bcd11176d69c5a12c96305c7efd0c105c57fef3
 ---
 
 # Python Fundamentals upstream reference

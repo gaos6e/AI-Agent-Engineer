@@ -3,6 +3,7 @@ title: "Agent Skills 规范"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/specification.md"
 lang: zh-CN
 translation_key: Agent Skills/01-概览/02-Specification.md
 translation_route: en/agent-skills/upstream-references/overview/specification

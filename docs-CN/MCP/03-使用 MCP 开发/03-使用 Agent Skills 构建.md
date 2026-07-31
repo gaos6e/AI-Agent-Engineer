@@ -3,6 +3,9 @@ title: "使用 Agent Skills 构建"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://modelcontextprotocol.io/docs/develop/build-with-agent-skills.md"
 lang: zh-CN
 translation_key: MCP/03-使用 MCP 开发/03-使用 Agent Skills 构建.md
 translation_route: en/mcp/upstream-references/mcp/agent-skills-f0c694a5

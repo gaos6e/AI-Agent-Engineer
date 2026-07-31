@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/48.静态资源和Ajax请求.md
 translation_route: zh-CN/Python基础/Day46-60/48.静态资源和Ajax请求
 translation_default_route: zh-CN/Python基础/Day46-60/48.静态资源和Ajax请求
-translation_source_hash: f0fb539bbc71e7e122ef63c410a1fadafd5247e6912d38b5c30f319a066cb560
+translation_source_hash: 04da83858a6f38d2f96d3a28a9eea5ff53c197ff6b5a3ee744dc0f07d1169b66
 ---
 
 # Python Fundamentals upstream reference

@@ -3,11 +3,12 @@ title: "LangChain upstream reference — langchain / voice-agent"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/langchain/voice-agent"
 lang: en
 translation_key: LangChain/02-LangChain/04-Voice Agent.md
 translation_route: zh-CN/LangChain/02-LangChain/04-Voice-Agent
 translation_default_route: zh-CN/LangChain/02-LangChain/04-Voice-Agent
-translation_source_hash: fb043a82fc305ee4e6065073742a4f0a62016086bd6d59fcf017a22b6a8b7489
+translation_source_hash: dcab6a2fbc5c77dac6c6a13220f49a4d609ec85aca44d3ebc652e58fbe39533f
 ---
 
 # LangChain upstream reference — langchain / voice-agent

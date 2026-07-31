@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day66-80/68.NumPy的应用-1.md
 translation_route: zh-CN/Python基础/Day66-80/68.NumPy的应用-1
 translation_default_route: zh-CN/Python基础/Day66-80/68.NumPy的应用-1
-translation_source_hash: 8e1298cbaf04c892c72cafe0c5d2fda378a72be08af3a18e365d017b8c5d8a53
+translation_source_hash: 9c1c0b333f06c2ec1b15f44b1461458c4e9bc81d4c298ca389b2aa870dfafa8d
 ---
 
 # Python Fundamentals upstream reference

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/知乎问题回答.md
 translation_route: zh-CN/Python基础/番外篇/知乎问题回答
 translation_default_route: zh-CN/Python基础/番外篇/知乎问题回答
-translation_source_hash: 61047563441244267004be271f5441f52d2d9ddda06120cb93bb68c286846ae1
+translation_source_hash: 07bf1be74c5ac6a58a37bf398b824254f4edd7a008dee18229d69c341e8008f6
 ---
 
 # Python Fundamentals upstream reference

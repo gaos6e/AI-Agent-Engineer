@@ -3,6 +3,7 @@ title: "附录 E：命令行界面中的 AI Agent"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Appendix%20E%20-%20AI%20Agents%20on%20the%20CLI.md"
 lang: zh-CN
 translation_key: Agentic Design Patterns/02-附录/05-命令行界面中的 AI Agent.md
 translation_route: en/agentic-design-patterns/upstream-references/section-02/ai-agent-358ed3e7

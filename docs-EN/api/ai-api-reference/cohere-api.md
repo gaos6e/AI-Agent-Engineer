@@ -7,9 +7,7 @@ source_baseline:
 content_origin: curated
 content_status: dynamic
 execution_verified: false
-verification_note: "The current v2 Chat reference plus model and combination
-  limits were checked with offline syntax review; no network call was made with
-  real credentials."
+verification_note: "The current v2 Chat reference plus model and combination limits were checked with offline syntax review; no network call was made with real credentials."
 tags: [ api, ai-api, cohere, python ]
 aliases: [ Cohere API ]
 lang: en

@@ -3,6 +3,9 @@ title: "MCP 架构概览"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "needs-review"
+source_checked: "2026-07-20"
+source_url: "https://modelcontextprotocol.io/docs/learn/architecture.md"
 lang: zh-CN
 translation_key: MCP/02-了解 MCP/01-MCP 架构概览.md
 translation_route: en/mcp/upstream-references/mcp/mcp-12d3c24c

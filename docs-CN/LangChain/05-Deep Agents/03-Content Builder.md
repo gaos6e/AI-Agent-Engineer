@@ -3,6 +3,7 @@ title: "构建 Content Builder 代理"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/deepagents/content-builder"
 lang: zh-CN
 translation_key: LangChain/05-Deep Agents/03-Content Builder.md
 translation_route: en/langchain/upstream-references/deep-agents/content-builder

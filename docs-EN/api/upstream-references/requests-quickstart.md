@@ -3,6 +3,9 @@ title: "Requests Quickstart Reference"
 tags:
   - third-party-reference
 third_party_stub: true
+content_status: "frozen-reference"
+source_checked: "2026-05-18"
+source_url: "https://docs.python-requests.org/en/stable/user/quickstart/"
 lang: en
 translation_key: API/参考资料/Requests Quickstart.md
 translation_route: zh-CN/API/参考资料/Requests-Quickstart

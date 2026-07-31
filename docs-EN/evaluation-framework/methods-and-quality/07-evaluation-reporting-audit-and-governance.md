@@ -9,9 +9,7 @@ tags:
 source_checked: 2026-07-22
 content_origin: original
 content_status: dynamic
-source_baseline: "OpenAI, MLflow, NIST, and IETF materials through 2026-07-22;
-  the OpenAI Evals deprecation schedule and third-party-evaluation validity
-  guidance were verified"
+source_baseline: "OpenAI, MLflow, NIST, and IETF materials through 2026-07-22; the OpenAI Evals deprecation schedule and third-party-evaluation validity guidance were verified"
 lang: en
 translation_key: 评测体系/02-方法与质量/07-报告审计与治理.md
 translation_source_hash: 97ef55998520dfc1b9f841dbd966706a9af3691d4f9960b98c3f6c2c11f67274

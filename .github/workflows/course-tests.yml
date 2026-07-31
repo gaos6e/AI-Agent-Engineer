@@ -1,0 +1,101 @@
+name: Tier A course tests
+
+on:
+  pull_request:
+    paths:
+      - "docs-CN/**"
+      - "docs-EN/**"
+      - "example/*/learning-CN/**"
+      - "example/*/learning-EN/**"
+      - ".website/config/course-test-classification.json"
+      - ".website/config/freshness-policy.json"
+      - ".website/package.json"
+      - ".website/package-lock.json"
+      - ".website/scripts/bootstrap-runtime.mjs"
+      - ".website/scripts/check-freshness.mjs"
+      - ".website/scripts/run-course-tests.py"
+      - ".website/scripts/scan-public-repository.mjs"
+      - ".website/scripts/sync-freshness-issue.mjs"
+      - ".website/tests/freshness.test.mjs"
+      - ".website/tests/security-gates.test.mjs"
+      - ".website/tests/test_course_test_runner.py"
+      - ".github/workflows/course-tests.yml"
+      - ".github/workflows/deploy-pages.yml"
+      - ".github/workflows/freshness.yml"
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  contract:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout publication repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+
+      - name: Install locked website dependencies
+        working-directory: .website
+        run: npm ci
+
+      - name: Test workflow, repository security, and freshness contracts
+        run: node --test .website/tests/security-gates.test.mjs .website/tests/freshness.test.mjs
+
+  test:
+    needs: contract
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout publication repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            docs-CN/**/requirements.txt
+            .website/config/course-test-classification.json
+
+      - name: Test the Tier A runner
+        run: python -m unittest discover -s .website/tests -p "test_course_test_runner.py" -v
+
+      - name: Collect locked Tier A dependencies
+        run: python .website/scripts/run-course-tests.py --root . --requirements-output "${{ runner.temp }}/course-tests/requirements.txt" --requirements-only
+
+      - name: Install locked Tier A dependencies
+        run: python -m pip install --disable-pip-version-check -r "${{ runner.temp }}/course-tests/requirements.txt"
+
+      - name: Run Tier A course tests
+        run: python .website/scripts/run-course-tests.py --root . --report "${{ runner.temp }}/course-tests/report.json" --timeout 180
+
+      - name: Upload Tier A report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: tier-a-${{ matrix.os }}-py${{ matrix.python }}
+          path: ${{ runner.temp }}/course-tests
+          if-no-files-found: error
+          retention-days: 14

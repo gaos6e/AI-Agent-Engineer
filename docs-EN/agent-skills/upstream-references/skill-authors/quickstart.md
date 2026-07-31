@@ -3,11 +3,12 @@ title: "Agent Skills upstream reference — skill-authors / quickstart"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://agentskills.io/skill-creation/quickstart.md"
 lang: en
 translation_key: Agent Skills/02-技能创建者/01-Quickstart.md
 translation_route: zh-CN/Agent-Skills/02-技能创建者/01-Quickstart
 translation_default_route: zh-CN/Agent-Skills/02-技能创建者/01-Quickstart
-translation_source_hash: ec5d270d8964aec8ff5480be5af5fbb78068d900887f78a889e70d2078bc8f57
+translation_source_hash: b2c41d72afcacda7342db8d4d62404897b13a5a1f494288731f2b33b6597b996
 ---
 
 # Agent Skills upstream reference — skill-authors / quickstart

@@ -8,8 +8,7 @@ aliases:
 source_checked: 2026-07-21
 content_origin: original
 content_status: validated
-source_baseline: "NIST SP 800-61 Rev. 3 and Google SRE primary materials on
-  incident management and postmortems, checked through 2026-07-21."
+source_baseline: "NIST SP 800-61 Rev. 3 and Google SRE primary materials on incident management and postmortems, checked through 2026-07-21."
 lang: en
 translation_key: 运行监控/02-生产监控/07-事件响应与复盘.md
 translation_source_hash: 509b6faeab4e49ac9c65543e916bc42bceabe5cd0a002c92e9b837818021bc09

@@ -3,6 +3,7 @@ title: "深度研究"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/deepagents/deep-research"
 lang: zh-CN
 translation_key: LangChain/05-Deep Agents/02-Deep Research.md
 translation_route: en/langchain/upstream-references/deep-agents/deep-research

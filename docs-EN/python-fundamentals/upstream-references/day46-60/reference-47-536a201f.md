@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day46-60/47.深入模型.md
 translation_route: zh-CN/Python基础/Day46-60/47.深入模型
 translation_default_route: zh-CN/Python基础/Day46-60/47.深入模型
-translation_source_hash: 90a9c83a9ac9015c0900bcf9df203b81a5e00525fb19b5c179a3c0c0dde07eec
+translation_source_hash: e487b561233b77b42aa6eeec8656f2c43fad350653bc6a2d29f4a2936aa2129d
 ---
 
 # Python Fundamentals upstream reference

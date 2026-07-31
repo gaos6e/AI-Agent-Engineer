@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-17-14 / bert"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_natural-language-processing-pretraining/bert-pretraining.html"
 lang: en
 translation_key: 深度学习/17-14-自然语言处理：预训练/11-14.10-预训练BERT.md
 translation_route: zh-CN/深度学习/17-14-自然语言处理：预训练/11-14.10-预训练BERT
 translation_default_route: zh-CN/深度学习/17-14-自然语言处理：预训练/11-14.10-预训练BERT
-translation_source_hash: deea09c4d6beb12e8c6c732512e4030dcacc11906f8566dfc4e06025b2d5a34a
+translation_source_hash: 911f69dceef9dd522d94c89df4c3506a5b20f97e7b5350d610e2dcbeb1707ecd
 ---
 
 # Deep Learning upstream reference — chapter-17-14 / bert

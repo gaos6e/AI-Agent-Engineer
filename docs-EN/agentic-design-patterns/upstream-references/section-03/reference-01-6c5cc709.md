@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Conclusion.md"
 lang: en
 translation_key: Agentic Design Patterns/03-参考资料/01-结论.md
 translation_route: zh-CN/Agentic-Design-Patterns/03-参考资料/01-结论
 translation_default_route: zh-CN/Agentic-Design-Patterns/03-参考资料/01-结论
-translation_source_hash: 83664bd42a64f216e49788179b4ceb594e28eca45998f29f2c426941c5c35884
+translation_source_hash: 7eb554cce75ed0949cbbea0a57e13589f4ae8a900cafefc1e61d6b4d4a3481a6
 ---
 
 # Agentic Design Patterns upstream reference

@@ -3,6 +3,7 @@ title: "LangChain upstream reference — learn"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/learn"
 lang: en
 translation_key: LangChain/01-Learn.md
 translation_route: zh-CN/LangChain/01-Learn

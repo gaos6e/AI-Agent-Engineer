@@ -6,8 +6,7 @@ source_checked: 2026-07-22
 source_baseline:
   - Google Measuring Similarity from Embeddings
   - scikit-learn 1.9.0 pairwise metrics documentation
-  - "Python 3.11.9 standard-library teaching implementation; nine unittest cases
-    verified in normal and -O modes with -W error on 2026-07-22"
+  - "Python 3.11.9 standard-library teaching implementation; nine unittest cases verified in normal and -O modes with -W error on 2026-07-22"
 execution_verified: 2026-07-22
 content_origin: original
 content_status: validated

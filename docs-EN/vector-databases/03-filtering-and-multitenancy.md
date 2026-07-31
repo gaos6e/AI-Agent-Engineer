@@ -10,8 +10,7 @@ aliases:
   - Vector Search Filtering
   - Vector-store multitenancy
 source_checked: 2026-07-22
-source_baseline: "Qdrant Filtering/Multitenancy and pgvector official
-  documentation, checked through 2026-07-22"
+source_baseline: "Qdrant Filtering/Multitenancy and pgvector official documentation, checked through 2026-07-22"
 lang: en
 translation_key: 向量数据库/03-过滤与多租户.md
 translation_source_hash: e11f4fbe1ad9c0e0d37e018deb0cd9a26c74a4be4348e4140269b3b0c21044ba

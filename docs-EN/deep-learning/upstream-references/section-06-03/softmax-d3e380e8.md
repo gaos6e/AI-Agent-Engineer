@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_linear-networks/softmax-regression-scratch.html"
 lang: en
 translation_key: 深度学习/06-03-线性神经网络/07-03.6-softmax回归的从零开始实现.md
 translation_route: zh-CN/深度学习/06-03-线性神经网络/07-03.6-softmax回归的从零开始实现
 translation_default_route: zh-CN/深度学习/06-03-线性神经网络/07-03.6-softmax回归的从零开始实现
-translation_source_hash: 249de6cdea3adae62a3a8ac4aeb05694e67bfea7e587eebcf6c6c4834d955d5d
+translation_source_hash: 59880f7ae3b0c16894c4848e1a1d7908ee92db7fc991b33682b06655ce8b2d13
 ---
 
 # Deep Learning upstream reference

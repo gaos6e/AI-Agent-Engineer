@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-16-13 / reference-03-13-2"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_computer-vision/fine-tuning.html"
 lang: en
 translation_key: 深度学习/16-13-计算机视觉/03-13.2-微调.md
 translation_route: zh-CN/深度学习/16-13-计算机视觉/03-13.2-微调
 translation_default_route: zh-CN/深度学习/16-13-计算机视觉/03-13.2-微调
-translation_source_hash: 608ff28a013a9987fda981fcb1c48a0df05f9157d28145689bacdd16f9d540cc
+translation_source_hash: bb428e6c0e265fed685e03d256d2fd3653a835ce1e5eba007a66016655183c45
 ---
 
 # Deep Learning upstream reference — chapter-16-13 / reference-03-13-2

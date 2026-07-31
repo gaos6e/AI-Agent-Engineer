@@ -3,6 +3,7 @@ title: "提供商和模型"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://docs.langchain.com/oss/python/concepts/providers-and-models"
 lang: zh-CN
 translation_key: LangChain/01-Conceptual Overviews/02-Providers and Models.md
 translation_route: en/langchain/upstream-references/conceptual-overviews/providers-and-models

@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day81-90/90.机器学习实战.md
 translation_route: zh-CN/Python基础/Day81-90/90.机器学习实战
 translation_default_route: zh-CN/Python基础/Day81-90/90.机器学习实战
-translation_source_hash: 09bb3c53b6c25efd219687a33b26e3a59873d5860a2f431ab745bf6beb68da22
+translation_source_hash: 7eb85ed8bab828a1e51824f235c1188e034657d67a37c02f7c7ff98aacf6cbae
 ---
 
 # Python Fundamentals upstream reference

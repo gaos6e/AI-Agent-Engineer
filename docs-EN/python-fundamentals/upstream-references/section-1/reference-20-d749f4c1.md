@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/番外篇/常见反爬策略及应对方案.md
 translation_route: zh-CN/Python基础/番外篇/常见反爬策略及应对方案
 translation_default_route: zh-CN/Python基础/番外篇/常见反爬策略及应对方案
-translation_source_hash: 9d2ea9ab34b4dda7223ca206975ded791fb04bac2123f22b7aaa8dad437772d0
+translation_source_hash: f52e294581f0ae592f705d53780172fd2c795a5f283a3e78e22781837ebe3aaf
 ---
 
 # Python Fundamentals upstream reference

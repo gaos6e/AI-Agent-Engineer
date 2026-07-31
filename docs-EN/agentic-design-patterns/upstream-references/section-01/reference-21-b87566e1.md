@@ -3,11 +3,12 @@ title: "Agentic Design Patterns upstream reference"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Chapter%2021_%20Exploration%20and%20Discovery.md"
 lang: en
 translation_key: Agentic Design Patterns/01-核心模式/21-探索和发现.md
 translation_route: zh-CN/Agentic-Design-Patterns/01-核心模式/21-探索和发现
 translation_default_route: zh-CN/Agentic-Design-Patterns/01-核心模式/21-探索和发现
-translation_source_hash: 8aace53c6d02aa8e46cf1afd62ab7705c0a00f0db2e4fd17c44a34f8a0105120
+translation_source_hash: b41655af09ca4be76b08a8cf4ef0b45c0a80c2d1511143d71ada8bafdae99e35
 ---
 
 # Agentic Design Patterns upstream reference

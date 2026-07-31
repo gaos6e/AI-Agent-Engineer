@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day91-100/95.使用Django开发商业项目.md
 translation_route: zh-CN/Python基础/Day91-100/95.使用Django开发商业项目
 translation_default_route: zh-CN/Python基础/Day91-100/95.使用Django开发商业项目
-translation_source_hash: 89e271b0013d8e53dde8e31d9691c4d91b4fa67edb0c09f80c60b544508c3ce2
+translation_source_hash: 5788526e558b37d7f46f0647875ed3c8da13d76885745eef1b69994f441a06c7
 ---
 
 # Python Fundamentals upstream reference

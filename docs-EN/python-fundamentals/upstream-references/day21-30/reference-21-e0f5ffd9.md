@@ -7,7 +7,7 @@ lang: en
 translation_key: Python基础/Day21-30/21.文件读写和异常处理.md
 translation_route: zh-CN/Python基础/Day21-30/21.文件读写和异常处理
 translation_default_route: zh-CN/Python基础/Day21-30/21.文件读写和异常处理
-translation_source_hash: 9b2a225f4975bbf184d30d64b339ba7320014c23b8a45cf18bec960478b877fd
+translation_source_hash: affd4d41ff8c8ec21230915edd5fa7d1440e59bdfcaea158bd7d0bf724cc4494
 ---
 
 # Python Fundamentals upstream reference

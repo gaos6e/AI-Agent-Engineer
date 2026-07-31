@@ -3,11 +3,12 @@ title: "Deep Learning upstream reference — chapter-16-13 / reference-04-13-3"
 tags:
   - third-party-reference
 third_party_stub: true
+source_url: "https://zh-v2.d2l.ai/chapter_computer-vision/bounding-box.html"
 lang: en
 translation_key: 深度学习/16-13-计算机视觉/04-13.3-目标检测和边界框.md
 translation_route: zh-CN/深度学习/16-13-计算机视觉/04-13.3-目标检测和边界框
 translation_default_route: zh-CN/深度学习/16-13-计算机视觉/04-13.3-目标检测和边界框
-translation_source_hash: 925587b3c2b5629619307d44448fa9a093e27152cc59019a2a11dcc4e96d7f99
+translation_source_hash: 509c973aceb130fff768285b689e9189b513fdaa4302780e6c690e843ba0e643
 ---
 
 # Deep Learning upstream reference — chapter-16-13 / reference-04-13-3
