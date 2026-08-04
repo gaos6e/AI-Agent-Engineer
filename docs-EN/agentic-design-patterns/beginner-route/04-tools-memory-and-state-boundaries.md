@@ -8,9 +8,11 @@ tags:
   - tools
   - memory
 source_checked: 2026-07-22
+content_origin: original
+content_status: validated
 lang: en
 translation_key: Agentic Design Patterns/00-初学者路线/04-工具记忆与状态边界.md
-translation_source_hash: c5e69a80f2a0e8f587c2ce1cb8f18cfa6e8db044fd6e7010d4468a8874c9f0fa
+translation_source_hash: a4e9a546d1a74262dfe3c716767a67c314dadf776c57ee84cb4aa861c37ef969
 translation_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/04-工具记忆与状态边界
 translation_default_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/04-工具记忆与状态边界
 ---
@@ -172,4 +174,3 @@ Continue with [[agentic-design-patterns/beginner-route/05-human-approval-and-saf
 - [MCP 2025-11-25: Authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) — resource/audience binding and no token passthrough; checked 2026-07-22.
 - [A2A 1.0: Security Considerations](https://a2a-protocol.org/latest/specification/) — per-request authorization, task scope, and trusted Agent Cards; checked 2026-07-22.
 - [Toolformer paper](https://arxiv.org/abs/2302.04761) — checked 2026-07-14.
-- [[agentic-design-patterns/upstream-references/section-01/reference-05-55ea9480|Reference layer: Tool Use]] and [[agentic-design-patterns/upstream-references/section-01/reference-08-37694282|Memory Management]].

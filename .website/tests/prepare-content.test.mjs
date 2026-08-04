@@ -68,11 +68,10 @@ function markdownSourcesFrom(root) {
   return sources
 }
 
-test("publication policy keeps original layers out and preserves authored layers", () => {
+test("publication policy keeps unlicensed imports out and preserves authored layers", () => {
   assert.equal(classifyPath("Python基础/Day01-20/01.初识Python.md", 100).action, "stub")
   assert.equal(classifyPath("Python基础/res/logo.png", 100).action, "exclude")
   assert.equal(classifyPath("Python基础/Agent工程路线/01-基础.md", 100).action, "publish")
-  assert.equal(classifyPath("Agentic Design Patterns/01-核心模式/01-提示链.md", 100).action, "stub")
   assert.equal(classifyPath("Agentic Design Patterns/00-初学者路线/01-选择模式.md", 100).action, "publish")
   assert.equal(classifyPath("examples/nanobot/examples/text-stats-tool-plugin/pyproject.toml", 100).action, "asset")
   assert.equal(classifyPath("examples/nanobot/code-EN/pyproject.toml", 100).action, "exclude")
@@ -663,10 +662,6 @@ test("third-party pages require a registered source and matching license", () =>
   assert.equal(
     classifyPath("Python基础/Day01-20/01.初识Python.md", 100, thirdParty()).reason,
     "python-complete-replica",
-  )
-  assert.equal(
-    classifyPath("Agentic Design Patterns/01-核心模式/01-提示链.md", 100, thirdParty()).reason,
-    "agentic-unlicensed-translation",
   )
 })
 

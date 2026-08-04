@@ -8,9 +8,11 @@ tags:
   - design-patterns
   - beginner
 source_checked: 2026-07-14
+content_origin: original
+content_status: validated
 lang: en
 translation_key: Agentic Design Patterns/00-初学者路线/01-模式选择与最小架构.md
-translation_source_hash: 70ec880d403de1c757a8a1946ac160283542b0753c09181c010e5852d64b1803
+translation_source_hash: b50261e5fa56baaee74aec1d61b7804442a5beeb19e33ee6a0052c165b5a8752
 translation_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/01-模式选择与最小架构
 translation_default_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/01-模式选择与最小架构
 ---
@@ -140,4 +142,3 @@ Continue with [[agentic-design-patterns/beginner-route/02-routing-parallelism-an
 
 - [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) — published 2024-12-19; checked 2026-07-14.
 - [OpenAI: A practical guide to building agents](https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/) — checked 2026-07-14.
-- [[agentic-design-patterns/upstream-references/section-01/reference-01-2096542b|Reference layer: Prompt Chaining]] — frozen translated-reference version; see the course index for source details.

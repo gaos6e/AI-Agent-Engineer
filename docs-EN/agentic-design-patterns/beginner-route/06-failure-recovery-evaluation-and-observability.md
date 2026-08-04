@@ -8,9 +8,11 @@ tags:
   - reliability
   - evaluation
 source_checked: 2026-07-22
+content_origin: original
+content_status: validated
 lang: en
 translation_key: Agentic Design Patterns/00-初学者路线/06-失败恢复评测与可观测性.md
-translation_source_hash: 0c22beff65937893238497be6a3028af85c6de0ca5af7318c7fd11c1080adfa2
+translation_source_hash: ce9f0b8457b9ebc9ee88c291c6a03afa01fdd976dffdcb79345722af19308d69
 translation_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/06-失败恢复评测与可观测性
 translation_default_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/06-失败恢复评测与可观测性
 ---
@@ -147,4 +149,3 @@ Complete [[agentic-design-patterns/beginner-route/07-project-recoverable-task-wo
 - [LangGraph: Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) — dynamic documentation; checked 2026-07-14.
 - [MCP 2025-11-25: Authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) — resource/audience, scope, and token use; checked 2026-07-22.
 - [A2A 1.0: Security Considerations](https://a2a-protocol.org/latest/specification/) — per-request scope, duplicate notification, and task recovery; checked 2026-07-22.
-- [[agentic-design-patterns/upstream-references/section-01/reference-12-61cdc65d|Reference layer: Exception Handling and Recovery]] and [[agentic-design-patterns/upstream-references/section-01/reference-19-9f8e599b|Evaluation and Monitoring]].

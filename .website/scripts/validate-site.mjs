@@ -221,6 +221,19 @@ async function validateLocale(locale, manifest, relativeFiles, fileSet, errors) 
     errors.push(`Missing or colliding ${locale} published pages: ${missingPublishedPages.slice(0, 20).join(", ")}`)
   }
 
+  const missingExampleNavigation = []
+  for (const relativePath of stagedMarkdown.filter((file) => file.startsWith("examples/") && file.endsWith(".md"))) {
+    const publicPath = expectedPagePath(locale, relativePath)
+    if (!fileSet.has(publicPath)) continue
+    const html = await readFile(path.join(PUBLIC_ROOT, ...publicPath.split("/")), "utf8")
+    if (!html.includes('id="aae-course-nav"') || !html.includes('data-nav-kind="example"')) {
+      missingExampleNavigation.push(publicPath)
+    }
+  }
+  if (missingExampleNavigation.length > 0) {
+    errors.push(`Missing ${locale} example navigation: ${missingExampleNavigation.slice(0, 20).join(", ")}`)
+  }
+
   const expectedAssets = new Map(manifest.assets.map((asset) => [`${prefix}/${slugifyPublishedPath(asset)}`, asset]))
   if (expectedAssets.size !== manifest.assets.length) errors.push(`Published ${locale} asset routes collide after slugification`)
   const missingAssets = [...expectedAssets.keys()].filter((file) => !fileSet.has(file))

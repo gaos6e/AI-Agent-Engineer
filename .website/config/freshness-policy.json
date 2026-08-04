@@ -653,29 +653,6 @@
         }
       ]
     },
-    "Agentic Design Patterns/00-目录.md": {
-      "mode": "http",
-      "sources": [
-        {
-          "url": "https://github.com/xindoo/agentic-design-patterns/tree/effb52f1730913be650a04e5ffb251c093096894/chapters",
-          "baseline": {
-            "captured_at": "2026-07-22",
-            "status": 200,
-            "final_url": "https://github.com/xindoo/agentic-design-patterns/tree/effb52f1730913be650a04e5ffb251c093096894/chapters",
-            "status_only_reason": "version-pinned-source"
-          }
-        },
-        {
-          "url": "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Agentic%20Design%20Patterns.md",
-          "baseline": {
-            "captured_at": "2026-07-31",
-            "status": 200,
-            "final_url": "https://github.com/xindoo/agentic-design-patterns/blob/effb52f1730913be650a04e5ffb251c093096894/chapters/Agentic%20Design%20Patterns.md",
-            "status_only_reason": "version-pinned-source"
-          }
-        }
-      ]
-    },
     "AI安全/00-目录.md": {
       "mode": "manual",
       "reason": "no-canonical-source"

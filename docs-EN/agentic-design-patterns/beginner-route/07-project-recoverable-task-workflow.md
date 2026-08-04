@@ -8,9 +8,11 @@ tags:
   - project
   - python
 source_checked: 2026-07-22
+content_origin: original
+content_status: validated
 lang: en
 translation_key: Agentic Design Patterns/00-初学者路线/07-项目-可恢复任务工作流.md
-translation_source_hash: 560e4431346f81431bd9aeb00d3f5c647d5b3a65f3533a2ffecdac09f5d006c0
+translation_source_hash: 1e662f0e353b86f2b9d0c456c13b5bba72a51d240bfff995014a29aba42c65eb
 translation_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/07-项目-可恢复任务工作流
 translation_default_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/07-项目-可恢复任务工作流
 ---

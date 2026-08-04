@@ -8,9 +8,11 @@ tags:
   - workflow
   - routing
 source_checked: 2026-07-14
+content_origin: original
+content_status: validated
 lang: en
 translation_key: Agentic Design Patterns/00-初学者路线/02-路由并行与汇聚.md
-translation_source_hash: d3a7b789d7b7d9e221249b15465dcc079f58375247cabb53488179e309449a83
+translation_source_hash: ef5439c42e7d4ccb872ab4cd776027280f86a51c2052f2e5f3e2c6d6e3810992
 translation_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/02-路由并行与汇聚
 translation_default_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/02-路由并行与汇聚
 ---
@@ -163,5 +165,3 @@ Continue with [[agentic-design-patterns/beginner-route/03-reflection-planning-an
 ## References
 
 - [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) — checked 2026-07-14.
-- [[agentic-design-patterns/upstream-references/section-01/reference-02-309c9286|Reference layer: Routing]]
-- [[agentic-design-patterns/upstream-references/section-01/reference-03-3c744b3e|Reference layer: Parallelization]]

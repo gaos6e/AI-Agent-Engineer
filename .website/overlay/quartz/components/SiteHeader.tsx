@@ -33,8 +33,9 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
   const resources = allFiles.find((file) => file.frontmatter?.site_page === "resources")
   const privacy = allFiles.find((file) => file.frontmatter?.site_page === "privacy")
   const current = fileData.slug!
-  const showCourseNavigation = Boolean(fileData.relativePath) && fileData.slug !== "index" &&
-    !fileData.relativePath?.replaceAll("\\", "/").startsWith("examples/")
+  const relativePath = fileData.relativePath?.replaceAll("\\", "/") ?? ""
+  const showDirectoryNavigation = Boolean(relativePath) && fileData.slug !== "index"
+  const isExamplePage = relativePath.startsWith("examples/")
   const counterpart = typeof fileData.frontmatter?.translation_route === "string"
     ? fileData.frontmatter.translation_route
     : locale === "en" ? "zh-CN" : "en"
@@ -65,7 +66,7 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
             {copy.header.resources}
           </a>
         )}
-        {showCourseNavigation && (
+        {showDirectoryNavigation && (
           <button
             type="button"
             class="aae-site-header__button aae-site-header__button--courses"
@@ -73,7 +74,7 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
             aria-controls="aae-course-nav"
             aria-expanded="false"
           >
-            {copy.header.courses}
+            {isExamplePage ? copy.header.projectDirectory : copy.header.courses}
           </button>
         )}
         <button

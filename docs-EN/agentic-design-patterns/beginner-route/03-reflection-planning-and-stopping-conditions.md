@@ -8,9 +8,11 @@ tags:
   - reflection
   - planning
 source_checked: 2026-07-14
+content_origin: original
+content_status: validated
 lang: en
 translation_key: Agentic Design Patterns/00-初学者路线/03-反思规划与停止条件.md
-translation_source_hash: b5b5abdab8506463a228a209bbff6acd2cbf9e33008d39cc25321d2252862d08
+translation_source_hash: e05299dadd8819380481d45fb05045585be8814d068648f689d763c4e284e237
 translation_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/03-反思规划与停止条件
 translation_default_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/03-反思规划与停止条件
 ---
@@ -155,4 +157,3 @@ Continue with [[agentic-design-patterns/beginner-route/04-tools-memory-and-state
 - [Reflexion paper](https://arxiv.org/abs/2303.11366) — checked 2026-07-14.
 - [Plan-and-Solve paper](https://arxiv.org/abs/2305.04091) — checked 2026-07-14.
 - [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) — checked 2026-07-14.
-- [[agentic-design-patterns/upstream-references/section-01/reference-04-723b19d0|Reference layer: Reflection]] and [[agentic-design-patterns/upstream-references/section-01/reference-06-0f14c0e3|Planning]].

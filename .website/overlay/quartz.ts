@@ -27,7 +27,7 @@ const defaults = withSiteShell(baseLayout.defaults, false)
 const byPageType = Object.fromEntries(
   Object.entries(baseLayout.byPageType).map(([pageType, pageLayout]) => [
     pageType,
-    withSiteShell(pageLayout, pageType === "content"),
+    withSiteShell(pageLayout, pageType === "content" || pageType === "folder"),
   ]),
 )
 

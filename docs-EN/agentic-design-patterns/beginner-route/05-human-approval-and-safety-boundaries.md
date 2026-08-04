@@ -8,9 +8,11 @@ tags:
   - human-in-the-loop
   - safety
 source_checked: 2026-07-22
+content_origin: original
+content_status: validated
 lang: en
 translation_key: Agentic Design Patterns/00-初学者路线/05-人工审批与安全边界.md
-translation_source_hash: 60756af51fa97588e6a8a0e515b80e8937e8f7970e6df3a63a1107c943703214
+translation_source_hash: a50a27716d89d8baaddf96252e4339f052006520a19069e9217920460ff047f9
 translation_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/05-人工审批与安全边界
 translation_default_route: zh-CN/Agentic-Design-Patterns/00-初学者路线/05-人工审批与安全边界
 ---
@@ -183,4 +185,3 @@ Continue with [[agentic-design-patterns/beginner-route/06-failure-recovery-evalu
 - [OpenAI: A practical guide to building agents](https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/) — checked 2026-07-14.
 - [MCP 2025-11-25: Authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) — resource/audience and token-passthrough boundary; checked 2026-07-22.
 - [A2A 1.0: Authentication, Authorization and Security](https://a2a-protocol.org/latest/specification/) — per-task scope, `AUTH_REQUIRED`, and Agent Card; checked 2026-07-22.
-- [[agentic-design-patterns/upstream-references/section-01/reference-13-5273fb19|Reference layer: Human–Machine Collaboration]] and [[agentic-design-patterns/upstream-references/section-01/reference-18-de2d72c3|Guardrails and Safety Patterns]].

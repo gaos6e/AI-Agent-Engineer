@@ -120,8 +120,6 @@ const PYTHON_PUBLIC_FILES = new Set([
   "Python基础/00-Agent工程实践.md",
 ])
 const PYTHON_PUBLIC_PREFIXES = ["Python基础/Agent工程路线/", "Python基础/examples/"]
-const AGENTIC_PUBLIC_FILES = new Set(["Agentic Design Patterns/00-目录.md"])
-const AGENTIC_PUBLIC_PREFIXES = ["Agentic Design Patterns/00-初学者路线/"]
 const CONTENT_ORIGINS = new Set(["original", "curated", "third-party", "mixed"])
 const CONTENT_STATUSES = new Set(["validated", "dynamic", "needs-review", "frozen-reference"])
 const COURSE_SCHEMA_VERSION = 2
@@ -685,13 +683,6 @@ export function classifyPath(relativePath, size = 0, markdown, locale = DEFAULT_
       : { action: "exclude", reason: "python-complete-replica" }
   }
 
-  if (isChineseSource && normalized.startsWith("Agentic Design Patterns/") &&
-      !isAllowedByPrefix(normalized, AGENTIC_PUBLIC_FILES, AGENTIC_PUBLIC_PREFIXES)) {
-    return extension === ".md"
-      ? { action: "stub", reason: "agentic-unlicensed-translation" }
-      : { action: "exclude", reason: "agentic-unlicensed-translation" }
-  }
-
   if (isChineseSource && normalized === "深度学习/00-manifest.json") {
     return { action: "exclude", reason: "local-absolute-path-manifest" }
   }
@@ -1196,9 +1187,6 @@ function sourceUrlFor(relativePath, markdown = "") {
     const encoded = upstream.split("/").map(encodeURIComponent).join("/")
     return `https://github.com/jackfrued/Python-100-Days/blob/master/${encoded}`
   }
-  if (relativePath.startsWith("Agentic Design Patterns/")) {
-    return "https://github.com/xindoo/agentic-design-patterns/tree/effb52f1730913be650a04e5ffb251c093096894/chapters"
-  }
   return undefined
 }
 
@@ -1209,9 +1197,6 @@ function rewriteDeniedEmbeds(segment) {
       (value, prefix) => value.startsWith(prefix) ? value.slice(prefix.length) : value,
       target,
     )
-    if (normalized.startsWith("Agentic Design Patterns/attachments/")) {
-      return "[第三方附件未随公开站点再分发](https://github.com/xindoo/agentic-design-patterns)"
-    }
     if (normalized.startsWith("Python基础/") &&
         !isAllowedByPrefix(normalized, PYTHON_PUBLIC_FILES, PYTHON_PUBLIC_PREFIXES)) {
       return "[原课程附件请前往上游仓库查看](https://github.com/jackfrued/Python-100-Days)"
@@ -1706,7 +1691,6 @@ export function buildStub(relativePath, markdown, stubReason, locale = DEFAULT_L
   const course = relativePath.split("/")[0]
   const chineseReasons = {
     "python-complete-replica": "原 Python-100-Days 课程未在固定来源中提供明确的再分发许可证。",
-    "agentic-unlicensed-translation": "该固定 commit 的中文译文层未提供明确的再分发许可证。",
     "third-party-metadata-missing": "该上游参考页尚未完成逐页的来源、内容来源和再分发许可标记；公开层先保留安全的来源跳转页。",
     "third-party-reference-needs-review": "该冻结参考页已发现术语、事实、来源或示例质量问题，并明确标记为待复核；完成逐段审阅前不公开其完整正文。",
     "third-party-source-unregistered": "该上游来源尚未进入项目的公开来源与许可声明注册表。",
@@ -1716,7 +1700,6 @@ export function buildStub(relativePath, markdown, stubReason, locale = DEFAULT_L
   }
   const englishReasons = {
     "python-complete-replica": "The fixed Python-100-Days source does not provide clear redistribution permission.",
-    "agentic-unlicensed-translation": "The translated layer at this fixed commit does not provide clear redistribution permission.",
     "third-party-metadata-missing": "This upstream reference has not completed its page-level source, provenance, and redistribution-license record, so the public site keeps only a safe source link.",
     "third-party-reference-needs-review": "This frozen upstream reference has known terminology, factual, source, or example quality issues and remains unavailable until it is reviewed section by section.",
     "third-party-source-unregistered": "This upstream source is not yet registered in the project's verified public-source and license registry.",
@@ -1855,7 +1838,6 @@ This page records third-party materials used or redistributed by the public site
 ## Complete reference layers not reproduced here
 
 - [Python-100-Days](https://github.com/jackfrued/Python-100-Days): the fixed source does not provide a clear LICENSE, so this site publishes only original Agent-engineering material and source-link stubs.
-- [xindoo/agentic-design-patterns](https://github.com/xindoo/agentic-design-patterns): the fixed commit does not provide a clear LICENSE, so this site publishes only the original beginner route and source-link stubs.
 
 Source-link stubs never reproduce excluded bodies or attachments. This notice is an engineering publication policy, not legal advice.
 `
@@ -1896,7 +1878,6 @@ tags:
 ## 未在本站复制的完整参考层
 
 - [Python-100-Days](https://github.com/jackfrued/Python-100-Days)：固定来源未提供明确 LICENSE，本站仅发布原创 Agent 工程层和来源跳转页。
-- [xindoo/agentic-design-patterns](https://github.com/xindoo/agentic-design-patterns)：所用固定 commit 未提供明确 LICENSE，本站仅发布原创初学者路线和来源跳转页。
 
 来源跳转页不包含被排除文档的正文或附件。本声明不替代原作者的版权和许可文件，也不构成法律意见。
 `

@@ -71,16 +71,17 @@ function createDirectory(name = "", path = ""): DirectoryNode {
   return { name, path, count: 0, directories: new Map(), files: [] }
 }
 
-function buildCourseTree(courseName: string, files: PageFile[]) {
+function buildDocumentTree(rootPath: string, files: PageFile[]) {
   const root = createDirectory()
   for (const file of files) {
     const relativePath = normalizedRelativePath(file)
-    if (!relativePath.startsWith(`${courseName}/`) || !relativePath.endsWith(".md")) continue
+    if (!relativePath.startsWith(`${rootPath}/`) || !relativePath.endsWith(".md")) continue
+    if (relativePath === `${rootPath}/index.md`) continue
     if (courseIndexName(file)) continue
     if (file.frontmatter?.third_party_stub === true) continue
     if (String(file.frontmatter?.title ?? "").startsWith("Folder:")) continue
 
-    const segments = relativePath.slice(courseName.length + 1).split("/")
+    const segments = relativePath.slice(rootPath.length + 1).split("/")
     segments.pop()
     root.count += 1
     let node = root
@@ -97,7 +98,7 @@ function buildCourseTree(courseName: string, files: PageFile[]) {
 
 function renderTreeEntries(
   node: DirectoryNode,
-  courseName: string,
+  rootPath: string,
   currentPath: string,
   currentSlug: QuartzComponentProps["fileData"]["slug"],
   sourceSlug: NonNullable<QuartzComponentProps["fileData"]["slug"]>,
@@ -122,13 +123,13 @@ function renderTreeEntries(
         </li>
       )
     }
-    const active = currentPath.startsWith(`${courseName}/${entry.directory.path}/`)
+    const active = currentPath.startsWith(`${rootPath}/${entry.directory.path}/`)
     return (
       <li class="aae-course-nav__folder">
         <details open={active} data-nav-folder={entry.directory.path}>
           <summary><span class="aae-course-nav__chevron" aria-hidden="true" /><strong>{cleanFolderName(entry.directory.name, locale)}</strong><span class="aae-course-nav__count">{entry.directory.count}</span></summary>
           <ol data-nav-depth={String(depth + 1)}>
-            {renderTreeEntries(entry.directory, courseName, currentPath, currentSlug, sourceSlug, sectionIndex, collator, locale, depth + 1)}
+            {renderTreeEntries(entry.directory, rootPath, currentPath, currentSlug, sourceSlug, sectionIndex, collator, locale, depth + 1)}
           </ol>
         </details>
       </li>
@@ -137,12 +138,49 @@ function renderTreeEntries(
 }
 
 const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponentProps) => {
-  if (fileData.slug === "index" || normalizedRelativePath(fileData).startsWith("examples/")) return null
+  if (normalizedRelativePath(fileData) === "index.md") return null
 
   const locale = uiLocale(cfg.locale)
   const copy = localeCopy[locale]
   const collator = new Intl.Collator(locale === "en" ? "en" : "zh-CN", { numeric: true, sensitivity: "base" })
   const currentPath = normalizedRelativePath(fileData)
+  const currentSegments = currentPath.split("/")
+  const exampleRoot = currentSegments[0] === "examples" && currentSegments.length >= 3
+    ? currentSegments.slice(0, 2).join("/")
+    : undefined
+
+  if (exampleRoot) {
+    const overview = allFiles.find((file) => normalizedRelativePath(file) === `${exampleRoot}/index.md`)
+    if (!overview?.slug) return null
+    const tree = buildDocumentTree(exampleRoot, allFiles)
+    const projectName = exampleRoot.split("/").at(-1)!
+    const summary = copy.navigator.exampleSummary.replace("{pages}", String(tree.count + 1))
+    return (
+      <nav id="aae-course-nav" class="aae-course-nav" aria-label={copy.navigator.exampleAria} data-nav-kind="example" data-nav-project={projectName}>
+        <button class="aae-course-nav__scrim" type="button" data-aae-action="close-courses" aria-label={copy.navigator.closeExample} tabIndex={-1} />
+        <div class="aae-course-nav__panel" data-aae-course-panel tabIndex={-1}>
+          <div class="aae-course-nav__heading">
+            <div><span>{copy.navigator.exampleHeading}</span><strong>{summary}</strong></div>
+            <button type="button" data-aae-action="close-courses" aria-label={copy.navigator.closeExample}><span aria-hidden="true">×</span></button>
+          </div>
+          <div class="aae-course-nav__stages">
+            <h2 class="aae-course-nav__catalog-label">{displayTitle(overview)}</h2>
+            <div class="aae-course-nav__project">
+              <a class="aae-course-nav__overview" href={resolveRelative(fileData.slug!, overview.slug)} aria-current={overview.slug === fileData.slug ? "page" : undefined}>
+                <span aria-hidden="true">↳</span><strong>{copy.navigator.exampleOverview}</strong>
+              </a>
+              {tree.count > 0 && (
+                <ol class="aae-course-nav__tree" data-nav-depth="0">
+                  {renderTreeEntries(tree, exampleRoot, currentPath, fileData.slug, fileData.slug!, copy.navigator.sectionIndex, collator, locale)}
+                </ol>
+              )}
+            </div>
+          </div>
+        </div>
+      </nav>
+    )
+  }
+
   const activeCourse = currentPath.includes("/") ? currentPath.split("/")[0] : ""
   const pagesByCourse = new Map<string, PageFile[]>()
   for (const file of allFiles) {
@@ -161,7 +199,7 @@ const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzCom
     const domain = String(file.frontmatter?.ai_learning_domain ?? "").trim()
     const catalogOrder = Number(file.frontmatter?.ai_learning_catalog_order)
     if (!name || schema !== 2 || !id || !domain || !Number.isSafeInteger(catalogOrder)) return []
-    return [{ file, id, name, title: displayTitle(file), domain, catalogOrder, tracks: courseTracks(file), tree: buildCourseTree(name, pagesByCourse.get(name) ?? []) }]
+    return [{ file, id, name, title: displayTitle(file), domain, catalogOrder, tracks: courseTracks(file), tree: buildDocumentTree(name, pagesByCourse.get(name) ?? []) }]
   }).sort((left, right) => left.catalogOrder - right.catalogOrder)
 
   const domains = copy.domains
