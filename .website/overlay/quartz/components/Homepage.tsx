@@ -63,6 +63,7 @@ const Homepage: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponentP
   const courses = getCourses(allFiles)
   const visibleDomains = domains.filter((domain) => courses.some((course) => course.domain === domain.id))
   const roadmap = allFiles.find((file) => file.frontmatter?.site_page === "roadmap")
+  const landmarkLibrary = allFiles.find((file) => file.frontmatter?.site_page === "landmark-library")
   const exampleLibrary = allFiles.find((file) => file.frontmatter?.site_page === "example-library")
   const notices = allFiles.find((file) => file.frontmatter?.site_page === "third-party-notices")
   const privacy = allFiles.find((file) => file.frontmatter?.site_page === "privacy")
@@ -185,6 +186,26 @@ const Homepage: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponentP
           ))}
         </div>
       </section>
+
+      {landmarkLibrary?.slug && (
+        <section class="aae-home-section aae-example-library aae-landmark-library" aria-labelledby="aae-landmarks-title">
+          <div class="aae-section-heading">
+            <div>
+              <p class="aae-eyebrow">{copy.home.landmarksEyebrow}</p>
+              <h2 id="aae-landmarks-title">{copy.home.landmarksTitle}</h2>
+            </div>
+            <p>{copy.home.landmarksDescription}</p>
+          </div>
+          <div class="aae-stage-grid">
+            <a class="aae-stage-card" data-aae-reveal="stage" href={resolveRelative(current, landmarkLibrary.slug)}>
+              <span class="aae-stage-card__number">RD · SOURCE</span>
+              <span class="aae-stage-card__body"><strong>{copy.home.landmarksCardTitle}</strong><span>{copy.home.landmarksCardDescription}</span></span>
+              <span class="aae-stage-card__count">{copy.home.landmarksCount}</span>
+              <span class="aae-stage-card__arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </section>
+      )}
 
       {exampleLibrary?.slug && (
         <section class="aae-home-section aae-example-library" aria-labelledby="aae-examples-title">

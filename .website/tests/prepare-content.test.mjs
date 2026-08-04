@@ -23,12 +23,14 @@ import {
   injectThirdPartyAttribution,
   normalizeTableWikilinks,
   normalizeRelativeMarkdownLinks,
+  normalizeLandmarkTranslationKey,
   redactMachineSpecificPaths,
   redactVaultRoot,
   replaceRoadmapCatalogForPublication,
   replaceRoadmapRoleTrackSnapshot,
   replaceRoadmapSnapshots,
   rewriteNanobotReferences,
+  rewriteSupplementalCourseReferences,
   transformVaultPaths,
   prepareContent,
   translationSourceHash,
@@ -93,6 +95,24 @@ test("nanobot publication keeps learning links internal and source links externa
   assert.match(result, /\[\[python-fundamentals\/00-index\|Python\]\]/)
   assert.match(result, /\[配置\]\(<https:\/\/github\.com\/HKUDS\/nanobot\/blob\/v0\.2\.2\/docs\/configuration\.md>\)/)
   assert.match(result, /`example\/nanobot\/code-EN\/docs\/configuration`/)
+})
+
+test("landmark readings publish as a separate bilingual supplemental module", () => {
+  const english = [
+    "---",
+    "lang: en",
+    'translation_key: "landmark-readings/learning-CN/01-ReAct.md"',
+    "translation_source_hash: deadbeef",
+    "---",
+    "# ReAct",
+  ].join("\n")
+  const normalized = normalizeLandmarkTranslationKey(english)
+  assert.match(normalized, /translation_key: "landmarks\/01-ReAct\.md"/)
+  assert.equal(classifyPath("landmarks/01-ReAct.md", 100).action, "publish")
+  assert.equal(
+    rewriteSupplementalCourseReferences("[[docs-CN/Agent 核心/00-目录|Agent 核心]]"),
+    "[[Agent 核心/00-目录|Agent 核心]]",
+  )
 })
 
 test("known upstream reference paths fail closed without per-page provenance metadata", () => {

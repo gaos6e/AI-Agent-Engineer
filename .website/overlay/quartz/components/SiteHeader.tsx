@@ -29,6 +29,7 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
   const copy = localeCopy[locale]
   const home = pageByRelativePath(allFiles, "index.md")
   const roadmap = allFiles.find((file) => file.frontmatter?.site_page === "roadmap")
+  const landmarkLibrary = allFiles.find((file) => file.frontmatter?.site_page === "landmark-library")
   const exampleLibrary = allFiles.find((file) => file.frontmatter?.site_page === "example-library")
   const resources = allFiles.find((file) => file.frontmatter?.site_page === "resources")
   const privacy = allFiles.find((file) => file.frontmatter?.site_page === "privacy")
@@ -54,6 +55,11 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
         {roadmap?.slug && (
           <a href={resolveRelative(current, roadmap.slug)} class="aae-site-header__link">
             {copy.header.roadmap}
+          </a>
+        )}
+        {landmarkLibrary?.slug && (
+          <a href={resolveRelative(current, landmarkLibrary.slug)} class="aae-site-header__link">
+            {copy.header.landmarks}
           </a>
         )}
         {exampleLibrary?.slug && (
