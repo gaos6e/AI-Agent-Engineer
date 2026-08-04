@@ -110,7 +110,10 @@ class CliTests(unittest.TestCase):
                         env={
                             **os.environ,
                             "PYTHONIOENCODING": "utf-8",
-                            "PYTHONWARNINGS": "error",
+                            "PYTHONWARNINGS": (
+                                "error,"
+                                "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning"
+                            ),
                         },
                         timeout=30,
                     )
