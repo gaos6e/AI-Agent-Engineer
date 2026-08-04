@@ -1,6 +1,6 @@
 # 公开发布策略
 
-本项目以 `../docs-CN/` 作为权威中文 Obsidian 内容源，并以 `../docs-EN/` 保存一一对应的英文内容。构建只读扫描两个源目录，并将允许公开的副本分别写入 `.generated/content/zh-CN/` 与 `.generated/content/en/`；任何转换都不能回写任一源目录。
+本项目以 `../docs-CN/` 作为权威中文 Obsidian 内容源，并以 `../docs-EN/` 保存一一对应的英文内容。独立示例库从 `../example/<项目>/learning-CN/` 与 `learning-EN/` 只读收集，并发布到两种语言的 `examples/<项目>/`；项目源码快照 `code-CN/`、`code-EN/` 不进入公开层，正文中的实现引用改为固定上游版本链接。构建将允许公开的副本分别写入 `.generated/content/zh-CN/` 与 `.generated/content/en/`，任何转换都不能回写源目录。
 
 公开仓库为 `gaos6e/AI-Agent-Engineer`。仓库中的 `docs-CN/` 与 `docs-EN/` 由 `npm run export:repo -- <clone-directory>` 生成，是经过许可、进度、本机路径、凭据和资源白名单检查的发布快照；它们不是第二份手工维护的正文。GitHub Actions 只从这些安全快照构建 GitHub Pages，因而许可边界不清晰的本地参考层既不会进入网站，也不会进入公开 Git 历史。
 
@@ -15,6 +15,7 @@
 ## 默认规则
 
 - 每个允许公开的 Markdown 文档生成一个页面。
+- 独立示例库属于补充学习资料，不计入 57 门正式课程、角色路线或课程进度；只发布双语正文和明确允许的教学练习资源。
 - `.py`、`.json`、`.csv`、`.ipynb` 及被允许正文引用的图片作为只读预览/下载资源。
 - 源 Markdown 中的进度字段仍会从暂存副本删除。公开正文无需登录；账户功能只通过 Supabase Auth、启用 RLS 的两张最小数据表和受控账户删除函数保存当前用户自己的角色偏好与课程级进度。浏览器只接收公开 URL 与 publishable key，secret/service-role key 不得进入源码、构建产物或日志；生产邮箱 magic link 在具备合格 SMTP 前由构建门禁拒绝调用，并要求托管 Auth 同时关闭 Email provider。双语隐私说明由构建生成，并明确 localStorage 会话、导出、清空、删除和 Free 项目暂停边界。
 - 缓存、凭据、模型、大型数据、Office 文件、字体、编译产物和本机工程状态默认拒绝发布。

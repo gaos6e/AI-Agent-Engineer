@@ -63,6 +63,7 @@ const Homepage: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponentP
   const courses = getCourses(allFiles)
   const visibleDomains = domains.filter((domain) => courses.some((course) => course.domain === domain.id))
   const roadmap = allFiles.find((file) => file.frontmatter?.site_page === "roadmap")
+  const exampleLibrary = allFiles.find((file) => file.frontmatter?.site_page === "example-library")
   const notices = allFiles.find((file) => file.frontmatter?.site_page === "third-party-notices")
   const privacy = allFiles.find((file) => file.frontmatter?.site_page === "privacy")
   const discoveredDocuments = allFiles.filter((file) => file.relativePath?.endsWith(".md")).length
@@ -184,6 +185,26 @@ const Homepage: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponentP
           ))}
         </div>
       </section>
+
+      {exampleLibrary?.slug && (
+        <section class="aae-home-section aae-example-library" aria-labelledby="aae-examples-title">
+          <div class="aae-section-heading">
+            <div>
+              <p class="aae-eyebrow">{copy.home.examplesEyebrow}</p>
+              <h2 id="aae-examples-title">{copy.home.examplesTitle}</h2>
+            </div>
+            <p>{copy.home.examplesDescription}</p>
+          </div>
+          <div class="aae-stage-grid">
+            <a class="aae-stage-card" data-aae-reveal="stage" href={resolveRelative(current, exampleLibrary.slug)}>
+              <span class="aae-stage-card__number">EX · SOURCE</span>
+              <span class="aae-stage-card__body"><strong>{copy.home.nanobotTitle}</strong><span>{copy.home.nanobotDescription}</span></span>
+              <span class="aae-stage-card__count">{copy.home.nanobotCount}</span>
+              <span class="aae-stage-card__arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </section>
+      )}
 
       <aside class="aae-publishing-note" data-aae-reveal="note">
         <div><span class="aae-publishing-note__label">{copy.home.publicationEyebrow}</span><h2>{copy.home.publicationTitle}</h2></div>

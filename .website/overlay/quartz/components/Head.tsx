@@ -34,9 +34,10 @@ export default (() => {
     const baseDir = fileData.slug === "404" ? path : pathToRoot(fileData.slug!)
     const iconPath = joinSegments(baseDir, "static/icon.png")
     const localePath = url.pathname.replace(/\/$/, "")
-    const canonicalPath = fileData.slug === "404" || fileData.slug === "index"
+    const canonicalSlug = fileData.slug?.replace(/\/index$/, "")
+    const canonicalPath = fileData.slug === "404" || canonicalSlug === "index"
       ? `${localePath}/`
-      : `${localePath}/${fileData.slug}`
+      : `${localePath}/${canonicalSlug}`
     const canonicalUrl = new URL(canonicalPath, url).toString()
     const locale = languageTag(fileData.frontmatter?.lang ?? cfg.locale)
     const alternateLocale = locale === "en" ? "zh-CN" : "en"

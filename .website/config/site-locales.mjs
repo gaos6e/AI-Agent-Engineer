@@ -16,7 +16,7 @@ export const SITE_LOCALES = Object.freeze({
     resourceIndexFilename: "资源索引.md",
     thirdPartyNoticesFilename: "THIRD_PARTY_NOTICES.md",
     privacyFilename: "隐私说明.md",
-    supplementalTopLevel: ["维护记录"],
+    supplementalTopLevel: ["维护记录", "examples"],
   }),
   en: Object.freeze({
     id: "en",
@@ -31,7 +31,7 @@ export const SITE_LOCALES = Object.freeze({
     resourceIndexFilename: "resources.md",
     thirdPartyNoticesFilename: "third-party-notices.md",
     privacyFilename: "privacy.md",
-    supplementalTopLevel: ["maintenance-records"],
+    supplementalTopLevel: ["maintenance-records", "examples"],
   }),
 })
 

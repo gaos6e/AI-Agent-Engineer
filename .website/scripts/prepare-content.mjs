@@ -47,6 +47,11 @@ const MAX_CODE_BYTES = 2_000_000
 const MAX_IMAGE_BYTES = 8_000_000
 const CODE_EXTENSIONS = new Set([".py", ".json", ".csv", ".ipynb", ".jsonl", ".sh", ".txt"])
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"])
+const NANOBOT_PUBLIC_PREFIX = "examples/nanobot"
+const NANOBOT_UPSTREAM_TAG = "v0.2.2"
+const NANOBOT_PUBLIC_RESOURCE_FILES = new Set([
+  `${NANOBOT_PUBLIC_PREFIX}/examples/text-stats-tool-plugin/pyproject.toml`,
+])
 // Frozen legacy reference trees are intentionally listed explicitly. They may
 // contain mirrors, translations, or local summaries derived from upstream
 // documentation. A source URL or a metadata-only relabel is not proof that a
@@ -703,6 +708,11 @@ export function classifyPath(relativePath, size = 0, markdown, locale = DEFAULT_
   }
 
   if (extension === ".md") return { action: "publish", reason: "markdown" }
+  if (NANOBOT_PUBLIC_RESOURCE_FILES.has(normalized)) {
+    return size <= MAX_CODE_BYTES
+      ? { action: "asset", reason: "code-or-data" }
+      : { action: "exclude", reason: "code-or-data-too-large" }
+  }
   if (CODE_EXTENSIONS.has(extension)) {
     if (!/(?:^|\/)examples\//.test(normalized)) {
       return { action: "exclude", reason: "code-or-data-outside-examples" }
@@ -1219,6 +1229,72 @@ export function transformVaultPaths(markdown) {
       .replace(new RegExp(VAULT_PREFIXES.map((prefix) =>
         prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g"), ""),
   )
+}
+
+function nanobotPublicPath(locale, relativePath) {
+  const normalized = String(relativePath).replaceAll("\\", "/")
+  const landing = locale === DEFAULT_LOCALE ? "00-学习路线总览.md" : "00-learning-roadmap.md"
+  return normalized === landing
+    ? `${NANOBOT_PUBLIC_PREFIX}/index.md`
+    : `${NANOBOT_PUBLIC_PREFIX}/${normalized}`
+}
+
+function nanobotSourcePrefix(locale) {
+  return `example/nanobot/${locale === DEFAULT_LOCALE ? "learning-CN" : "learning-EN"}/`
+}
+
+function publicNanobotSourcePath(value) {
+  const normalized = String(value).replaceAll("\\", "/")
+  for (const locale of SITE_LOCALE_IDS) {
+    const prefix = nanobotSourcePrefix(locale)
+    if (!normalized.startsWith(prefix)) continue
+    return nanobotPublicPath(locale, normalized.slice(prefix.length))
+  }
+  return undefined
+}
+
+function replaceFrontmatterScalar(markdown, key, value) {
+  const pattern = new RegExp(`^(${frontmatterKeyPattern(key)}[ \\t]*:)[^\\r\\n]*(?:\\r?\\n|$)`, "m")
+  if (!pattern.test(markdown)) throw new Error(`Missing root-level ${key} in nanobot English source`)
+  return markdown.replace(pattern, `$1 ${JSON.stringify(String(value))}\n`)
+}
+
+function normalizeNanobotTranslationKey(markdown) {
+  const key = frontmatterValue(markdown, "translation_key")
+  const publicKey = publicNanobotSourcePath(key)
+  if (!publicKey) throw new Error(`Invalid nanobot translation_key: ${key ?? "missing"}`)
+  return replaceFrontmatterScalar(markdown, "translation_key", publicKey)
+}
+
+function upstreamNanobotUrl(target) {
+  let relative = String(target).replaceAll("\\", "/").replace(/^\/+/, "")
+  if (relative.startsWith("docs/") && !path.posix.extname(relative)) relative += ".md"
+  const encoded = relative.split("/").map(encodeURIComponent).join("/")
+  return `https://github.com/HKUDS/nanobot/blob/${NANOBOT_UPSTREAM_TAG}/${encoded}`
+}
+
+export function rewriteNanobotReferences(markdown) {
+  return transformOutsideCode(markdown, (segment) => {
+    const externalized = segment.replace(
+      /!?\[\[(example\/nanobot\/code-EN\/[^\]\r\n]+)\]\]/g,
+      (_full, raw) => {
+        const [targetWithAnchor, alias] = raw.split(/\\?\|/, 2)
+        const target = targetWithAnchor.split("#", 1)[0]
+        const label = alias?.trim() || path.posix.basename(target).replace(/\.md$/i, "")
+        return `[${label}](<${upstreamNanobotUrl(target.slice("example/nanobot/code-EN/".length))}>)`
+      },
+    )
+    return externalized.replace(
+      /example\/nanobot\/learning-(?:CN|EN)\/(?:00-学习路线总览|00-learning-roadmap)(?:\.md)?/g,
+      `${NANOBOT_PUBLIC_PREFIX}/index`,
+    ).replace(
+      /example\/nanobot\/learning-(?:CN|EN)\//g,
+      `${NANOBOT_PUBLIC_PREFIX}/`,
+    ).replace(
+      /docs-(?:CN|EN)\//g,
+      "",
+    )
+  })
 }
 
 export function courseRecordsFromSources(markdownSources, locale = DEFAULT_LOCALE) {
@@ -1939,20 +2015,41 @@ export function assertVerifiedLangChainReferenceAsset(relativePath, bytes) {
 async function collectLocaleSource(locale) {
   const definition = getSiteLocale(locale)
   const sourceRoot = sourceRootFor(WEBSITE_ROOT, locale)
-  const sourceFiles = await walk(sourceRoot)
-  const sourcePaths = new Set(sourceFiles.map((source) => toPosix(path.relative(sourceRoot, source))))
+  const sourceEntries = (await walk(sourceRoot)).map((source) => ({
+    source,
+    relativePath: toPosix(path.relative(sourceRoot, source)),
+  }))
+  const nanobotRoot = path.resolve(WEBSITE_ROOT, "..", "example", "nanobot", locale === DEFAULT_LOCALE ? "learning-CN" : "learning-EN")
+  try {
+    const metadata = await stat(nanobotRoot)
+    if (!metadata.isDirectory()) throw new Error(`Nanobot learning source is not a directory: ${nanobotRoot}`)
+    for (const source of await walk(nanobotRoot)) {
+      const sourceRelative = toPosix(path.relative(nanobotRoot, source))
+      if (sourceRelative.split("/").some((part) => part === "__pycache__" || part === ".pytest_cache") ||
+          /\.py[cod]$/i.test(sourceRelative)) continue
+      sourceEntries.push({ source, relativePath: nanobotPublicPath(locale, sourceRelative), nanobot: true })
+    }
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error
+  }
+  const sourcePaths = new Set()
+  for (const { relativePath } of sourceEntries) {
+    if (sourcePaths.has(relativePath)) throw new Error(`Duplicate publication source path: ${relativePath}`)
+    sourcePaths.add(relativePath)
+  }
   const markdownSources = []
-  for (const source of sourceFiles) {
-    const relativePath = toPosix(path.relative(sourceRoot, source))
+  for (const { source, relativePath, nanobot } of sourceEntries) {
     if (relativePath.toLowerCase().endsWith(".md")) {
-      markdownSources.push({ relativePath, markdown: await readFile(source, "utf8") })
+      let markdown = await readFile(source, "utf8")
+      if (nanobot && locale === "en") markdown = normalizeNanobotTranslationKey(markdown)
+      markdownSources.push({ relativePath, markdown })
     }
   }
   return {
     locale,
     definition,
     sourceRoot,
-    sourceFiles,
+    sourceEntries,
     sourcePaths,
     markdownSources,
     markdownByPath: new Map(markdownSources.map((entry) => [entry.relativePath, entry.markdown])),
@@ -1990,7 +2087,8 @@ export function assertCourseMetadataParity(chineseCourses, englishCourses) {
 }
 
 function sourcePageKind(bundle, relativePath) {
-  return relativePath === bundle.definition.roadmapFilename ? "roadmap" : undefined
+  if (relativePath === bundle.definition.roadmapFilename) return "roadmap"
+  return relativePath === `${NANOBOT_PUBLIC_PREFIX}/index.md` ? "example-library" : undefined
 }
 
 function generatedPagePath(locale, kind) {
@@ -2114,7 +2212,7 @@ function forceEnglishThirdPartyStub(relativePath, chineseSource) {
 }
 
 async function stageLocaleContent(bundle, pairs, courses, chineseBundle) {
-  const { locale, definition, sourceRoot, sourceFiles, sourcePaths, markdownSources, markdownByPath } = bundle
+  const { locale, definition, sourceRoot, sourceEntries, sourcePaths, markdownSources, markdownByPath } = bundle
   const contentRoot = contentRootFor(GENERATED_ROOT, locale)
   await mkdir(contentRoot, { recursive: true })
 
@@ -2135,8 +2233,7 @@ async function stageLocaleContent(bundle, pairs, courses, chineseBundle) {
   }
 
   const publicAssets = []
-  for (const source of sourceFiles) {
-    const relativePath = toPosix(path.relative(sourceRoot, source))
+  for (const { source, relativePath } of sourceEntries) {
     if (markdownByPath.has(relativePath)) continue
     const fileStat = await stat(source)
     if (classifyPath(relativePath, fileStat.size, undefined, locale).action === "asset") {
@@ -2174,8 +2271,7 @@ async function stageLocaleContent(bundle, pairs, courses, chineseBundle) {
     }
   }
 
-  for (const source of sourceFiles) {
-    const relativePath = toPosix(path.relative(sourceRoot, source))
+  for (const { source, relativePath } of sourceEntries) {
     const fileStat = await stat(source)
     const sourceBytes = markdownByPath.has(relativePath)
       ? Buffer.from(markdownByPath.get(relativePath), "utf8")
@@ -2227,7 +2323,9 @@ async function stageLocaleContent(bundle, pairs, courses, chineseBundle) {
       continue
     }
 
-    let transformed = original
+    let transformed = relativePath.startsWith(`${NANOBOT_PUBLIC_PREFIX}/`)
+      ? rewriteNanobotReferences(original)
+      : original
     if (relativePath === definition.roadmapFilename) {
       const catalogForPublication = replaceRoadmapCatalogForPublication(original, courses, locale)
       transformed = replaceRoadmapRoleTrackSnapshot(catalogForPublication, courses, locale)

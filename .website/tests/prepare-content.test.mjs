@@ -28,6 +28,7 @@ import {
   replaceRoadmapCatalogForPublication,
   replaceRoadmapRoleTrackSnapshot,
   replaceRoadmapSnapshots,
+  rewriteNanobotReferences,
   transformVaultPaths,
   prepareContent,
   translationSourceHash,
@@ -73,6 +74,26 @@ test("publication policy keeps original layers out and preserves authored layers
   assert.equal(classifyPath("Python基础/Agent工程路线/01-基础.md", 100).action, "publish")
   assert.equal(classifyPath("Agentic Design Patterns/01-核心模式/01-提示链.md", 100).action, "stub")
   assert.equal(classifyPath("Agentic Design Patterns/00-初学者路线/01-选择模式.md", 100).action, "publish")
+  assert.equal(classifyPath("examples/nanobot/examples/text-stats-tool-plugin/pyproject.toml", 100).action, "asset")
+  assert.equal(classifyPath("examples/nanobot/code-EN/pyproject.toml", 100).action, "exclude")
+})
+
+test("nanobot publication keeps learning links internal and source links external", () => {
+  const source = [
+    "[[example/nanobot/learning-CN/00-学习路线总览|学习路线]]",
+    "[[example/nanobot/learning-CN/03-一次Turn/00-一次Turn学习导航|一次 Turn]]",
+    "[[docs-CN/Python基础/00-目录|Python]]",
+    "[[docs-EN/python-fundamentals/00-index|Python]]",
+    "[[example/nanobot/code-EN/docs/configuration#Gateway Heartbeat|配置]]",
+    "`example/nanobot/code-EN/docs/configuration`",
+  ].join("\n")
+  const result = rewriteNanobotReferences(source)
+  assert.match(result, /\[\[examples\/nanobot\/index\|学习路线\]\]/)
+  assert.match(result, /\[\[examples\/nanobot\/03-一次Turn\/00-一次Turn学习导航\|一次 Turn\]\]/)
+  assert.match(result, /\[\[Python基础\/00-目录\|Python\]\]/)
+  assert.match(result, /\[\[python-fundamentals\/00-index\|Python\]\]/)
+  assert.match(result, /\[配置\]\(<https:\/\/github\.com\/HKUDS\/nanobot\/blob\/v0\.2\.2\/docs\/configuration\.md>\)/)
+  assert.match(result, /`example\/nanobot\/code-EN\/docs\/configuration`/)
 })
 
 test("known upstream reference paths fail closed without per-page provenance metadata", () => {
@@ -1005,6 +1026,17 @@ test("checked-in English pages each map to a current Chinese source page", () =>
   assertTranslationPairs(chinese, english)
 })
 
+test("checked-in nanobot learning pages each map to a current Chinese source page", () => {
+  const chineseRoot = fileURLToPath(new URL("../../example/nanobot/learning-CN", import.meta.url))
+  const englishRoot = fileURLToPath(new URL("../../example/nanobot/learning-EN", import.meta.url))
+  const chinese = markdownSourcesFrom(chineseRoot).map((source) => ({
+    ...source,
+    relativePath: `example/nanobot/learning-CN/${source.relativePath}`,
+  }))
+  const english = markdownSourcesFrom(englishRoot)
+  assertTranslationPairs(chinese, english)
+})
+
 test("staged English pages each fingerprint their staged Chinese counterparts", async () => {
   await prepareContent()
   const stagedChinese = markdownSourcesFrom(path.join(GENERATED_ROOT, "content", "zh-CN"))
@@ -1012,6 +1044,8 @@ test("staged English pages each fingerprint their staged Chinese counterparts", 
   assertTranslationPairs(stagedChinese, stagedEnglish)
   const chinesePrivacy = stagedChinese.find((page) => page.relativePath === "隐私说明.md")?.markdown ?? ""
   const englishPrivacy = stagedEnglish.find((page) => page.relativePath === "privacy.md")?.markdown ?? ""
+  const chineseNanobot = stagedChinese.find((page) => page.relativePath === "examples/nanobot/index.md")?.markdown ?? ""
+  const englishNanobot = stagedEnglish.find((page) => page.relativePath === "examples/nanobot/index.md")?.markdown ?? ""
   assert.match(chinesePrivacy, /localStorage/)
   assert.match(chinesePrivacy, /Supabase Free/)
   assert.match(chinesePrivacy, /导出为 JSON/)
@@ -1019,6 +1053,9 @@ test("staged English pages each fingerprint their staged Chinese counterparts", 
   assert.match(englishPrivacy, /translation_key: 隐私说明\.md/)
   assert.match(englishPrivacy, /hosted Auth Email provider to remain disabled/)
   assert.doesNotMatch(englishPrivacy, /^# /m)
+  assert.match(chineseNanobot, /site_page: example-library/)
+  assert.match(chineseNanobot, /github\.com\/HKUDS\/nanobot\/blob\/v0\.2\.2/)
+  assert.match(englishNanobot, /translation_key: "examples\/nanobot\/index\.md"/)
 })
 
 test("English source language guard permits code literals but rejects untranslated prose", () => {

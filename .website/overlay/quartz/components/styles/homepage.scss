@@ -272,6 +272,27 @@
   color: #000;
 }
 
+.aae-example-library {
+  padding: clamp(2.5rem, 5vw, 4rem);
+  border-radius: var(--aae-radius-lg);
+  background: var(--aae-lilac);
+  color: #000;
+}
+
+.aae-example-library .aae-eyebrow,
+.aae-example-library .aae-section-heading h2,
+.aae-example-library .aae-section-heading > p {
+  color: #000;
+}
+
+.aae-example-library .aae-stage-grid {
+  grid-template-columns: 1fr;
+}
+
+.aae-example-library .aae-stage-card {
+  min-height: 12rem;
+}
+
 .aae-section-heading {
   display: grid;
   grid-template-columns: minmax(0, 0.68fr) minmax(19rem, 0.32fr);
@@ -533,6 +554,7 @@
   .aae-marquee,
   .aae-role-system,
   .aae-stage-system,
+  .aae-example-library,
   .aae-publishing-note {
     margin-inline: -0.75rem;
     border-radius: 0;
@@ -594,6 +616,10 @@
   }
 
   .aae-stage-system {
+    padding: 2.5rem 1.25rem;
+  }
+
+  .aae-example-library {
     padding: 2.5rem 1.25rem;
   }
 

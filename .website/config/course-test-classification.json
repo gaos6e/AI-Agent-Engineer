@@ -39,6 +39,10 @@
       "tier": "A",
       "english_structure": "localized",
       "english_structure_reason": "The Chinese caption assertion adds a localized label before joining translated diagnostics."
+    },
+    "docs-CN/examples/nanobot/examples/text-stats-tool-plugin/tests/test_tool.py": {
+      "tier": "B",
+      "reason": "The plugin test requires an adjacent nanobot checkout plus pytest and transitive dependencies that are not fully locked."
     }
   }
 }

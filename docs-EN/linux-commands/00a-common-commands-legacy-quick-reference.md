@@ -7,7 +7,7 @@ aliases:
   - Common Linux command quick reference
 lang: en
 translation_key: Linux命令/00A-常用指令.md
-translation_source_hash: 26a3aa9db3af3cf4090148f1d4134fbdf52b90343a28ed343344145ff65fd02d
+translation_source_hash: 907fe6a13abb2ca0844286859ed05ee9cc5b50eda2e33151e5e2be123214b79b
 translation_route: zh-CN/Linux命令/00A-常用指令
 translation_default_route: zh-CN/Linux命令/00A-常用指令
 ---
@@ -64,7 +64,7 @@ Force-recursive deletion skips some confirmations and can cause irreversible los
 ### Create a `.tar` archive
 
 ```text
-tar -cvf <archive_name>.tar <folder_path>
+tar -cvf a.tar <folder_path>
 ```
 
 ### Create a `.tar.gz` archive

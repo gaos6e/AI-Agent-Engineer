@@ -172,13 +172,16 @@ async function pruneUnpublishedCourseTestClassifications(destination) {
   const entries = {}
   for (const [relative, entry] of Object.entries(classification.entries)) {
     const sourceCandidate = path.resolve(PROJECT_ROOT, ...relative.split("/"))
-    const publicCandidate = path.resolve(destination, ...relative.split("/"))
+    const publicRelative = relative
+      .replace(/^example\/([^/]+)\/learning-CN\//, "docs-CN/examples/$1/")
+      .replace(/^example\/([^/]+)\/learning-EN\//, "docs-EN/examples/$1/")
+    const publicCandidate = path.resolve(destination, ...publicRelative.split("/"))
     assertInside(PROJECT_ROOT, sourceCandidate, "Course test classification source")
     assertInside(destination, publicCandidate, "Public course test classification")
     if (!await exists(sourceCandidate)) {
       throw new Error(`Classified source candidate does not exist: ${relative}`)
     }
-    if (await exists(publicCandidate)) entries[relative] = entry
+    if (await exists(publicCandidate)) entries[publicRelative] = entry
   }
   await writeFile(classificationPath, `${JSON.stringify({ ...classification, entries }, null, 2)}\n`)
 }

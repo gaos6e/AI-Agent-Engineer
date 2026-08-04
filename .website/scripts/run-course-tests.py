@@ -205,6 +205,8 @@ def discover_english_tests(root: Path) -> list[Path]:
 
 def course_name(path: Path, root: Path) -> str:
     parts = path.relative_to(root).parts
+    if parts[0] in {"docs-CN", "docs-EN"} and parts[1] == "examples":
+        return parts[2]
     if parts[0] == "docs-CN":
         return parts[1]
     return parts[1]
@@ -222,7 +224,9 @@ def english_course_roots(root: Path) -> dict[str, Path]:
 
 def english_counterpart(path: Path, root: Path, courses: dict[str, Path]) -> tuple[Path | None, str]:
     parts = path.relative_to(root).parts
-    if parts[0] == "docs-CN":
+    if parts[0] == "docs-CN" and parts[1] == "examples":
+        english_root = root / "docs-EN" / "examples" / parts[2]
+    elif parts[0] == "docs-CN":
         english_root = courses.get(f"{parts[1]}/00-目录.md")
     else:
         english_root = root / "example" / parts[1] / "learning-EN"
@@ -240,6 +244,8 @@ def english_counterpart(path: Path, root: Path, courses: dict[str, Path]) -> tup
 
 def test_scope_root(path: Path, root: Path) -> Path:
     parts = path.relative_to(root).parts
+    if parts[0] in {"docs-CN", "docs-EN"} and parts[1] == "examples":
+        return root / parts[0] / parts[1] / parts[2]
     if parts[0] in {"docs-CN", "docs-EN"}:
         return root / parts[0] / parts[1]
     return root / parts[0] / parts[1] / parts[2]

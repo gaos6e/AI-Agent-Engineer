@@ -152,6 +152,32 @@ class CourseTestRunnerCliTests(unittest.TestCase):
         self.assertEqual(report["results"][0]["status"], "excluded")
         self.assertEqual(report["results"][0]["exclusion_reason"], "requires a live third-party service")
 
+    def test_exported_example_library_keeps_its_english_counterpart_and_scope(self) -> None:
+        relative = Path("docs-CN/examples/nanobot/examples/plugin/tests/test_tool.py")
+        test_path = self.root / relative
+        counterpart = self.root / "docs-EN/examples/nanobot/examples/plugin/tests/test_tool.py"
+        test_path.parent.mkdir(parents=True)
+        counterpart.parent.mkdir(parents=True)
+        source = "raise AssertionError('Tier B example must not execute')\n"
+        test_path.write_text(source, encoding="utf-8")
+        counterpart.write_text(source, encoding="utf-8")
+        self.classification.write_text(
+            json.dumps({
+                "version": 1,
+                "entries": {
+                    relative.as_posix(): {"tier": "B", "reason": "requires the adjacent nanobot source tree"}
+                },
+            }),
+            encoding="utf-8",
+        )
+
+        completed = self.run_cli()
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        report = json.loads((self.root / "artifacts" / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["summary"], {"passed": 0, "failed": 0, "timeout": 0, "excluded": 1, "invalid": 0})
+        self.assertEqual(report["results"][0]["course"], "nanobot")
+
     def test_unknown_tier_fails_closed(self) -> None:
         test_path = self.write_course_test("import unittest\n")
         relative_path = test_path.relative_to(self.root).as_posix()

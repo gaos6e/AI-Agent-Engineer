@@ -137,7 +137,7 @@ function renderTreeEntries(
 }
 
 const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponentProps) => {
-  if (fileData.slug === "index") return null
+  if (fileData.slug === "index" || normalizedRelativePath(fileData).startsWith("examples/")) return null
 
   const locale = uiLocale(cfg.locale)
   const copy = localeCopy[locale]

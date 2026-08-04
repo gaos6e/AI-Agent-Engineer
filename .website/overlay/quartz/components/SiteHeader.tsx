@@ -29,10 +29,12 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
   const copy = localeCopy[locale]
   const home = pageByRelativePath(allFiles, "index.md")
   const roadmap = allFiles.find((file) => file.frontmatter?.site_page === "roadmap")
+  const exampleLibrary = allFiles.find((file) => file.frontmatter?.site_page === "example-library")
   const resources = allFiles.find((file) => file.frontmatter?.site_page === "resources")
   const privacy = allFiles.find((file) => file.frontmatter?.site_page === "privacy")
   const current = fileData.slug!
-  const showCourseNavigation = Boolean(fileData.relativePath) && fileData.slug !== "index"
+  const showCourseNavigation = Boolean(fileData.relativePath) && fileData.slug !== "index" &&
+    !fileData.relativePath?.replaceAll("\\", "/").startsWith("examples/")
   const counterpart = typeof fileData.frontmatter?.translation_route === "string"
     ? fileData.frontmatter.translation_route
     : locale === "en" ? "zh-CN" : "en"
@@ -51,6 +53,11 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
         {roadmap?.slug && (
           <a href={resolveRelative(current, roadmap.slug)} class="aae-site-header__link">
             {copy.header.roadmap}
+          </a>
+        )}
+        {exampleLibrary?.slug && (
+          <a href={resolveRelative(current, exampleLibrary.slug)} class="aae-site-header__link">
+            {copy.header.examples}
           </a>
         )}
         {resources?.slug && (
