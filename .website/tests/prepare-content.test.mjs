@@ -1592,20 +1592,29 @@ test("course navigator and homepage consume v2 domains, catalog order, and role 
     "../overlay/quartz/components/Homepage.tsx",
     import.meta.url,
   ))
+  const siteHeaderPath = fileURLToPath(new URL(
+    "../overlay/quartz/components/SiteHeader.tsx",
+    import.meta.url,
+  ))
   const navigator = readFileSync(navigatorPath, "utf8")
   const homepage = readFileSync(homepagePath, "utf8")
+  const siteHeader = readFileSync(siteHeaderPath, "utf8")
 
   assert.match(navigator, /localeCopy/)
   assert.match(navigator, /uiLocale/)
   assert.match(navigator, /ai_learning_catalog_order/)
   assert.match(navigator, /ai_learning_track_/)
   assert.match(navigator, /ai_learning_id/)
+  assert.match(navigator, /currentSegments\[0\] === "landmarks"/)
+  assert.match(navigator, /landmarkSummary/)
   assert.doesNotMatch(navigator, /ai_learning_stage|ai_learning_order/)
   assert.match(homepage, /localeCopy/)
   assert.match(homepage, /uiLocale/)
   assert.match(homepage, /ai_learning_catalog_order/)
   assert.match(homepage, /ai_learning_track_/)
   assert.doesNotMatch(homepage, /ai_learning_stage|ai_learning_order/)
+  assert.match(siteHeader, /isLandmarkPage/)
+  assert.match(siteHeader, /landmarkDirectory/)
 })
 
 test("roadmap source keeps an interactive catalog or its generated static export", () => {

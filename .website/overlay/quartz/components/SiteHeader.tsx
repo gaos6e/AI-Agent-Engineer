@@ -37,6 +37,7 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
   const relativePath = fileData.relativePath?.replaceAll("\\", "/") ?? ""
   const showDirectoryNavigation = Boolean(relativePath) && fileData.slug !== "index"
   const isExamplePage = relativePath.startsWith("examples/")
+  const isLandmarkPage = relativePath.startsWith("landmarks/")
   const counterpart = typeof fileData.frontmatter?.translation_route === "string"
     ? fileData.frontmatter.translation_route
     : locale === "en" ? "zh-CN" : "en"
@@ -80,7 +81,9 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
             aria-controls="aae-course-nav"
             aria-expanded="false"
           >
-            {isExamplePage ? copy.header.projectDirectory : copy.header.courses}
+            {isExamplePage
+              ? copy.header.projectDirectory
+              : isLandmarkPage ? copy.header.landmarkDirectory : copy.header.courses}
           </button>
         )}
         <button

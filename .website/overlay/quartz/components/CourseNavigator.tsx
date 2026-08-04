@@ -145,33 +145,55 @@ const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzCom
   const collator = new Intl.Collator(locale === "en" ? "en" : "zh-CN", { numeric: true, sensitivity: "base" })
   const currentPath = normalizedRelativePath(fileData)
   const currentSegments = currentPath.split("/")
-  const exampleRoot = currentSegments[0] === "examples" && currentSegments.length >= 3
-    ? currentSegments.slice(0, 2).join("/")
-    : undefined
+  const directory = currentSegments[0] === "examples" && currentSegments.length >= 3
+    ? {
+        root: currentSegments.slice(0, 2).join("/"),
+        kind: "example",
+        aria: copy.navigator.exampleAria,
+        heading: copy.navigator.exampleHeading,
+        summary: copy.navigator.exampleSummary,
+        close: copy.navigator.closeExample,
+        overview: copy.navigator.exampleOverview,
+        includeOverviewInCount: true,
+      }
+    : currentSegments[0] === "landmarks"
+      ? {
+          root: "landmarks",
+          kind: "landmark",
+          aria: copy.navigator.landmarkAria,
+          heading: copy.navigator.landmarkHeading,
+          summary: copy.navigator.landmarkSummary,
+          close: copy.navigator.closeLandmark,
+          overview: copy.navigator.landmarkOverview,
+          includeOverviewInCount: false,
+        }
+      : undefined
 
-  if (exampleRoot) {
-    const overview = allFiles.find((file) => normalizedRelativePath(file) === `${exampleRoot}/index.md`)
+  if (directory) {
+    const overview = allFiles.find((file) => normalizedRelativePath(file) === `${directory.root}/index.md`)
     if (!overview?.slug) return null
-    const tree = buildDocumentTree(exampleRoot, allFiles)
-    const projectName = exampleRoot.split("/").at(-1)!
-    const summary = copy.navigator.exampleSummary.replace("{pages}", String(tree.count + 1))
+    const tree = buildDocumentTree(directory.root, allFiles)
+    const summary = directory.summary.replace(
+      "{pages}",
+      String(tree.count + (directory.includeOverviewInCount ? 1 : 0)),
+    )
     return (
-      <nav id="aae-course-nav" class="aae-course-nav" aria-label={copy.navigator.exampleAria} data-nav-kind="example" data-nav-project={projectName}>
-        <button class="aae-course-nav__scrim" type="button" data-aae-action="close-courses" aria-label={copy.navigator.closeExample} tabIndex={-1} />
+      <nav id="aae-course-nav" class="aae-course-nav" aria-label={directory.aria} data-nav-kind={directory.kind} data-nav-project={directory.kind === "example" ? directory.root.split("/").at(-1) : undefined}>
+        <button class="aae-course-nav__scrim" type="button" data-aae-action="close-courses" aria-label={directory.close} tabIndex={-1} />
         <div class="aae-course-nav__panel" data-aae-course-panel tabIndex={-1}>
           <div class="aae-course-nav__heading">
-            <div><span>{copy.navigator.exampleHeading}</span><strong>{summary}</strong></div>
-            <button type="button" data-aae-action="close-courses" aria-label={copy.navigator.closeExample}><span aria-hidden="true">×</span></button>
+            <div><span>{directory.heading}</span><strong>{summary}</strong></div>
+            <button type="button" data-aae-action="close-courses" aria-label={directory.close}><span aria-hidden="true">×</span></button>
           </div>
           <div class="aae-course-nav__stages">
             <h2 class="aae-course-nav__catalog-label">{displayTitle(overview)}</h2>
             <div class="aae-course-nav__project">
               <a class="aae-course-nav__overview" href={resolveRelative(fileData.slug!, overview.slug)} aria-current={overview.slug === fileData.slug ? "page" : undefined}>
-                <span aria-hidden="true">↳</span><strong>{copy.navigator.exampleOverview}</strong>
+                <span aria-hidden="true">↳</span><strong>{directory.overview}</strong>
               </a>
               {tree.count > 0 && (
                 <ol class="aae-course-nav__tree" data-nav-depth="0">
-                  {renderTreeEntries(tree, exampleRoot, currentPath, fileData.slug, fileData.slug!, copy.navigator.sectionIndex, collator, locale)}
+                  {renderTreeEntries(tree, directory.root, currentPath, fileData.slug, fileData.slug!, copy.navigator.sectionIndex, collator, locale)}
                 </ol>
               )}
             </div>
