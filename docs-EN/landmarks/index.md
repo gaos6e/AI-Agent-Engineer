@@ -9,10 +9,10 @@ tags:
   - paper-reading
 content_origin: original
 content_status: validated
-source_checked: 2026-08-05
+source_checked: 2026-08-09
 lang: en
 translation_key: "landmarks/index.md"
-translation_source_hash: ade65f934e53bee33794da60082db530e62442534c4df97e4e35c9c95df879ad
+translation_source_hash: 9eb4aaafe0e7096ab2736bbeb7aeb2b03a0d4eb419629bdc1d280077c3ea2e19
 translation_route: zh-CN/landmarks
 translation_default_route: zh-CN/landmarks
 site_page: landmark-library
@@ -72,12 +72,20 @@ flowchart LR
 
 ## How to read one guide
 
-Every page follows the same learning order:
+These guides are no longer short concept summaries. Each page develops one mechanism that you can trace by hand. Use this order:
 
-- start with the one-sentence idea and make sure it is solving the problem you think it is;
-- trace the mechanism diagram and follow how information affects the next step;
-- separate reported results or operational observations from the authors' interpretation;
-- finish with what still holds and the limitations, so a historical contribution does not become a universal recipe.
+1. **Start with the learning goals and problem scenario.** Identify the exact bottleneck the source addresses before memorizing terminology.
+2. **Name the components and state.** Find the inputs, persistent or temporary state, decision maker, and outputs.
+3. **Walk through the control flow.** Pay particular attention to how environmental feedback reaches the next round and what terminates the loop.
+4. **Follow the worked example.** At each step, ask what the system can observe, what it updates, and why the next action follows.
+5. **Read the pseudocode or message trace.** Check whether you could reconstruct a minimal implementation from the explanation.
+6. **Then examine evidence and boundaries.** Keep reported results, the guide's structural explanation, and present-day engineering implications separate.
+7. **Finish with the self-check.** Answer before expanding the solution. If you cannot explain feedback or termination, return to the mechanism section.
+
+> [!success] What mastery looks like
+> Without looking at the page, you should be able to draw the core loop, walk a new example through the complete trajectory, and name at least one condition under which it fails. Remembering the one-sentence summary is not yet mastery.
+
+Most guides should take 20–40 minutes. Their lengths are deliberately uneven: a complex mechanism receives more space, while a shorter mechanism is not padded to meet a quota.
 
 > [!tip] When you need prerequisites
 > Return to [[agent-core/00-index\|Agent core]], [[tool-calling-function-calling/00-index\|Tool calling]], [[context-engineering/00-index\|Context engineering]], [[mcp/00-index\|MCP]], [[multi-agent-collaboration/00-index\|Multi-agent collaboration]], or [[evaluation-framework/00-index\|Evaluation framework]]. This module teaches the original works instead of repeating full courses.
