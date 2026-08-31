@@ -18,3 +18,4 @@ node_modules/
 
 # Example project source code is not published
 /example/**/code*/
+/content/example-projects/**/code*/

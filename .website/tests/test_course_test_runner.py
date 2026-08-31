@@ -28,8 +28,10 @@ class CourseTestRunnerCliTests(unittest.TestCase):
     def write_course_test(self, body: str, *, name: str = "test_ok.py") -> Path:
         chinese = self.root / "docs-CN" / "课程 空格"
         english = self.root / "docs-EN" / "course-space"
-        test_path = chinese / "examples" / name
-        counterpart = english / "examples" / name
+        test_path = self.root / "content" / "example-resources" / "zh-CN" / "课程 空格" / "examples" / name
+        counterpart = self.root / "content" / "example-resources" / "en" / "course-space" / "examples" / name
+        chinese.mkdir(parents=True, exist_ok=True)
+        english.mkdir(parents=True, exist_ok=True)
         test_path.parent.mkdir(parents=True, exist_ok=True)
         counterpart.parent.mkdir(parents=True, exist_ok=True)
         (chinese / "00-目录.md").write_text("---\ntitle: 课程\n---\n", encoding="utf-8")
@@ -153,9 +155,9 @@ class CourseTestRunnerCliTests(unittest.TestCase):
         self.assertEqual(report["results"][0]["exclusion_reason"], "requires a live third-party service")
 
     def test_exported_example_library_keeps_its_english_counterpart_and_scope(self) -> None:
-        relative = Path("docs-CN/examples/nanobot/examples/plugin/tests/test_tool.py")
+        relative = Path("content/example-projects/zh-CN/nanobot/examples/plugin/tests/test_tool.py")
         test_path = self.root / relative
-        counterpart = self.root / "docs-EN/examples/nanobot/examples/plugin/tests/test_tool.py"
+        counterpart = self.root / "content/example-projects/en/nanobot/examples/plugin/tests/test_tool.py"
         test_path.parent.mkdir(parents=True)
         counterpart.parent.mkdir(parents=True)
         source = "raise AssertionError('Tier B example must not execute')\n"
@@ -330,7 +332,7 @@ class CourseTestRunnerCliTests(unittest.TestCase):
                     self.assertTrue(True)
             """
         )
-        (self.root / "docs-EN" / "course-space" / "examples" / "test_ok.py").unlink()
+        (self.root / "content" / "example-resources" / "en" / "course-space" / "examples" / "test_ok.py").unlink()
 
         completed = self.run_cli()
 
@@ -349,7 +351,7 @@ class CourseTestRunnerCliTests(unittest.TestCase):
                     self.assertTrue(True)
             """
         )
-        orphan = self.root / "docs-EN" / "course-space" / "examples" / "test_orphan.py"
+        orphan = self.root / "content" / "example-resources" / "en" / "course-space" / "examples" / "test_orphan.py"
         orphan.write_text("# no Chinese source counterpart\n", encoding="utf-8")
 
         completed = self.run_cli()
@@ -357,8 +359,11 @@ class CourseTestRunnerCliTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 1)
         report = json.loads((self.root / "artifacts" / "report.json").read_text(encoding="utf-8"))
         self.assertEqual(report["summary"]["invalid"], 1)
-        self.assertEqual(report["results"][1]["test_path"], orphan.relative_to(self.root).as_posix())
-        self.assertIn("no Chinese source", report["results"][1]["failure_summary"])
+        orphan_result = next(
+            result for result in report["results"]
+            if result["test_path"] == orphan.relative_to(self.root).as_posix()
+        )
+        self.assertIn("no Chinese source", orphan_result["failure_summary"])
 
     def test_bilingual_dependency_manifests_must_match_semantically(self) -> None:
         test_path = self.write_course_test(
@@ -371,7 +376,7 @@ class CourseTestRunnerCliTests(unittest.TestCase):
             """
         )
         source_manifest = test_path.parent / "requirements.txt"
-        english_manifest = self.root / "docs-EN" / "course-space" / "examples" / "requirements.txt"
+        english_manifest = self.root / "content" / "example-resources" / "en" / "course-space" / "examples" / "requirements.txt"
         source_manifest.write_text("alpha==1\nbeta==2\n", encoding="utf-8")
         english_manifest.write_text("# localized comment\nbeta==2\nalpha==1\n", encoding="utf-8")
         self.assertEqual(self.run_cli().returncode, 0)
@@ -394,7 +399,7 @@ class CourseTestRunnerCliTests(unittest.TestCase):
                     self.assertTrue(True)
             """
         )
-        counterpart = self.root / "docs-EN" / "course-space" / "examples" / "test_ok.py"
+        counterpart = self.root / "content" / "example-resources" / "en" / "course-space" / "examples" / "test_ok.py"
         counterpart.write_text(counterpart.read_text(encoding="utf-8").replace("assertTrue", "assertFalse"), encoding="utf-8")
 
         completed = self.run_cli()
@@ -413,7 +418,7 @@ class CourseTestRunnerCliTests(unittest.TestCase):
                     self.assertEqual("中文", "中文")
             """
         )
-        counterpart = self.root / "docs-EN" / "course-space" / "examples" / "test_ok.py"
+        counterpart = self.root / "content" / "example-resources" / "en" / "course-space" / "examples" / "test_ok.py"
         counterpart.write_text(counterpart.read_text(encoding="utf-8").replace("中文", "English"), encoding="utf-8")
 
         completed = self.run_cli()
@@ -430,7 +435,7 @@ class CourseTestRunnerCliTests(unittest.TestCase):
                     self.assertTrue(True)
             """
         )
-        counterpart = self.root / "docs-EN" / "course-space" / "examples" / "test_ok.py"
+        counterpart = self.root / "content" / "example-resources" / "en" / "course-space" / "examples" / "test_ok.py"
         counterpart.write_text(counterpart.read_text(encoding="utf-8").replace("assertTrue", "assertFalse"), encoding="utf-8")
         relative_path = test_path.relative_to(self.root).as_posix()
         self.classification.write_text(
@@ -447,7 +452,7 @@ class CourseTestRunnerCliTests(unittest.TestCase):
         self.assertIn("requires a reason", completed.stderr)
 
     def test_explicit_non_python_candidate_is_in_the_exclusion_report(self) -> None:
-        candidate = self.root / "docs-CN" / "课程 空格" / "examples" / "run-lab.sh"
+        candidate = self.root / "content" / "example-resources" / "zh-CN" / "课程 空格" / "examples" / "run-lab.sh"
         candidate.parent.mkdir(parents=True, exist_ok=True)
         candidate.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
         relative_path = candidate.relative_to(self.root).as_posix()

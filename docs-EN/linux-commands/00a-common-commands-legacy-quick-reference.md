@@ -7,15 +7,12 @@ aliases:
   - Common Linux command quick reference
 lang: en
 translation_key: Linux命令/00A-常用指令.md
-translation_source_hash: 907fe6a13abb2ca0844286859ed05ee9cc5b50eda2e33151e5e2be123214b79b
+translation_source_hash: 90283b29f65fcaa457b19823f94389d334f361a2bfd0ab73add62b7af02a1356
 translation_route: zh-CN/Linux命令/00A-常用指令
 translation_default_route: zh-CN/Linux命令/00A-常用指令
 ---
 
 # Legacy Quick Reference: Common Linux Commands
-
-> [!warning] Templates are not directly runnable scripts
-> This page preserves the original quick-reference material. Angle brackets mark placeholders that you must replace. See [[linux-commands/00-index|the unified Linux Commands entry point]] for full explanations, safety guardrails, and runnable exercises. Do not paste placeholders unchanged, and do not recursively remove `/`, a home directory, mount points, or a real project.
 
 ## tmux
 

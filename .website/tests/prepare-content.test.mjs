@@ -17,6 +17,7 @@ import {
   GENERATED_ROOT,
   buildStub,
   classifyPath,
+  collectLocaleSource,
   courseRecordsFromSources,
   ensureTitleAndStripProgress,
   frontmatterValue,
@@ -36,6 +37,13 @@ import {
   translationSourceHash,
   validateContentMetadata,
 } from "../scripts/prepare-content.mjs"
+import { DEFAULT_LOCALE, getSiteLocale } from "../config/site-locales.mjs"
+import {
+  publicPathForRepositoryPath,
+  repositoryPathForPublishedPath,
+  rewriteStructuredRepositoryReferences,
+  structuredContentRoots,
+} from "../config/content-layout.mjs"
 import {
   localMermaidCompiled,
   localMermaidSource,
@@ -69,6 +77,46 @@ function markdownSourcesFrom(root) {
   if (existsSync(root)) visit(root)
   return sources
 }
+
+function checkedInMarkdownSources(projectRoot, locale) {
+  const courseRoot = path.join(projectRoot, getSiteLocale(locale).sourceDirectory)
+  const sources = markdownSourcesFrom(courseRoot)
+  for (const structured of structuredContentRoots(projectRoot, locale)) {
+    for (const source of markdownSourcesFrom(structured.root)) {
+      sources.push({
+        relativePath: structured.publicPath(source.relativePath),
+        markdown: rewriteStructuredRepositoryReferences(source.markdown, locale),
+      })
+    }
+  }
+  return sources
+}
+
+test("repository content layout separates resources, projects, and landmarks without changing public paths", async () => {
+  const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
+  const chinese = await collectLocaleSource(DEFAULT_LOCALE)
+  const english = await collectLocaleSource("en")
+
+  for (const bundle of [chinese, english]) {
+    assert.ok(bundle.sourcePaths.has("examples/nanobot/index.md"))
+    assert.ok(bundle.sourcePaths.has("landmarks/index.md"))
+    assert.ok([...bundle.sourcePaths].some((relative) => relative.endsWith("/examples/test_workflow_engine.py")))
+  }
+  assert.equal(existsSync(path.join(projectRoot, "docs-CN", "examples")), false)
+  assert.equal(existsSync(path.join(projectRoot, "docs-CN", "landmarks")), false)
+  assert.equal(
+    repositoryPathForPublishedPath(DEFAULT_LOCALE, "RAG/examples/offline_cited_qa.py"),
+    "content/example-resources/zh-CN/RAG/examples/offline_cited_qa.py",
+  )
+  assert.equal(
+    repositoryPathForPublishedPath("en", "examples/nanobot/index.md"),
+    "content/example-projects/en/nanobot/index.md",
+  )
+  assert.equal(
+    publicPathForRepositoryPath(DEFAULT_LOCALE, "content/landmarks/zh-CN/index.md"),
+    "landmarks/index.md",
+  )
+})
 
 test("publication policy keeps unlicensed imports out and preserves authored layers", () => {
   assert.equal(classifyPath("Python基础/Day01-20/01.初识Python.md", 100).action, "stub")
@@ -1029,10 +1077,11 @@ test("translation pairs require one current English counterpart for every Chines
 })
 
 test("checked-in English pages each map to a current Chinese source page", () => {
-  const chineseRoot = fileURLToPath(new URL("../../docs-CN", import.meta.url))
-  const englishRoot = fileURLToPath(new URL("../../docs-EN", import.meta.url))
-  const chineseByPath = new Map(markdownSourcesFrom(chineseRoot).map((source) => [source.relativePath, source]))
-  const english = markdownSourcesFrom(englishRoot)
+  const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
+  const chineseByPath = new Map(
+    checkedInMarkdownSources(projectRoot, DEFAULT_LOCALE).map((source) => [source.relativePath, source]),
+  )
+  const english = checkedInMarkdownSources(projectRoot, "en")
   const chinese = english.map((source) => {
     const key = frontmatterValue(source.markdown, "translation_key")
     assert.ok(typeof key === "string" && chineseByPath.has(key), `Unknown translation_key in ${source.relativePath}`)
@@ -1042,13 +1091,36 @@ test("checked-in English pages each map to a current Chinese source page", () =>
 })
 
 test("checked-in nanobot learning pages each map to a current Chinese source page", () => {
-  const chineseRoot = fileURLToPath(new URL("../../example/nanobot/learning-CN", import.meta.url))
-  const englishRoot = fileURLToPath(new URL("../../example/nanobot/learning-EN", import.meta.url))
+  const chineseRoot = fileURLToPath(new URL("../../content/example-projects/zh-CN/nanobot", import.meta.url))
+  const englishRoot = fileURLToPath(new URL("../../content/example-projects/en/nanobot", import.meta.url))
   const chinese = markdownSourcesFrom(chineseRoot).map((source) => ({
     ...source,
-    relativePath: `example/nanobot/learning-CN/${source.relativePath}`,
+    relativePath: `examples/nanobot/${source.relativePath}`,
   }))
-  const english = markdownSourcesFrom(englishRoot)
+  const english = markdownSourcesFrom(englishRoot).map((source) => ({
+    ...source,
+    relativePath: `examples/nanobot/${source.relativePath}`,
+  }))
+  assertTranslationPairs(chinese, english)
+})
+
+test("structured supplemental Markdown keeps current bilingual pairs", () => {
+  const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
+  const supplemental = (source) =>
+    source.relativePath.startsWith("examples/") ||
+    source.relativePath.startsWith("landmarks/") ||
+    source.relativePath.includes("/examples/")
+  const chineseByPath = new Map(
+    checkedInMarkdownSources(projectRoot, DEFAULT_LOCALE)
+      .filter(supplemental)
+      .map((source) => [source.relativePath, source]),
+  )
+  const english = checkedInMarkdownSources(projectRoot, "en").filter(supplemental)
+  const chinese = english.map((source) => {
+    const key = frontmatterValue(source.markdown, "translation_key")
+    assert.ok(typeof key === "string" && chineseByPath.has(key), `Unknown supplemental translation_key in ${source.relativePath}`)
+    return chineseByPath.get(key)
+  })
   assertTranslationPairs(chinese, english)
 })
 
@@ -1815,19 +1887,9 @@ test("roadmap source keeps an interactive catalog or its generated static export
 })
 
 test("authored Markdown escapes wikilink aliases inside table rows", () => {
-  const docsRoot = fileURLToPath(new URL("../../docs-CN/", import.meta.url))
-  const collectMarkdownFiles = (directory) => readdirSync(directory, { withFileTypes: true })
-    .flatMap((entry) => {
-      const entryPath = path.join(directory, entry.name)
-      if (entry.isDirectory()) return collectMarkdownFiles(entryPath)
-      return entry.isFile() && entry.name.endsWith(".md") ? [entryPath] : []
-    })
-  const violations = collectMarkdownFiles(docsRoot)
-    .map((filePath) => ({
-      relativePath: path.relative(docsRoot, filePath).replaceAll("\\", "/"),
-      source: readFileSync(filePath, "utf8"),
-    }))
-    .filter(({ source }) => normalizeTableWikilinks(source) !== source)
+  const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
+  const violations = checkedInMarkdownSources(projectRoot, DEFAULT_LOCALE)
+    .filter(({ markdown }) => normalizeTableWikilinks(markdown) !== markdown)
     .map(({ relativePath }) => relativePath)
 
   assert.deepEqual(

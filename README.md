@@ -59,6 +59,16 @@ flowchart LR
 
 课程不是一次性堆砌：目录、角色路径和前置关系会随公开内容一同校验更新。完整结构从[课程地图](docs-CN/All%20of%20AI.md)进入最合适。
 
+## 内容目录
+
+正式课程仍按语言保存在 `docs-CN/` 与 `docs-EN/`。补充内容按网站栏目先分类型、再分语言：
+
+- [示例资源](content/example-resources/)：课程配套代码、数据、fixture 与辅助说明，分为 `zh-CN/` 和 `en/`；
+- [示例项目](content/example-projects/)：独立源码学习项目，当前包含 nanobot 中英文学习路线；
+- [里程碑原典](content/landmarks/)：12 篇代表性论文和工程文章的中英文导读。
+
+该目录调整只改变仓库中的维护结构，不改变网站已有的双语公开 URL。
+
 ## 适合谁
 
 - 想从“会用 ChatGPT / API”走到能做 AI 应用的人；
@@ -68,7 +78,7 @@ flowchart LR
 
 ## 公开阅读、反馈与贡献
 
-优先在[在线学习站](https://gaos6e.github.io/AI-Agent-Engineer/)阅读：支持全文搜索、深浅主题、课程导航和中英文页面切换，根路径默认进入中文站。GitHub 上可直接浏览一一配对的 `docs-CN/` 与 `docs-EN/`。
+优先在[在线学习站](https://gaos6e.github.io/AI-Agent-Engineer/)阅读：支持全文搜索、深浅主题、课程导航和中英文页面切换，根路径默认进入中文站。GitHub 上的正式课程位于 `docs-CN/` 与 `docs-EN/`，三类补充内容位于 `content/`。
 
 发现错别字、断链、过时信息或路线问题，欢迎提交 Issue。修改正文或引入第三方资料前，请先阅读[公开发布策略](.website/PUBLISHING.md)：公开仓库只保留经过许可、隐私与资源检查的发布快照，不能再发布的参考内容会保留来源说明，而不是直接复制正文。
 

@@ -12,9 +12,9 @@ import {
   DEFAULT_LOCALE,
   SITE_LOCALE_IDS,
   contentRootFor,
-  getSiteLocale,
   manifestPathFor,
 } from "../config/site-locales.mjs"
+import { repositoryPathForPublishedPath } from "../config/content-layout.mjs"
 import { ALLOWED_WORKFLOW_FILES, scanPublicRepository } from "./scan-public-repository.mjs"
 import { validateFreshnessContract } from "./check-freshness.mjs"
 
@@ -36,8 +36,8 @@ const WEBSITE_EXPORT_PATHS = [
   "quartz.version.json",
 ]
 const RAW_PUBLIC_RESOURCE_PATHS = [
-  "docs-CN/Agent Skills/examples/text-statistics/SKILL.md",
-  "docs-EN/agent-skills/examples/text-statistics/SKILL.md",
+  "content/example-resources/zh-CN/Agent Skills/examples/text-statistics/SKILL.md",
+  "content/example-resources/en/agent-skills/examples/text-statistics/SKILL.md",
 ]
 
 function assertInside(parent, child, label) {
@@ -124,17 +124,26 @@ async function copyWebsiteSource(destination) {
 }
 
 async function copyPublicSnapshot(destination, locale, generatedPages) {
-  const target = path.join(destination, getSiteLocale(locale).sourceDirectory)
   const contentRoot = contentRootFor(GENERATED_ROOT, locale)
-  await cp(contentRoot, target, { recursive: true, force: true })
-  for (const relative of generatedPages) {
-    const generated = path.join(target, ...relative.split("/"))
-    assertInside(target, generated, "Generated page")
-    await rm(generated, { force: true })
+  const generated = new Set(generatedPages)
+  async function visit(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const source = path.join(directory, entry.name)
+      if (entry.isDirectory()) {
+        await visit(source)
+        continue
+      }
+      if (!entry.isFile()) continue
+      const relative = path.relative(contentRoot, source).split(path.sep).join("/")
+      if (generated.has(relative) || relative.startsWith("_licenses/")) continue
+      const repositoryRelative = repositoryPathForPublishedPath(locale, relative)
+      const output = path.resolve(destination, ...repositoryRelative.split("/"))
+      assertInside(destination, output, "Public snapshot destination")
+      await mkdir(path.dirname(output), { recursive: true })
+      await cp(source, output, { force: true })
+    }
   }
-  const generatedLicenses = path.join(target, "_licenses")
-  assertInside(target, generatedLicenses, "Generated license directory")
-  await rm(generatedLicenses, { recursive: true, force: true })
+  await visit(contentRoot)
 }
 
 async function copyRepositoryFiles(destination) {
@@ -143,8 +152,10 @@ async function copyRepositoryFiles(destination) {
     await mkdir(path.dirname(workflowTarget), { recursive: true })
     await cp(path.join(PROJECT_ROOT, ...relative.split("/")), workflowTarget, { force: true })
   }
-  for (const relative of ["README.md", ".gitignore"]) {
-    await cp(path.join(PROJECT_ROOT, relative), path.join(destination, relative), { force: true })
+  for (const relative of ["README.md", ".gitignore", "content/README.md"]) {
+    const output = path.join(destination, ...relative.split("/"))
+    await mkdir(path.dirname(output), { recursive: true })
+    await cp(path.join(PROJECT_ROOT, ...relative.split("/")), output, { force: true })
   }
   const supabaseTarget = path.join(destination, "supabase")
   await mkdir(supabaseTarget, { recursive: true })
@@ -172,9 +183,15 @@ async function pruneUnpublishedCourseTestClassifications(destination) {
   const entries = {}
   for (const [relative, entry] of Object.entries(classification.entries)) {
     const sourceCandidate = path.resolve(PROJECT_ROOT, ...relative.split("/"))
-    const publicRelative = relative
-      .replace(/^example\/([^/]+)\/learning-CN\//, "docs-CN/examples/$1/")
-      .replace(/^example\/([^/]+)\/learning-EN\//, "docs-EN/examples/$1/")
+    let publicRelative = relative
+    const chineseCourse = relative.match(/^docs-CN\/(.+)$/)
+    const englishCourse = relative.match(/^docs-EN\/(.+)$/)
+    const chineseProject = relative.match(/^example\/([^/]+)\/learning-CN\/(.+)$/)
+    const englishProject = relative.match(/^example\/([^/]+)\/learning-EN\/(.+)$/)
+    if (chineseCourse) publicRelative = repositoryPathForPublishedPath(DEFAULT_LOCALE, chineseCourse[1])
+    else if (englishCourse) publicRelative = repositoryPathForPublishedPath("en", englishCourse[1])
+    else if (chineseProject) publicRelative = repositoryPathForPublishedPath(DEFAULT_LOCALE, `examples/${chineseProject[1]}/${chineseProject[2]}`)
+    else if (englishProject) publicRelative = repositoryPathForPublishedPath("en", `examples/${englishProject[1]}/${englishProject[2]}`)
     const publicCandidate = path.resolve(destination, ...publicRelative.split("/"))
     assertInside(PROJECT_ROOT, sourceCandidate, "Course test classification source")
     assertInside(destination, publicCandidate, "Public course test classification")

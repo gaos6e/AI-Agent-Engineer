@@ -22,6 +22,10 @@ import {
   slugifyPublishedPath,
   sourceRootFor,
 } from "../config/site-locales.mjs"
+import {
+  rewriteStructuredRepositoryReferences,
+  structuredContentRoots,
+} from "../config/content-layout.mjs"
 import { HIGH_CONFIDENCE_SECRET_PATTERNS } from "./scan-public-repository.mjs"
 
 export const WEBSITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -2022,6 +2026,7 @@ export function assertVerifiedLangChainReferenceAsset(relativePath, bytes) {
 }
 
 async function appendSupplementalTree(sourceEntries, sourceRoot, publicPath, kind) {
+  let appended = 0
   try {
     const metadata = await stat(sourceRoot)
     if (!metadata.isDirectory()) throw new Error(`Supplemental source is not a directory: ${sourceRoot}`)
@@ -2030,23 +2035,42 @@ async function appendSupplementalTree(sourceEntries, sourceRoot, publicPath, kin
       if (sourceRelative.split("/").some((part) => part === "__pycache__" || part === ".pytest_cache") ||
           /\.py[cod]$/i.test(sourceRelative)) continue
       sourceEntries.push({ source, relativePath: publicPath(sourceRelative), supplemental: kind })
+      appended += 1
     }
   } catch (error) {
     if (error?.code !== "ENOENT") throw error
   }
+  return appended
 }
 
-async function collectLocaleSource(locale) {
+export async function collectLocaleSource(locale) {
   const definition = getSiteLocale(locale)
   const sourceRoot = sourceRootFor(WEBSITE_ROOT, locale)
+  const projectRoot = path.resolve(WEBSITE_ROOT, "..")
   const sourceEntries = (await walk(sourceRoot)).map((source) => ({
     source,
     relativePath: toPosix(path.relative(sourceRoot, source)),
   }))
+  const structuredCounts = new Map()
+  for (const structured of structuredContentRoots(projectRoot, locale)) {
+    structuredCounts.set(
+      structured.kind,
+      await appendSupplementalTree(
+        sourceEntries,
+        structured.root,
+        structured.publicPath,
+        structured.kind,
+      ),
+    )
+  }
   const nanobotRoot = path.resolve(WEBSITE_ROOT, "..", "example", "nanobot", locale === DEFAULT_LOCALE ? "learning-CN" : "learning-EN")
   const landmarkRoot = path.resolve(WEBSITE_ROOT, "..", "landmark-readings", locale === DEFAULT_LOCALE ? "learning-CN" : "learning-EN")
-  await appendSupplementalTree(sourceEntries, nanobotRoot, (relative) => nanobotPublicPath(locale, relative), "nanobot")
-  await appendSupplementalTree(sourceEntries, landmarkRoot, landmarkPublicPath, "landmark")
+  if (!structuredCounts.get("example-project")) {
+    await appendSupplementalTree(sourceEntries, nanobotRoot, (relative) => nanobotPublicPath(locale, relative), "nanobot")
+  }
+  if (!structuredCounts.get("landmark")) {
+    await appendSupplementalTree(sourceEntries, landmarkRoot, landmarkPublicPath, "legacy-landmark")
+  }
   const sourcePaths = new Set()
   for (const { relativePath } of sourceEntries) {
     if (sourcePaths.has(relativePath)) throw new Error(`Duplicate publication source path: ${relativePath}`)
@@ -2055,9 +2079,9 @@ async function collectLocaleSource(locale) {
   const markdownSources = []
   for (const { source, relativePath, supplemental } of sourceEntries) {
     if (relativePath.toLowerCase().endsWith(".md")) {
-      let markdown = await readFile(source, "utf8")
+      let markdown = rewriteStructuredRepositoryReferences(await readFile(source, "utf8"), locale)
       if (supplemental === "nanobot" && locale === "en") markdown = normalizeNanobotTranslationKey(markdown)
-      if (supplemental === "landmark" && locale === "en") markdown = normalizeLandmarkTranslationKey(markdown)
+      if (supplemental === "legacy-landmark" && locale === "en") markdown = normalizeLandmarkTranslationKey(markdown)
       markdownSources.push({ relativePath, markdown })
     }
   }

@@ -7,6 +7,11 @@ import { BlockList, isIP } from "node:net"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { isMap, parseDocument } from "yaml"
+import { DEFAULT_LOCALE, getSiteLocale } from "../config/site-locales.mjs"
+import {
+  rewriteStructuredRepositoryReferences,
+  structuredContentRoots,
+} from "../config/content-layout.mjs"
 
 const WEBSITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const DEFAULT_ROOT = path.resolve(WEBSITE_ROOT, "..")
@@ -118,12 +123,38 @@ async function readMarkdownTree(root, languageDirectory) {
   return rows
 }
 
+async function readLocaleMarkdown(root, locale) {
+  const definition = getSiteLocale(locale)
+  const rows = await readMarkdownTree(root, definition.sourceDirectory)
+  for (const structured of structuredContentRoots(root, locale)) {
+    let files
+    try {
+      files = await markdownFiles(structured.root)
+    } catch (error) {
+      if (error?.code === "ENOENT") continue
+      throw error
+    }
+    for (const absolute of files) {
+      const sourceRelative = toPosix(path.relative(structured.root, absolute))
+      const relative = structured.publicPath(sourceRelative)
+      const markdown = rewriteStructuredRepositoryReferences(await readFile(absolute, "utf8"), locale)
+      const repositoryRelative = toPosix(path.relative(root, absolute))
+      const { fields, body } = parseFrontmatter(markdown, repositoryRelative)
+      rows.push({ absolute, relative, fields, body })
+    }
+  }
+  return rows.sort((left, right) => left.relative.localeCompare(right.relative, "zh-CN", { numeric: true }))
+}
+
 function normalizedTranslationKey(value) {
   return String(value ?? "")
     .trim()
     .replaceAll("\\", "/")
     .replace(/^Knowledge\/AI Agent Engineer\/docs-CN\//, "")
     .replace(/^docs-CN\//, "")
+    .replace(/^content\/example-resources\/zh-CN\//, "")
+    .replace(/^content\/example-projects\/zh-CN\//, "examples/")
+    .replace(/^content\/landmarks\/zh-CN\//, "landmarks/")
     .replace(/^\/+/, "")
 }
 
@@ -300,8 +331,8 @@ export async function validateFreshnessContract(rootArgument = DEFAULT_ROOT, con
   let english = []
   try {
     ;[chinese, english] = await Promise.all([
-      readMarkdownTree(root, "docs-CN"),
-      readMarkdownTree(root, "docs-EN"),
+      readLocaleMarkdown(root, DEFAULT_LOCALE),
+      readLocaleMarkdown(root, "en"),
     ])
   } catch (error) {
     throw new FreshnessContractError([error.message])

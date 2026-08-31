@@ -9,7 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-LESSON_PATH = Path(__file__).parents[1] / "ai-api-reference" / "openai-api.md"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
+LESSON_PATH = REPOSITORY_ROOT / "docs-EN" / "api" / "ai-api-reference" / "openai-api.md"
 PYTHON_FENCE = re.compile(r"```python\s*\n(.*?)\n```", re.DOTALL)
 
 

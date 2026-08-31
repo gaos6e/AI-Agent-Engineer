@@ -1,8 +1,8 @@
 # 公开发布策略
 
-本项目以 `../docs-CN/` 作为权威中文课程源，并以 `../docs-EN/` 保存一一对应的英文内容。独立示例库从 `../example/<项目>/learning-CN/` 与 `learning-EN/` 只读收集，并发布到两种语言的 `examples/<项目>/`；独立原典导读从 `../landmark-readings/learning-CN/` 与 `learning-EN/` 收集，并发布到两种语言的 `landmarks/`。项目源码快照 `code-CN/`、`code-EN/` 不进入公开层，正文中的实现引用改为固定上游版本链接。构建将允许公开的副本分别写入 `.generated/content/zh-CN/` 与 `.generated/content/en/`，任何转换都不能回写源目录。
+本项目按内容类型分离维护源。`../docs-CN/` 与 `../docs-EN/` 只保存一一对应的正式课程；课程配套示例位于 `../content/example-resources/{zh-CN,en}/`，独立示例项目位于 `../content/example-projects/{zh-CN,en}/`，原典导读位于 `../content/landmarks/{zh-CN,en}/`。构建会把三类补充内容映射回既有的课程资源路径、`examples/<项目>/` 和 `landmarks/` 网站路径。项目完整源码快照不进入公开层，正文中的实现引用改为固定上游版本链接。允许公开的副本分别写入 `.generated/content/zh-CN/` 与 `.generated/content/en/`，任何转换都不能回写源目录。
 
-公开仓库为 `gaos6e/AI-Agent-Engineer`。仓库中的 `docs-CN/` 与 `docs-EN/` 由 `npm run export:repo -- <clone-directory>` 生成，是经过许可、进度、本机路径、凭据和资源白名单检查的发布快照；它们不是第二份手工维护的正文。GitHub Actions 只从这些安全快照构建 GitHub Pages，因而许可边界不清晰的本地参考层既不会进入网站，也不会进入公开 Git 历史。
+公开仓库为 `gaos6e/AI-Agent-Engineer`。仓库中的 `docs-CN/`、`docs-EN/` 与 `content/` 由 `npm run export:repo -- <clone-directory>` 生成，是经过许可、进度、本机路径、凭据和资源白名单检查的发布快照；它们不是第二份手工维护的正文。GitHub Actions 只从这些安全快照构建 GitHub Pages，因而许可边界不清晰的本地参考层既不会进入网站，也不会进入公开 Git 历史。
 
 ## 双语发布门禁
 

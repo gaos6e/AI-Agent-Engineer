@@ -194,17 +194,29 @@ def relative(path: Path, root: Path) -> str:
 
 
 def discover_tests(root: Path) -> list[Path]:
-    candidates = [*root.glob("docs-CN/**/test_*.py"), *root.glob("example/*/learning-CN/**/test_*.py")]
+    candidates = [
+        *root.glob("docs-CN/**/test_*.py"),
+        *root.glob("content/example-resources/zh-CN/**/test_*.py"),
+        *root.glob("content/example-projects/zh-CN/**/test_*.py"),
+        *root.glob("example/*/learning-CN/**/test_*.py"),
+    ]
     return sorted({path.resolve() for path in candidates if path.is_file()}, key=lambda path: relative(path, root))
 
 
 def discover_english_tests(root: Path) -> list[Path]:
-    candidates = [*root.glob("docs-EN/**/test_*.py"), *root.glob("example/*/learning-EN/**/test_*.py")]
+    candidates = [
+        *root.glob("docs-EN/**/test_*.py"),
+        *root.glob("content/example-resources/en/**/test_*.py"),
+        *root.glob("content/example-projects/en/**/test_*.py"),
+        *root.glob("example/*/learning-EN/**/test_*.py"),
+    ]
     return sorted({path.resolve() for path in candidates if path.is_file()}, key=lambda path: relative(path, root))
 
 
 def course_name(path: Path, root: Path) -> str:
     parts = path.relative_to(root).parts
+    if parts[0] == "content" and parts[1] in {"example-resources", "example-projects"}:
+        return parts[3]
     if parts[0] in {"docs-CN", "docs-EN"} and parts[1] == "examples":
         return parts[2]
     if parts[0] == "docs-CN":
@@ -224,7 +236,15 @@ def english_course_roots(root: Path) -> dict[str, Path]:
 
 def english_counterpart(path: Path, root: Path, courses: dict[str, Path]) -> tuple[Path | None, str]:
     parts = path.relative_to(root).parts
-    if parts[0] == "docs-CN" and parts[1] == "examples":
+    if parts[:3] == ("content", "example-projects", "zh-CN"):
+        english_root = root / "content" / "example-projects" / "en" / parts[3]
+    elif parts[:3] == ("content", "example-resources", "zh-CN"):
+        english_course = courses.get(f"{parts[3]}/00-目录.md")
+        english_root = (
+            root / "content" / "example-resources" / "en" / english_course.name
+            if english_course is not None else None
+        )
+    elif parts[0] == "docs-CN" and parts[1] == "examples":
         english_root = root / "docs-EN" / "examples" / parts[2]
     elif parts[0] == "docs-CN":
         english_root = courses.get(f"{parts[1]}/00-目录.md")
@@ -244,6 +264,8 @@ def english_counterpart(path: Path, root: Path, courses: dict[str, Path]) -> tup
 
 def test_scope_root(path: Path, root: Path) -> Path:
     parts = path.relative_to(root).parts
+    if parts[0] == "content" and parts[1] in {"example-resources", "example-projects"}:
+        return root.joinpath(*parts[:4])
     if parts[0] in {"docs-CN", "docs-EN"} and parts[1] == "examples":
         return root / parts[0] / parts[1] / parts[2]
     if parts[0] in {"docs-CN", "docs-EN"}:

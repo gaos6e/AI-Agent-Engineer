@@ -5,6 +5,7 @@ on:
     paths:
       - "docs-CN/**"
       - "docs-EN/**"
+      - "content/**"
       - "example/*/learning-CN/**"
       - "example/*/learning-EN/**"
       - ".website/config/course-test-classification.json"
@@ -76,7 +77,7 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: |
-            docs-CN/**/requirements.txt
+            content/**/requirements.txt
             .website/config/course-test-classification.json
 
       - name: Test the Tier A runner
