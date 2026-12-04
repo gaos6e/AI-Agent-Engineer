@@ -56,11 +56,26 @@ const SiteHeader: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzComponen
         aria-label={copy.header.homeAria}
       >
         <span class="aae-site-header__mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="6" cy="12" r="2.2" />
-            <circle cx="18" cy="6.5" r="2.2" />
-            <circle cx="18" cy="17.5" r="2.2" />
-            <path d="M8.1 11.1L15.9 7.4M8.1 12.9L15.9 16.6" />
+          <svg viewBox="0 0 64 64" fill="none">
+            <defs>
+              <linearGradient id="aae-logo-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#171E33" />
+                <stop offset="100%" stop-color="#0D111D" />
+              </linearGradient>
+              <linearGradient id="aae-logo-right" x1="32" y1="12" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#818CF8" />
+                <stop offset="100%" stop-color="#4F46E5" />
+              </linearGradient>
+              <linearGradient id="aae-logo-core" x1="27" y1="36" x2="37" y2="50" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#6EE7B7" />
+                <stop offset="100%" stop-color="#10B981" />
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#aae-logo-bg)" />
+            <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="rgba(165,180,252,0.22)" stroke-width="1.5" />
+            <path d="M32 12L14.5 50H23.2L32 30.3V12Z" fill="#F8FAFC" />
+            <path d="M32 12L49.5 50H40.8L32 30.3V12Z" fill="url(#aae-logo-right)" />
+            <path d="M32 36.2L37.2 43.2L32 50.2L26.8 43.2L32 36.2Z" fill="url(#aae-logo-core)" />
           </svg>
         </span>
         <span class="aae-site-header__wordmark">AI Agent Engineer</span>

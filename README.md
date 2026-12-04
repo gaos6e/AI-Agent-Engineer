@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".website/overlay/quartz/static/icon.svg" width="84" height="84" alt="AI Agent Engineer Logo" />
+</p>
+
 <h1 align="center">AI Agent Engineer v3.0</h1>
 
 <p align="center"><strong>面向软件工程师的 100% 原创中英双语 AI Agent 工程知识库与实战路线</strong></p>
