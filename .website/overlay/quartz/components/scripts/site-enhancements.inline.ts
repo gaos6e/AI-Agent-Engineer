@@ -12,9 +12,9 @@ let previousPath = window.location.pathname
 const PROGRESS_STORAGE_KEY = "aae_learning_progress_v1"
 const SHELL_PREF_KEY = "aae_shell_pref"
 
-const COPY_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
-const CHECK_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
-const ZOOM_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>`
+const COPY_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
+const CHECK_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
+const ZOOM_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>`
 
 type LocalProgress = {
   lessons: Record<string, true>
@@ -46,8 +46,11 @@ const interactionCopy = () => isEnglish()
     copied: "Copied",
     zoom: "Zoom",
     diagramLabel: "ARCHITECTURE DIAGRAM",
-    lightboxHint: "Scroll to zoom · Drag to pan · Esc to close",
-    reset: "Reset",
+    lightboxHint: "Scroll to zoom · Drag to pan · Double-click to fit · Esc to close",
+    fitWidth: "Fit",
+    readableSize: "Readable",
+    scrollHint: "Scroll horizontally or zoom",
+    reset: "Fit",
     qaExpandAll: "Expand all answers",
     qaCollapseAll: "Collapse all answers",
     backToTop: "Back to top",
@@ -83,8 +86,11 @@ const interactionCopy = () => isEnglish()
     copied: "已复制",
     zoom: "放大查看",
     diagramLabel: "架构图 · MERMAID",
-    lightboxHint: "滚轮缩放 · 拖拽平移 · Esc 关闭",
-    reset: "重置",
+    lightboxHint: "滚轮缩放 · 拖拽平移 · 双击适应 · Esc 关闭",
+    fitWidth: "适应全览",
+    readableSize: "清晰比例",
+    scrollHint: "可横向滚动或放大查看",
+    reset: "适应",
     qaExpandAll: "展开全部参考答案",
     qaCollapseAll: "收起全部参考答案",
     backToTop: "返回顶部",
@@ -522,8 +528,68 @@ function initCodeBlockChrome() {
 }
 
 /* ============================================================================
-   Mermaid Architectural Frame & Interactive Zoom / Pan Lightbox
+   Mermaid Architectural Frame, Smart Sizing & Interactive Zoom / Pan Lightbox
    ============================================================================ */
+
+function parseSvgNaturalSize(svg: SVGSVGElement): { width: number; height: number } | null {
+  const dataW = Number(svg.dataset.aaeVbW)
+  const dataH = Number(svg.dataset.aaeVbH)
+  if (Number.isFinite(dataW) && Number.isFinite(dataH) && dataW > 0 && dataH > 0) {
+    return { width: dataW, height: dataH }
+  }
+  const vb = (svg.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number)
+  if (vb.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0) {
+    return { width: vb[2], height: vb[3] }
+  }
+  const rect = svg.getBoundingClientRect()
+  if (rect.width > 0 && rect.height > 0) {
+    return { width: rect.width, height: rect.height }
+  }
+  return null
+}
+
+function cloneMermaidSvgForLightbox(svgElement: SVGSVGElement): SVGSVGElement {
+  const clone = svgElement.cloneNode(true) as SVGSVGElement
+  const origId = svgElement.getAttribute("id")
+  if (origId) {
+    const suffix = `lb-${Date.now().toString(36)}`
+    const newId = `${origId}-${suffix}`
+    clone.setAttribute("id", newId)
+    const escapedOrig = origId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    const idPattern = new RegExp(`#${escapedOrig}(?=[\\s,.:\\[{>+~)]|$)`, "g")
+    clone.querySelectorAll("style").forEach((styleEl) => {
+      if (styleEl.textContent) {
+        styleEl.textContent = styleEl.textContent.replace(idPattern, `#${newId}`)
+      }
+    })
+    const idMap = new Map<string, string>()
+    clone.querySelectorAll<Element>("[id]").forEach((el) => {
+      const oldChildId = el.getAttribute("id")
+      if (!oldChildId) return
+      const mapped = `${oldChildId}-${suffix}`
+      idMap.set(oldChildId, mapped)
+      el.setAttribute("id", mapped)
+    })
+    if (idMap.size > 0) {
+      const urlAttrs = ["marker-start", "marker-mid", "marker-end", "clip-path", "mask", "fill", "stroke", "filter"]
+      clone.querySelectorAll<Element>("*").forEach((el) => {
+        for (const attr of urlAttrs) {
+          const val = el.getAttribute(attr)
+          if (!val || !val.includes("url(#")) continue
+          el.setAttribute(
+            attr,
+            val.replace(/url\(#([^)]+)\)/g, (full, refId) =>
+              idMap.has(refId) ? `url(#${idMap.get(refId)})` : full,
+            ),
+          )
+        }
+      })
+    }
+  }
+  clone.removeAttribute("style")
+  clone.removeAttribute("height")
+  return clone
+}
 
 function openMermaidLightbox(svgElement: SVGSVGElement) {
   const copy = interactionCopy()
@@ -535,8 +601,10 @@ function openMermaidLightbox(svgElement: SVGSVGElement) {
     <div class="aae-mermaid-lightbox__head">
       <span>${copy.diagramLabel} · ${copy.lightboxHint}</span>
       <div class="aae-mermaid-lightbox__controls">
+        <span class="aae-mermaid-lightbox__pct" data-zoom-pct>100%</span>
         <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
-        <button type="button" data-zoom="reset">${copy.reset}</button>
+        <button type="button" data-zoom="fit">${copy.reset}</button>
+        <button type="button" data-zoom="actual">100%</button>
         <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
         <button type="button" data-zoom="close" aria-label="${copy.closePreview}">×</button>
       </div>
@@ -547,11 +615,16 @@ function openMermaidLightbox(svgElement: SVGSVGElement) {
   `
   const stage = dialog.querySelector<HTMLElement>(".aae-mermaid-lightbox__stage")!
   const canvas = dialog.querySelector<HTMLElement>(".aae-mermaid-lightbox__canvas")!
-  const clone = svgElement.cloneNode(true) as SVGSVGElement
-  clone.removeAttribute("style")
-  clone.style.minWidth = "min(76vw, 68rem)"
+  const pctEl = dialog.querySelector<HTMLElement>("[data-zoom-pct]")!
+  const natural = parseSvgNaturalSize(svgElement) ?? { width: 800, height: 480 }
+  const clone = cloneMermaidSvgForLightbox(svgElement)
+  clone.setAttribute("width", String(Math.round(natural.width)))
+  clone.setAttribute("height", String(Math.round(natural.height)))
+  clone.style.width = `${Math.round(natural.width)}px`
+  clone.style.height = `${Math.round(natural.height)}px`
   canvas.append(clone)
 
+  let fitScale = 1
   let scale = 1
   let tx = 0
   let ty = 0
@@ -560,7 +633,27 @@ function openMermaidLightbox(svgElement: SVGSVGElement) {
   let sy = 0
 
   const applyTransform = () => {
-    canvas.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`
+    canvas.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(${scale})`
+    pctEl.textContent = `${Math.round(scale * 100)}%`
+  }
+
+  const computeFitScale = () => {
+    const availW = Math.max(240, stage.clientWidth - 64)
+    const availH = Math.max(200, stage.clientHeight - 64)
+    return Math.max(0.25, Math.min(1.4, Math.min(availW / natural.width, availH / natural.height)))
+  }
+
+  const fitToStage = () => {
+    fitScale = computeFitScale()
+    scale = fitScale
+    tx = 0
+    ty = 0
+    applyTransform()
+  }
+
+  const setScale = (next: number) => {
+    scale = Math.max(0.25, Math.min(5, next))
+    applyTransform()
   }
 
   dialog.addEventListener("click", (e) => {
@@ -570,20 +663,32 @@ function openMermaidLightbox(svgElement: SVGSVGElement) {
       return
     }
     const action = target?.closest<HTMLButtonElement>("[data-zoom]")?.dataset.zoom
-    if (action === "in") { scale = Math.min(3.5, scale + 0.25); applyTransform() }
-    else if (action === "out") { scale = Math.max(0.45, scale - 0.25); applyTransform() }
-    else if (action === "reset") { scale = 1; tx = 0; ty = 0; applyTransform() }
+    if (action === "in") setScale(scale * 1.25)
+    else if (action === "out") setScale(scale / 1.25)
+    else if (action === "fit") fitToStage()
+    else if (action === "actual") { scale = 1; tx = 0; ty = 0; applyTransform() }
     else if (action === "close") dialog.close()
+  })
+
+  stage.addEventListener("dblclick", () => {
+    if (Math.abs(scale - fitScale) < 0.08) {
+      scale = Math.min(2.5, Math.max(1, fitScale * 1.65))
+      tx = 0
+      ty = 0
+      applyTransform()
+    } else {
+      fitToStage()
+    }
   })
 
   stage.addEventListener("wheel", (e) => {
     e.preventDefault()
-    const delta = e.deltaY < 0 ? 0.14 : -0.14
-    scale = Math.max(0.45, Math.min(3.5, scale + delta))
-    applyTransform()
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
+    setScale(scale * factor)
   }, { passive: false })
 
   stage.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return
     dragging = true
     sx = e.clientX - tx
     sy = e.clientY - ty
@@ -606,12 +711,66 @@ function openMermaidLightbox(svgElement: SVGSVGElement) {
 
   document.body.append(dialog)
   dialog.showModal()
+  fitToStage()
 }
 
 function initMermaidFrames() {
   const article = document.querySelector<HTMLElement>("article")
   if (!article) return
   const copy = interactionCopy()
+
+  const syncFrameLayout = (frame: HTMLElement) => {
+    const viewport = frame.querySelector<HTMLElement>("[data-aae-mermaid-viewport]")
+    const svg = frame.querySelector<SVGSVGElement>("code.mermaid > svg")
+    const modeBtn = frame.querySelector<HTMLButtonElement>("[data-aae-mermaid-mode]")
+    const hintEl = frame.querySelector<HTMLElement>("[data-aae-mermaid-hint]")
+    if (!viewport || !svg) return
+
+    const size = parseSvgNaturalSize(svg)
+    if (!size) return
+
+    const availW = Math.max(220, viewport.clientWidth - 32)
+    const fitScale = availW / size.width
+    const isUltraWide = fitScale < 0.62
+
+    if (!isUltraWide) {
+      svg.style.width = `${Math.round(Math.min(size.width, availW))}px`
+      svg.style.maxWidth = "100%"
+      svg.style.height = "auto"
+      viewport.classList.remove("is-scrollable")
+      if (modeBtn) modeBtn.hidden = true
+      if (hintEl) hintEl.hidden = true
+      return
+    }
+
+    const mode = frame.dataset.mermaidFit === "fit" ? "fit" : "readable"
+    if (mode === "fit") {
+      svg.style.width = "100%"
+      svg.style.maxWidth = `${Math.round(size.width)}px`
+      svg.style.height = "auto"
+      viewport.classList.remove("is-scrollable")
+      if (modeBtn) {
+        modeBtn.hidden = false
+        modeBtn.textContent = copy.readableSize
+      }
+      if (hintEl) hintEl.hidden = true
+    } else {
+      const readableW = Math.round(Math.min(size.width, Math.max(availW, size.width * 0.78)))
+      svg.style.width = `${readableW}px`
+      svg.style.maxWidth = "none"
+      svg.style.height = "auto"
+      viewport.classList.add("is-scrollable")
+      if (modeBtn) {
+        modeBtn.hidden = false
+        modeBtn.textContent = copy.fitWidth
+      }
+      if (hintEl) hintEl.hidden = false
+    }
+  }
+
+  const syncAllFrames = () => {
+    article.querySelectorAll<HTMLElement>(".aae-mermaid-frame").forEach(syncFrameLayout)
+  }
 
   const wrapDiagrams = () => {
     const codes = Array.from(article.querySelectorAll<HTMLElement>("pre > code.mermaid"))
@@ -621,32 +780,116 @@ function initMermaidFrames() {
       const frame = document.createElement("div")
       frame.className = "aae-mermaid-frame"
       frame.innerHTML = `
-        <div class="aae-mermaid-frame__toolbar">
-          <span class="aae-mermaid-frame__label">${copy.diagramLabel}</span>
-          <button type="button" class="aae-mermaid-zoom-btn" data-aae-mermaid-zoom>${ZOOM_SVG}<span>${copy.zoom}</span></button>
+        <div class="aae-mermaid-frame__bar">
+          <div class="aae-mermaid-frame__meta">
+            <span class="aae-mermaid-frame__label">${copy.diagramLabel}</span>
+            <span class="aae-mermaid-frame__hint" data-aae-mermaid-hint hidden>${copy.scrollHint}</span>
+          </div>
+          <div class="aae-mermaid-frame__actions">
+            <button type="button" class="aae-mermaid-mode-btn" data-aae-mermaid-mode hidden>${copy.fitWidth}</button>
+            <button type="button" class="aae-mermaid-zoom-btn" data-aae-mermaid-zoom>${ZOOM_SVG}<span>${copy.zoom}</span></button>
+          </div>
         </div>
+        <div class="aae-mermaid-frame__viewport" data-aae-mermaid-viewport></div>
       `
       pre.parentNode?.insertBefore(frame, pre)
-      frame.append(pre)
+      frame.querySelector("[data-aae-mermaid-viewport]")!.append(pre)
     }
+    syncAllFrames()
   }
 
   wrapDiagrams()
+
+  let dragViewport: HTMLElement | null = null
+  let dragStartX = 0
+  let dragStartScroll = 0
+  let suppressNextClick = false
+
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) return
+    const target = event.target as Element | null
+    const viewport = target?.closest<HTMLElement>("[data-aae-mermaid-viewport].is-scrollable")
+    if (!viewport) return
+    dragViewport = viewport
+    dragStartX = event.clientX
+    dragStartScroll = viewport.scrollLeft
+    suppressNextClick = false
+  }
+
+  const onPointerMove = (event: PointerEvent) => {
+    if (!dragViewport) return
+    const dx = event.clientX - dragStartX
+    if (Math.abs(dx) > 5) {
+      suppressNextClick = true
+      dragViewport.classList.add("is-panning")
+      dragViewport.scrollLeft = dragStartScroll - dx
+    }
+  }
+
+  const onPointerUp = () => {
+    if (!dragViewport) return
+    dragViewport.classList.remove("is-panning")
+    dragViewport = null
+  }
 
   const onMermaidClick = (event: MouseEvent) => {
     const target = event.target as Element | null
     const frame = target?.closest<HTMLElement>(".aae-mermaid-frame")
     if (!frame) return
+
+    const modeBtn = target?.closest<HTMLButtonElement>("[data-aae-mermaid-mode]")
+    if (modeBtn) {
+      frame.dataset.mermaidFit = frame.dataset.mermaidFit === "fit" ? "readable" : "fit"
+      syncFrameLayout(frame)
+      return
+    }
+
     const isZoomBtn = Boolean(target?.closest("[data-aae-mermaid-zoom]"))
-    const isSvg = Boolean(target?.closest("svg"))
-    if (!isZoomBtn && !isSvg) return
-    const svg = frame.querySelector<SVGSVGElement>("svg")
+    const isDiagramSvg = Boolean(target?.closest("code.mermaid > svg"))
+    if (!isZoomBtn && !isDiagramSvg) return
+    if (isDiagramSvg && suppressNextClick) {
+      suppressNextClick = false
+      return
+    }
+    const svg = frame.querySelector<SVGSVGElement>("code.mermaid > svg")
     if (svg) openMermaidLightbox(svg)
   }
 
+  const onMermaidRendered = () => {
+    wrapDiagrams()
+    syncAllFrames()
+  }
+
+  let resizeTimer = 0
+  const onResize = () => {
+    window.clearTimeout(resizeTimer)
+    resizeTimer = window.setTimeout(syncAllFrames, 120)
+  }
+
+  let resizeObserver: ResizeObserver | undefined
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(onResize)
+    resizeObserver.observe(article)
+  }
+
+  article.addEventListener("pointerdown", onPointerDown)
+  window.addEventListener("pointermove", onPointerMove)
+  window.addEventListener("pointerup", onPointerUp)
+  window.addEventListener("pointercancel", onPointerUp)
   article.addEventListener("click", onMermaidClick)
+  document.addEventListener("aae:mermaid-rendered", onMermaidRendered)
+  window.addEventListener("resize", onResize)
+
   window.addCleanup(() => {
+    resizeObserver?.disconnect()
+    article.removeEventListener("pointerdown", onPointerDown)
+    window.removeEventListener("pointermove", onPointerMove)
+    window.removeEventListener("pointerup", onPointerUp)
+    window.removeEventListener("pointercancel", onPointerUp)
     article.removeEventListener("click", onMermaidClick)
+    document.removeEventListener("aae:mermaid-rendered", onMermaidRendered)
+    window.removeEventListener("resize", onResize)
+    window.clearTimeout(resizeTimer)
     document.querySelector<HTMLDialogElement>(".aae-mermaid-lightbox")?.close()
   })
 }

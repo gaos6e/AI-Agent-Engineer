@@ -533,19 +533,394 @@ export function localMermaidCompiled(compiled) {
   return `${patchedBefore}${after}`
 }
 
+const MERMAID_RUNTIME_SCRIPT = `(() => {
+  const SANS_FONT = 'Inter, "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif';
+  let mermaidImport = undefined;
+  let renderQueue = Promise.resolve();
+  let renderEpoch = 0;
+
+  const getMermaidAssetUrl = () => {
+    const postscript = [...document.scripts].find((script) =>
+      script.src.split("?")[0].endsWith("/postscript.js"),
+    )?.src;
+    if (!postscript) throw new Error("Unable to resolve the same-origin Mermaid asset");
+    return new URL("static/mermaid.esm.min.mjs", new URL(".", postscript)).href;
+  };
+
+  function readMermaidSource(node) {
+    if (node.dataset.aaeMermaidSource !== undefined) return node.dataset.aaeMermaidSource;
+    let source = "";
+    const rawClipboard = node.getAttribute("data-clipboard");
+    if (rawClipboard) {
+      try {
+        const parsed = JSON.parse(rawClipboard);
+        if (typeof parsed === "string" && parsed.trim()) source = parsed;
+      } catch {
+        // Fall back to textContent
+      }
+    }
+    if (!source) source = node.textContent || "";
+    node.dataset.aaeMermaidSource = source;
+    return source;
+  }
+
+  function buildMermaidConfig(darkMode) {
+    const themeVariables = darkMode
+      ? {
+          darkMode: true,
+          background: "transparent",
+          fontFamily: SANS_FONT,
+          fontSize: "14px",
+          primaryColor: "#182032",
+          primaryTextColor: "#F1F5F9",
+          primaryBorderColor: "#52627A",
+          secondaryColor: "#1E293B",
+          secondaryTextColor: "#E2E8F0",
+          secondaryBorderColor: "#818CF8",
+          tertiaryColor: "#131926",
+          tertiaryTextColor: "#F1F5F9",
+          tertiaryBorderColor: "#334155",
+          mainBkg: "#182032",
+          nodeBorder: "#52627A",
+          nodeTextColor: "#F1F5F9",
+          textColor: "#F1F5F9",
+          lineColor: "#94A3B8",
+          arrowheadColor: "#94A3B8",
+          clusterBkg: "#121826",
+          clusterBorder: "#334155",
+          titleColor: "#F8FAFC",
+          edgeLabelBackground: "#111622",
+          labelBackgroundColor: "#111622",
+          stateLabelColor: "#F1F5F9",
+          transitionColor: "#94A3B8",
+          specialStateColor: "#818CF8",
+          innerEndBackground: "#111622",
+          compositeBackground: "#111622",
+          compositeTitleBackground: "#182032",
+          actorBkg: "#182032",
+          actorBorder: "#818CF8",
+          actorTextColor: "#F1F5F9",
+          actorLineColor: "#475569",
+          signalColor: "#94A3B8",
+          signalTextColor: "#E2E8F0",
+          labelBoxBkgColor: "#1E2547",
+          labelBoxBorderColor: "#6366F1",
+          labelTextColor: "#E0E7FF",
+          loopTextColor: "#C7D2FE",
+          noteBkgColor: "#1D2442",
+          noteBorderColor: "#6366F1",
+          noteTextColor: "#E0E7FF",
+          activationBkgColor: "#263056",
+          activationBorderColor: "#818CF8",
+          sequenceNumberColor: "#0B0E14",
+          xyChart: {
+            backgroundColor: "transparent",
+            titleColor: "#F4F7FB",
+            xAxisLabelColor: "#CBD5E1",
+            xAxisTitleColor: "#F4F7FB",
+            xAxisTickColor: "#64748B",
+            xAxisLineColor: "#94A3B8",
+            yAxisLabelColor: "#CBD5E1",
+            yAxisTitleColor: "#F4F7FB",
+            yAxisTickColor: "#64748B",
+            yAxisLineColor: "#94A3B8",
+            plotColorPalette: "#818CF8, #FB7185, #34D399, #FBBF24, #38BDF8",
+          },
+        }
+      : {
+          darkMode: false,
+          background: "transparent",
+          fontFamily: SANS_FONT,
+          fontSize: "14px",
+          primaryColor: "#FFFFFF",
+          primaryTextColor: "#111318",
+          primaryBorderColor: "#94A3B8",
+          secondaryColor: "#EEF2FF",
+          secondaryTextColor: "#1E1B4B",
+          secondaryBorderColor: "#6366F1",
+          tertiaryColor: "#F3F1EB",
+          tertiaryTextColor: "#111318",
+          tertiaryBorderColor: "#CBD5E1",
+          mainBkg: "#FFFFFF",
+          nodeBorder: "#94A3B8",
+          nodeTextColor: "#111318",
+          textColor: "#111318",
+          lineColor: "#475569",
+          arrowheadColor: "#475569",
+          clusterBkg: "#F8F7F3",
+          clusterBorder: "#CBD5E1",
+          titleColor: "#111318",
+          edgeLabelBackground: "#FAF9F6",
+          labelBackgroundColor: "#FAF9F6",
+          stateLabelColor: "#111318",
+          transitionColor: "#475569",
+          specialStateColor: "#4F46E5",
+          innerEndBackground: "#FAF9F6",
+          compositeBackground: "#FFFFFF",
+          compositeTitleBackground: "#F3F1EB",
+          actorBkg: "#FFFFFF",
+          actorBorder: "#6366F1",
+          actorTextColor: "#111318",
+          actorLineColor: "#94A3B8",
+          signalColor: "#334155",
+          signalTextColor: "#111318",
+          labelBoxBkgColor: "#EEF2FF",
+          labelBoxBorderColor: "#A5B4FC",
+          labelTextColor: "#312E81",
+          loopTextColor: "#312E81",
+          noteBkgColor: "#EEF2FF",
+          noteBorderColor: "#A5B4FC",
+          noteTextColor: "#1E1B4B",
+          activationBkgColor: "#E0E7FF",
+          activationBorderColor: "#6366F1",
+          sequenceNumberColor: "#FFFFFF",
+          xyChart: {
+            backgroundColor: "transparent",
+            titleColor: "#111318",
+            xAxisLabelColor: "#475569",
+            xAxisTitleColor: "#111318",
+            xAxisTickColor: "#94A3B8",
+            xAxisLineColor: "#64748B",
+            yAxisLabelColor: "#475569",
+            yAxisTitleColor: "#111318",
+            yAxisTickColor: "#94A3B8",
+            yAxisLineColor: "#64748B",
+            plotColorPalette: "#4F46E5, #E11D48, #059669, #D97706, #0284C7",
+          },
+        };
+
+    return {
+      startOnLoad: false,
+      securityLevel: "strict",
+      htmlLabels: false,
+      theme: "base",
+      fontFamily: SANS_FONT,
+      fontSize: 14,
+      flowchart: {
+        curve: "basis",
+        padding: 14,
+        nodeSpacing: 38,
+        rankSpacing: 44,
+        diagramPadding: 14,
+        useMaxWidth: true,
+        wrappingWidth: 220,
+        subGraphTitleMargin: { top: 8, bottom: 10 },
+      },
+      sequence: {
+        diagramMarginX: 36,
+        diagramMarginY: 16,
+        actorMargin: 44,
+        boxMargin: 10,
+        boxTextMargin: 8,
+        noteMargin: 12,
+        messageMargin: 34,
+        mirrorActors: true,
+        useMaxWidth: true,
+        actorFontFamily: SANS_FONT,
+        noteFontFamily: SANS_FONT,
+        messageFontFamily: SANS_FONT,
+        actorFontSize: 13.5,
+        noteFontSize: 13,
+        messageFontSize: 13,
+      },
+      state: {
+        dividerMargin: 10,
+        sizeUnit: 5,
+        padding: 12,
+        textHeight: 12,
+        titleShift: -15,
+        noteMargin: 12,
+        nodeSpacing: 58,
+        rankSpacing: 68,
+        useMaxWidth: true,
+      },
+      xyChart: {
+        width: 760,
+        height: 420,
+        titleFontSize: 16,
+        titlePadding: 14,
+        xAxis: { labelFontSize: 12, titleFontSize: 13 },
+        yAxis: { labelFontSize: 12, titleFontSize: 13 },
+      },
+      themeVariables,
+    };
+  }
+
+  function tightenSvgViewBox(svg) {
+    const rawVb = (svg.getAttribute("viewBox") || "").trim().split(/[\\s,]+/).map(Number);
+    let vx = rawVb.length === 4 && rawVb.every(Number.isFinite) ? rawVb[0] : 0;
+    let vy = rawVb.length === 4 && rawVb.every(Number.isFinite) ? rawVb[1] : 0;
+    let vw = rawVb.length === 4 && rawVb.every(Number.isFinite) ? rawVb[2] : 0;
+    let vh = rawVb.length === 4 && rawVb.every(Number.isFinite) ? rawVb[3] : 0;
+
+    try {
+      const root = svg.querySelector("g.root");
+      if (root && typeof root.getBBox === "function") {
+        const box = root.getBBox();
+        if (box && Number.isFinite(box.width) && Number.isFinite(box.height) && box.width > 0 && box.height > 0) {
+          let minX = box.x;
+          let minY = box.y;
+          let maxX = box.x + box.width;
+          let maxY = box.y + box.height;
+          svg.querySelectorAll(":scope > text, :scope > g > text.flowchartTitleText, :scope > g > text.statediagramTitleText").forEach((titleEl) => {
+            if (typeof titleEl.getBBox !== "function") return;
+            const tb = titleEl.getBBox();
+            if (tb && Number.isFinite(tb.width) && tb.width > 0 && tb.height > 0) {
+              minX = Math.min(minX, tb.x);
+              minY = Math.min(minY, tb.y);
+              maxX = Math.max(maxX, tb.x + tb.width);
+              maxY = Math.max(maxY, tb.y + tb.height);
+            }
+          });
+          const pad = 16;
+          vx = minX - pad;
+          vy = minY - pad;
+          vw = (maxX - minX) + pad * 2;
+          vh = (maxY - minY) + pad * 2;
+          svg.setAttribute("viewBox", \`\${vx.toFixed(2)} \${vy.toFixed(2)} \${vw.toFixed(2)} \${vh.toFixed(2)}\`);
+        }
+      } else {
+        const main = svg.querySelector("g.main");
+        if (main && typeof main.getBBox === "function" && vw > 0 && vh > 0) {
+          const mb = main.getBBox();
+          if (mb && Number.isFinite(mb.width) && mb.width > 0 && mb.height > 0) {
+            const minX = Math.min(vx, mb.x - 14);
+            const minY = Math.min(vy, mb.y - 8);
+            const maxX = Math.max(vx + vw, mb.x + mb.width + 14);
+            const maxY = Math.max(vy + vh, mb.y + mb.height + 8);
+            if (minX < vx || minY < vy || maxX > vx + vw || maxY > vy + vh) {
+              vx = minX;
+              vy = minY;
+              vw = maxX - minX;
+              vh = maxY - minY;
+              svg.setAttribute("viewBox", \`\${vx.toFixed(2)} \${vy.toFixed(2)} \${vw.toFixed(2)} \${vh.toFixed(2)}\`);
+            }
+          }
+        }
+      }
+    } catch {
+      // Keep Mermaid's computed viewBox if getBBox is unavailable
+    }
+
+    if (vw > 0 && vh > 0) {
+      svg.dataset.aaeVbW = String(Math.round(vw * 100) / 100);
+      svg.dataset.aaeVbH = String(Math.round(vh * 100) / 100);
+    }
+    svg.removeAttribute("height");
+    svg.style.removeProperty("max-width");
+    if (!svg.getAttribute("role")) svg.setAttribute("role", "img");
+  }
+
+  function cleanupLegacyControls(node) {
+    const pre = node.parentElement;
+    if (!pre || pre.tagName !== "PRE") return;
+    pre.querySelectorAll(":scope > .expand-button, :scope > #mermaid-container").forEach((el) => el.remove());
+  }
+
+  async function renderAll(epoch, darkOverride) {
+    if (epoch !== renderEpoch) return;
+    const center = document.querySelector(".center");
+    if (!center) return;
+    const nodes = Array.from(center.querySelectorAll("code.mermaid"));
+    if (nodes.length === 0) return;
+
+    for (const node of nodes) {
+      readMermaidSource(node);
+      cleanupLegacyControls(node);
+    }
+
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((resolve) => window.setTimeout(resolve, 450)),
+      ]);
+    }
+    if (epoch !== renderEpoch) return;
+
+    mermaidImport ||= await import(getMermaidAssetUrl());
+    if (epoch !== renderEpoch) return;
+    const mermaid = mermaidImport.default;
+    const darkMode = typeof darkOverride === "boolean"
+      ? darkOverride
+      : document.documentElement.getAttribute("saved-theme") === "dark";
+
+    mermaid.initialize(buildMermaidConfig(darkMode));
+
+    for (const node of nodes) {
+      if (epoch !== renderEpoch) return;
+      if (!node.isConnected) continue;
+      const oldText = readMermaidSource(node);
+      node.removeAttribute("data-processed");
+      node.removeAttribute("data-aae-mermaid-error");
+      node.textContent = oldText;
+      try {
+        await mermaid.run({ nodes: [node] });
+        const svg = node.querySelector("svg");
+        if (svg) tightenSvgViewBox(svg);
+      } catch {
+        node.textContent = oldText;
+        node.dataset.aaeMermaidError = "true";
+      }
+    }
+
+    if (epoch === renderEpoch) {
+      document.dispatchEvent(new CustomEvent("aae:mermaid-rendered"));
+    }
+  }
+
+  function scheduleRender(darkOverride) {
+    const epoch = ++renderEpoch;
+    renderQueue = renderQueue
+      .catch(() => {})
+      .then(() => Promise.resolve())
+      .then(() => renderAll(epoch, darkOverride));
+  }
+
+  document.addEventListener("nav", () => scheduleRender());
+  document.addEventListener("render", () => scheduleRender());
+  document.addEventListener("themechange", (event) => {
+    const detailTheme = event && event.detail && event.detail.theme;
+    scheduleRender(detailTheme ? detailTheme === "dark" : undefined);
+  });
+})();
+`
+
+export function buildMermaidRuntimeScript() {
+  return MERMAID_RUNTIME_SCRIPT
+}
+
+export function replaceMermaidCompiledRuntime(compiled) {
+  const scriptMarker = "// src/scripts/mermaid.inline.ts"
+  const styleMarker = "// src/styles/mermaid.inline.scss"
+  const markerIndex = compiled.indexOf(scriptMarker)
+  const declarationIndex = compiled.indexOf("var mermaid_inline_default =", markerIndex)
+  const nextMarkerIndex = compiled.indexOf(styleMarker, declarationIndex)
+  if (markerIndex < 0 || declarationIndex < 0 || nextMarkerIndex < 0) {
+    throw new Error("Unable to locate the Quartz Mermaid runtime for replacement")
+  }
+  const patched = `${compiled.slice(0, declarationIndex)}var mermaid_inline_default = ${JSON.stringify(MERMAID_RUNTIME_SCRIPT)};\n\n${compiled.slice(nextMarkerIndex)}`
+  const section = patched.slice(markerIndex, patched.indexOf(styleMarker, markerIndex))
+  if (!section.includes("node.textContent = oldText;") ||
+      !section.includes('securityLevel: \\"strict\\"') ||
+      !section.includes("htmlLabels: false") ||
+      !section.includes("static/mermaid.esm.min.mjs") ||
+      section.includes(QUARTZ_MERMAID_REMOTE_URL) ||
+      section.includes("node.innerHTML = oldText;")) {
+    throw new Error("Unable to verify replaced compiled Mermaid runtime")
+  }
+  return patched
+}
+
 async function patchMermaidSecurity(pluginLock) {
   const pluginDirectory = path.join(RUNTIME_ROOT, ".quartz", "plugins", "obsidian-flavored-markdown")
   const sourceTarget = path.join(pluginDirectory, "src", "scripts", "mermaid.inline.ts")
   const compiledTarget = path.join(pluginDirectory, "dist", "index.js")
   const marker = path.join(RUNTIME_ROOT, ".aae-mermaid-security-ready")
-  const patchVersion = `${pluginLock.plugins["obsidian-flavored-markdown"].commit}:security-v2-local-mermaid`
+  const patchVersion = `${pluginLock.plugins["obsidian-flavored-markdown"].commit}:security-v3-editorial-mermaid`
 
-  let source = await readFile(sourceTarget, "utf8")
-  const originalSource = source
-  source = localMermaidSource(secureMermaidSource(source))
-  if (source !== originalSource) await writeFile(sourceTarget, source, "utf8")
+  await writeFile(sourceTarget, MERMAID_RUNTIME_SCRIPT, "utf8")
 
-  const compiled = localMermaidCompiled(secureMermaidCompiled(await readFile(compiledTarget, "utf8")))
+  const compiled = replaceMermaidCompiledRuntime(await readFile(compiledTarget, "utf8"))
   await writeFile(compiledTarget, compiled, "utf8")
   await writeFile(marker, `${patchVersion}\n`, "utf8")
 }

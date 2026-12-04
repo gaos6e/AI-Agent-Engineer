@@ -46,10 +46,12 @@ import {
   structuredContentRoots,
 } from "../config/content-layout.mjs"
 import {
+  buildMermaidRuntimeScript,
   localMermaidCompiled,
   localMermaidSource,
   localKatexResources,
   removeMermaidCdnPreconnect,
+  replaceMermaidCompiledRuntime,
   secureMermaidCompiled,
   secureMermaidSource,
   woff2OnlyKatexCss,
@@ -310,6 +312,40 @@ test("Mermaid loads the pinned same-origin module instead of a CDN", () => {
   assert.match(compiled, /Unable to resolve the same-origin Mermaid asset/)
   assert.doesNotMatch(compiled, /cdnjs\.cloudflare\.com/)
   assert.equal(localMermaidCompiled(compiled), compiled)
+})
+
+test("Upgraded Mermaid runtime enforces strict security, SVG text labels, tight viewBox, and safe lightbox scoping", () => {
+  const script = buildMermaidRuntimeScript()
+  assert.doesNotThrow(() => new Function(script))
+  assert.match(script, /node\.textContent = oldText;/)
+  assert.doesNotMatch(script, /node\.innerHTML = oldText;/)
+  assert.match(script, /securityLevel:\s*"strict"/)
+  assert.match(script, /htmlLabels:\s*false/)
+  assert.match(script, /static\/mermaid\.esm\.min\.mjs/)
+  assert.doesNotMatch(script, /cdnjs\.cloudflare\.com/)
+  assert.doesNotMatch(script, /registerEscapeHandler/)
+  assert.match(script, /tightenSvgViewBox/)
+  assert.match(script, /plotColorPalette/)
+  assert.match(script, /aae:mermaid-rendered/)
+
+  const compiled = replaceMermaidCompiledRuntime([
+    "// src/scripts/mermaid.inline.ts",
+    'var mermaid_inline_default = "legacy";',
+    "// src/styles/mermaid.inline.scss",
+    "var css = true;",
+  ].join("\n"))
+  assert.match(compiled, /htmlLabels: false/)
+  assert.match(compiled, /static\/mermaid\.esm\.min\.mjs/)
+  assert.doesNotMatch(compiled, /cdnjs\.cloudflare\.com/)
+  assert.equal(replaceMermaidCompiledRuntime(compiled), compiled)
+
+  const enhancements = readFileSync(
+    new URL("../overlay/quartz/components/scripts/site-enhancements.inline.ts", import.meta.url),
+    "utf8",
+  )
+  assert.match(enhancements, /frame\.querySelector<SVGSVGElement>\("code\.mermaid > svg"\)/)
+  assert.doesNotMatch(enhancements, /frame\.querySelector<SVGSVGElement>\("svg"\)/)
+  assert.match(enhancements, /cloneMermaidSvgForLightbox/)
 })
 
 test("Quartz head drops the obsolete Mermaid cdnjs preconnect", () => {
