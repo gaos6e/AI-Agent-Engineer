@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/HKUDS/nanobot",
+  "distribution": "nanobot-ai",
+  "version": "0.3.5",
+  "tag": "v0.3.5",
+  "tag_object": "b9857d7455e75bea5ca5d124fedc7ab00aa31c70",
+  "commit": "1bb712d3488915ca4ed9ccc1a93067ff722f5ab9",
+  "release_published_at": "2026-09-15T19:05:37Z",
+  "checked_on": "2026-10-01",
+  "release_api": "https://api.github.com/repos/HKUDS/nanobot/releases/latest",
+  "pypi_api": "https://pypi.org/pypi/nanobot-ai/json",
+  "archive_url": "https://codeload.github.com/HKUDS/nanobot/zip/refs/tags/v0.3.5",
+  "archive_sha256": "782d56ce782cbab8ed4a265947006cd795f41b61fed6b728efdd83c0c532e93b",
+  "source_sha256": {
+    "pyproject.toml": "c1f1da7798576c35afa617a2d2b0dfa20ebabfff1bee0808091ad32a2ce38d52",
+    "nanobot/agent/loop.py": "658468c8ae5eb4111e2227b8c5ab69b97f13828996966bcc9834050d9036a307",
+    "nanobot/agent/runner.py": "72ecdd211827762f098da376b85f79f5722d6b506bf7935ce6b418c814864662",
+    "nanobot/agent/context.py": "a868f85bc37f17e954cbf1579538282e3e19b0008db949fba2af463ea618dbed",
+    "nanobot/agent/tools/registry.py": "257b8cc7f80d0538d281495f88cdd45c221fad11c618f1124a4adbf972e5da4f",
+    "nanobot/providers/base.py": "4bd67d781135690083ce4fb7a366ff16d7254b6e5c23e8d30a7e25780f8eb760",
+    "nanobot/session/manager.py": "24fc4a1c8744072e27e5ba9fe56dc2d16775d9fa26aca9e5157c084c4b419d68",
+    "nanobot/config/schema.py": "e852767667b741494888321adfc719e9f2913748a92680dce93256f1b35ec544",
+    "LICENSE": "f69260cd9a0a4e074c3d5e7140989303042fa3626a7564d9bb6893043e0d4fce"
+  }
+}

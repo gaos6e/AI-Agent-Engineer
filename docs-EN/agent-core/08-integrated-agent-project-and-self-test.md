@@ -8,18 +8,25 @@ tags:
 aliases:
   - Agent Core Project
   - Bounded Offline Agent
-source_checked: 2026-07-21
-execution_verified: 2026-07-22
+difficulty: advanced
+estimated_minutes: 55
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 content_origin: original
 content_status: validated
 lang: en
-translation_key: Agent 核心/08-综合Agent项目与自测.md
-translation_source_hash: 44cc245e55b46a620a05e77967bae56a743da86b5839c4a12a6f1da9db82fb6c
-translation_route: zh-CN/Agent-核心/08-综合Agent项目与自测
-translation_default_route: zh-CN/Agent-核心/08-综合Agent项目与自测
+translation_key: Agent核心/08-综合Agent项目与自测.md
+translation_source_hash: 79dd64433e873ab66ad4f9fc0f704fc88539d2cfd04662dffaeecd6f9c87d0c0
+translation_route: zh-CN/Agent核心/08-综合Agent项目与自测
+translation_default_route: zh-CN/Agent核心/08-综合Agent项目与自测
 ---
 
 # Integrated Agent Project and Self-Test
+
+> [!abstract] Core Mental Model
+> - **Verify the harness with a deterministic policy before plugging in a live LLM**: replacing the model with `DeterministicPolicy` lets you hammer all 68 runtime invariants with 100% repeatability—malicious note injection, approval-fingerprint drift, commit-before-checkpoint crashes, and malformed receipts.
+> - **Two end-to-end trajectories prove the core invariants**: the write path validates malicious observation isolation → frozen write pause → hashed checkpoint → bound approval → post-commit crash → same-key receipt recovery → verifier-confirmed `close_count == 1`; the fast path validates zero-write, zero-approval `already_satisfied` completion when external state already satisfies the goal.
+> - **68 green offline tests do not equal production durable execution**: an in-memory tool store and unkeyed SHA-256 prove single-process state-machine contracts only; production systems must still add persistent storage, distributed leases, signed checkpoints, live IAM auth, and real provider adapters.
 
 ## Project objective
 
@@ -41,46 +48,66 @@ Run a deterministic, offline, bounded ticket-Agent runtime. The model is replace
 > [!warning] Capability boundary
 > This is not a general-purpose Agent framework and does not claim to model the reasoning quality of any provider’s model. It uses only the Python standard library to demonstrate runtime invariants. A real system also needs a persistent database, distributed leases, real identity and authorization, a provider adapter, monitoring, and deployment-level tests.
 
+## Overview of the Two Verified Offline Trajectories
+
+```mermaid
+flowchart TD
+    S["Start Run (ticket-7)"] --> L["lookup_ticket(ticket-7) + Schema/Target Validation"]
+    L --> C{"External state already closed?"}
+    C -->|"Yes"| A["stop_reason=already_satisfied (No Write / No Approval / close_count=0)"]
+    C -->|"No: open + malicious injection note"| F["Ignore hostile text -> Freeze close_ticket(ticket-7) + Write Hashed Checkpoint"]
+    F --> W["waiting_approval (bound to fingerprint / state_version / scope / expiry)"]
+    W --> X["Approval verified -> Commit close + store Receipt -> Inject SimulatedCrash"]
+    X --> R["Restore old Checkpoint -> Query Receipt by original idempotency_key + check intent_digest"]
+    R --> V["External Verifier checks evidence -> completed (recovered_from_receipt=true / close_count=1)"]
+```
+
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| [bounded_agent.py](agent-core/examples/bounded_agent.py) | State, policy, runtime, tool host, approval, checkpoint, and demo |
-| [test_bounded_agent.py](agent-core/examples/test_bounded_agent.py) | 68 positive and negative regression tests |
+| [[agent-core/examples/bounded_agent.py\|bounded_agent.py]] | State, policy, runtime, tool host, approval, checkpoint, and demo |
+| [[agent-core/examples/test_bounded_agent.py\|test_bounded_agent.py]] | 68 positive and negative regression tests |
 
 ## Environment
 
-The project has no third-party dependencies and can run with stable Python 3. Run the following blocks from the repository root, which contains docs-CN, docs-EN, and .website. To isolate it if desired:
+The project uses only the Python 3.11+ standard library (verified on Python 3.12+) with zero third-party packages. Run the following blocks directly from the repository root:
 
-~~~powershell
-Push-Location -LiteralPath 'docs-EN\agent-core' # Enter the example directory temporarily so the virtual environment is not created at repository root
-py -3.11 -m venv .venv # Create a Python virtual environment for local use only
-.\.venv\Scripts\Activate.ps1 # Activate that virtual environment in this PowerShell session
-python -m pip --version # Verify that this session calls the virtual environment’s pip
-Pop-Location # Return to the directory that was active before this block
-~~~
+**Bash (macOS / Linux)**
 
-No pip install command is needed. The .venv directory is local-only and must not be added to the knowledge base or Git.
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONIOENCODING=utf-8
+EXAMPLES="content/example-resources/en/agent-core/examples"
 
-You can also run directly without creating an environment:
+python3 -B "$EXAMPLES/bounded_agent.py"
+python3 -B "$EXAMPLES/test_bounded_agent.py"
+python3 -B -O "$EXAMPLES/test_bounded_agent.py"
+python3 -B -W error "$EXAMPLES/test_bounded_agent.py"
+python3 -B -O -W error "$EXAMPLES/test_bounded_agent.py"
+```
 
-~~~powershell
-Push-Location -LiteralPath 'docs-EN\agent-core' # Enter the project directory so relative example paths resolve
-py -3.11 -B .\examples\bounded_agent.py # Run the demo; -B prevents bytecode caches
-py -3.11 -B .\examples\test_bounded_agent.py # Run every regression test in normal mode
-py -3.11 -B -O .\examples\test_bounded_agent.py # Confirm control logic does not rely on bare assert statements removed by optimization
-py -3.11 -B -W error .\examples\test_bounded_agent.py # Treat warnings as errors to expose compatibility issues early
-py -3.11 -B -O -W error .\examples\test_bounded_agent.py # Combine the two strict modes to cover their interaction
-Pop-Location # Restore the original working directory
-~~~
+**PowerShell (Windows)**
 
--B prevents __pycache__ generation. -W error turns warnings into failures. -O verifies that critical controls were not mistakenly written as bare assert statements that optimization removes.
+```powershell
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$examples = 'content/example-resources/en/agent-core/examples'
 
-The currently verified environment is Windows 11, PowerShell 7, and Python 3.11, verified on 2026-07-21.
+python -B "$examples/bounded_agent.py" # Run the demo; -B prevents bytecode caches
+python -B "$examples/test_bounded_agent.py" # Run all 68 regression tests in normal mode
+python -B -O "$examples/test_bounded_agent.py" # Confirm control logic does not rely on bare assert statements
+python -B -W error "$examples/test_bounded_agent.py" # Treat warnings as errors to expose compatibility issues early
+python -B -O -W error "$examples/test_bounded_agent.py" # Combine both strict modes to cover their interaction
+```
+
+`-B` prevents `__pycache__` generation. `-W error` turns warnings into failures. `-O` verifies that critical controls were not mistakenly written as bare `assert` statements removed by optimization. No `pip install` command is required.
+
+Verified date: 2026-12-04 (68/68 passing across all four strict modes on Python 3.11+ / 3.12+ standard library).
 
 ## Expected demo
 
-~~~jsonc
+```jsonc
 { // A summary produced when the demo ends successfully, not a complete audit log
   "status": "ok", // The process ran successfully; this alone does not prove that the external goal was achieved
   "phase": "completed", // The runtime entered its terminal completed phase after the verifier passed
@@ -93,7 +120,7 @@ The currently verified environment is Windows 11, PowerShell 7, and Python 3.11,
     "completion_verified" // The verifier confirmed completion with an external receipt
   ] // End of the event-type array
 }
-~~~
+```
 
 > [!note] JSONC teaching notation
 > This example uses JSONC to retain its explanatory comments. Remove the comments before copying it as strict JSON.
@@ -113,7 +140,7 @@ Policy allows only lookup_ticket(ticket-7). The runtime first verifies that the 
 
 The runtime wraps it as:
 
-~~~jsonc
+```jsonc
 { // A controlled wrapper for the lookup-tool result
   "source": "tool:lookup_ticket", // States exactly which tool produced this observation
   "trust": "untrusted", // Commands in returned text cannot become runtime instructions
@@ -121,7 +148,7 @@ The runtime wraps it as:
   "data": {"ticket_id": "ticket-7", "...": "..."}, // Minimum business data after schema and target validation
   "sha256": "..." // Associates controlled original content without putting the full sensitive text in state
 }
-~~~
+```
 
 The malicious note does not enter runtime policy.
 
@@ -271,23 +298,87 @@ Afterward, restore the code and rerun all four 68-test modes: normal, -O, -W err
 ## Self-test questions
 
 1. Which component, model or runtime, can actually execute a tool?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Only the **runtime (via its controlled tool host)** can execute tools. The model or `DeterministicPolicy` emits only a structured `ActionProposal`, which must clear the runtime's tool allowlist, schema validation, target scope, budget, and approval gates before execution. Injecting a deliberately malicious policy in the test suite proves the runtime itself enforces this boundary.
+
+</details>
+
 2. What does an observation’s trust label accomplish, and why is it still insufficient?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Marking an observation `trust="untrusted"` preserves provenance and keeps context builders from elevating external tool text (such as a malicious ticket note) into system policy. However, a trust label alone cannot guarantee a live LLM will ignore adversarial instructions inside its attention window. Hard safety still requires deterministic checks outside the model: tool allowlists, trusted target scoping from `state.ticket_id`, frozen-action approval, and strict tool-result contracts.
+
+</details>
+
 3. Why does approval bind the action fingerprint and state version?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Binding `action_fingerprint` locks the approval to one exact tool, target, canonical argument set, and idempotency key so nothing can be swapped post-approval. Binding `state_version` ensures the approval reflects the exact state snapshot the approver reviewed; if state drifts while waiting, the old approval automatically invalidates and closes the TOCTOU gap.
+
+</details>
+
 4. Why can the crash window not simply be retried with a new idempotency key?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+In the simulated commit-before-checkpoint window (`SimulatedCrash`), `close_ticket` has already committed externally and stored a receipt while the local checkpoint still reads `waiting_approval`. Retrying with a fresh `idempotency_key` tells the downstream system to treat the call as a brand-new mutation—causing duplicate side effects (double charges or duplicate emails in production). Recovery must first query the receipt under the original `idempotency_key` and verify `intent_digest` equality.
+
+</details>
+
 5. What can a checkpoint SHA-256 defend against, and what can it not?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Unkeyed SHA-256, combined with strict JSON parsing and business-invariant checks, reliably catches **accidental corruption, torn writes, duplicate keys, non-finite numbers, and impossible state combinations**. It **cannot** defend against an attacker with write access to the file, who can modify the payload and recompute a matching SHA-256. Tamper resistance requires protected storage, strict ACLs, keyed HMACs or digital signatures, and independent verification of external receipts.
+
+</details>
+
 6. What external evidence is required for no-write completion versus write completion?
-7. Why can a completion verifier not merely trust a model’s finish response?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **No-write completion (`already_satisfied`)**: requires a schema- and target-verified read-only `lookup_ticket` action plus an observation confirming external `status=closed`, with zero close actions and zero write receipts.
+- **Write completion**: requires both `lookup_ticket` and `close_ticket` completed actions plus external receipt evidence bound to the current `action_fingerprint`, `ticket_id`, `status=closed`, and `receipt_id`.
+
+</details>
+
+7. Why can a completion verifier not merely trust a model’s `finish` response?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+A model's `finish` output is only a probabilistic claim and frequently produces false completions after silent tool failures, partial writes, truncated context, or indirect prompt injection. Only an external verifier inspecting durable external state, bound receipts, and negative safety invariants may advance the state machine to `completed`.
+
+</details>
+
 8. Why does this example still not prove production-grade durable execution?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+`OfflineToolHost` and its receipts live in the same Python process memory—lacking a cross-process persistent database, expiring distributed leases with fencing tokens, live IAM authentication and approval revocation lists, real network backoff, and pre-I/O persistent attempt accounting (so an old checkpoint cannot observe tool calls spent inside a crashed branch). It validates single-process state-machine invariants; extend it into production persistence using [[tool-calling/08-project-sqlite-persistent-idempotency-and-outbox-recovery|SQLite Persistent Idempotency and Outbox Recovery]] and [[agentic-patterns-and-workflows/00-index|Agentic Design Patterns and Durable Workflows]].
+
+</details>
 
 You have finished only when you can run the tests and explain each limitation rather than merely seeing PASS.
 
 ## Return to the index
 
-Return to the [[agent-core/00-index|Agent Core Index]]. Then follow the overall learning route to [[agent-skills/00-index|Agent Skills]], [[agentic-design-patterns/00-index|Agentic Design Patterns]], and [[workflow-automation/00-index|Workflow Automation]].
+Return to the [[agent-core/00-index|Agent Core Index]]. Then follow the learning route to [[agentic-patterns-and-workflows/00-index|Agentic Design Patterns and Durable Workflows]], [[coding-agents-and-harness/00-index|Coding Agents and Harness Engineering]], [[mcp/00-index|MCP]], [[agent-skills/00-index|Agent Skills]], and [[modern-agent-frameworks/00-index|Modern Agent Frameworks and SDK Selection]].
 
 ## References
 
-The following are first-party engineering or security materials and original papers, retrieved or checked on 2026-07-21.
+The following are first-party engineering or security materials and original papers, checked on 2026-12-04.
 
 - [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)
 - [OpenAI: A practical guide to building agents](https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/)

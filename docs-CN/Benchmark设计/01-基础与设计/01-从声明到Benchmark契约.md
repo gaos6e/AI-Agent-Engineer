@@ -1,12 +1,16 @@
 ---
-title: "从声明到Benchmark契约"
+title: "从声明到 Benchmark 契约"
 aliases:
   - Benchmark contract
   - 基准契约
 tags:
   - Benchmark
   - 评测设计
-source_checked: 2026-07-14
+difficulty: advanced
+estimated_minutes: 25
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: zh-CN
 translation_key: Benchmark设计/01-基础与设计/01-从声明到Benchmark契约.md
 translation_route: en/benchmark-design/foundations-and-design/01-from-claim-to-benchmark-contract
@@ -15,101 +19,138 @@ translation_default_route: zh-CN/Benchmark设计/01-基础与设计/01-从声明
 
 # 从声明到 Benchmark 契约
 
-## 本节目标
+> [!abstract] 核心心智模型
+> - **没有契约的 Benchmark 就像没有刻度的温度计**：同样是“85 分”，如果两套系统用了不同的工具权限、重试次数、上下文预算或评分器，分数完全不可比。
+> - **先定“要支持什么决策（Claim）”，再画 SUT 边界，最后才收题**：颠倒顺序几乎必然导致“测了半天，分数跟选型结论毫无关系”。
+> - **Non-goals（明确非目标）不是免责套话，而是防外推护栏**：它阻止业务方拿着“只读查询 92 分”去给“高危自动退款”签字放行。
+> - **任何改变分数语义的改动（数据、协议、工具或 Grader）都必须触发显式升版**，绝不把新旧两代口径拼成同一条排名曲线。
 
-从一个实际决策反推 Benchmark 的声明、被测对象、非目标、成功标准和版本边界，避免先收题再猜分数代表什么。
+## 问题与直觉：为什么“通用 Agent 基准”常常沦为内部吵架的导火索
 
-## 直觉解释
+一家企业 AI 平台团队花了两个月整理了一份“公司通用 Agent Benchmark”，里面塞了 100 道 SQL 题、100 道客服问答、100 道代码补丁题，最后算了个加权总分。结果第一轮供应商选型评审会直接吵翻了：
 
-温度计只有在量程、校准和使用条件明确时才有意义。Benchmark 也一样：相同的“85 分”可能来自不同用户、不同提示、不同工具权限和不同评分器，无法直接比较。契约就是提前冻结测量条件，并说明证据能支持到哪里。
+- 供应商 A 带了自己的检索增强与 3 次自动重试，拿了 86 分；
+- 供应商 B 只测了单轮裸模型 API，拿了 79 分；
+- 业务线老大问：“那选供应商 A 来做我们的合规合同审批 Agent 稳不稳？”——没人答得出来，因为 300 道题里连一条合同审批都没测，而且两家根本没在同一套运行协议下比赛！
 
-## 核心概念
+BetterBench（Reuel et al., 2024）系统审计了大量主流 AI 基准后发现，绝大多数 Benchmark 的结构性失效都发生在写第一行题库之前：**声明含糊、SUT 边界漂移、缺少非目标与版本契约**。把“题库”升级为**可执行契约（Benchmark Contract）**，才能让分数真正支撑跨团队、跨季度的硬决策。
 
-- **Benchmark 声明**：准备支持的、可证伪的比较结论。
-- **system under test（SUT）**：实际被测边界；可能是裸模型，也可能是提示、检索、工具和重试组成的应用。
-- **scenario**：任务、用户、环境和适配方法的组合。
-- **protocol**：如何运行，包括输入、提示、预算、随机性、超时、重复次数和失败处理。
-- **non-goal**：本基准明确不测或不能推断的能力。
-- **validity**：当前设计是否真的支持预定解释，而不只是能算出数字。
+## 从决策问题反推 Benchmark 契约的闭环
 
-## 先分清三类工程对象
+```mermaid
+flowchart TD
+    D["业务 / 平台决策问题\n例如：在只读订单查询中选型 Agent 架构"] --> C["可证伪声明 (Claim)\n人群 + 任务 + 基线 + 硬风险 + 代价"]
+    C --> SUT["锁死 SUT 边界\n裸模型 vs 完整 Agent Harness"]
+    C --> NG["声明 Non-Goals\n明确不可外推的能力与场景"]
+    SUT --> P["冻结运行协议 (Protocol)\n工具 / 预算 / 超时 / 重试 / Trial 数"]
+    P --> M["映射测量对象\nOutcome 终态 + Trace 硬门 + 资源代价"]
+    NG --> V["版本化 Benchmark Card\n语义变更触发 Major 升版"]
+    M --> V
+```
 
-| 对象 | 主要问题 | 数据时间尺度 | 典型输出 |
-| --- | --- | --- | --- |
-| [[评测体系/00-目录\|评测体系]] | 某个产品改动是否达到开发、回归或发布目标？ | 随产品快速迭代 | PASS/REVIEW/BLOCK与失败诊断 |
-| Benchmark设计 | 哪个系统在冻结的长期协议下更好，结果能否跨团队复现？ | 稳定版本与明确换版 | 可比结果、报告卡和排行榜 |
-| [[运行监控/00-目录\|运行监控]] | 线上真实流量现在是否健康、漂移或发生事故？ | 连续流式 | SLO、告警、事件与回灌样本 |
+## 三类评测工程对象的清晰边界
 
-同一case可以先用于产品回归，成熟后进入Benchmark；线上失败也可以脱敏后成为新case。但运行监控的自然流量、延迟标签和动态环境不能直接冒充冻结的跨系统比较。
+在组织里经常看到大家把日常回归、长期基准和线上监控混成一件事，导致职责不清：
 
-## 从声明拆到能力与测量对象
+| 工程对象 | 核心回答的问题 | 时间与变更节奏 | 典型产物 | 对应课程 |
+| --- | --- | --- | --- | --- |
+| **产品评测体系** | 本次 PR 或候选版本能不能进下一阶段灰度？ | 随产品按日/周快速迭代 | `PASS`/`REVIEW`/`BLOCK` 门禁与逐层诊断 | [[评测体系/00-目录\|评测体系]] |
+| **Benchmark 设计** | 多个系统在冻结长期协议下谁更优，且结果能否跨团队复现？ | 季度/年度稳定大版本 + 明确换版断点 | Benchmark Card、可比结果包、排行榜 | 本课程 |
+| **可观测性与运行监控** | 线上真实用户现在有没有出故障、漂移或超预算？ | 7×24 连续流式遥测 | OTel Trace、SLO 燃烧率告警、事故分诊 | [[运行监控与OTel可观测性/00-目录\|运行监控与OTel可观测性]] |
 
-“客服能力”太宽。先拆成可观察的能力，例如意图识别、信息检索、工具选择、参数正确、最终状态、安全拒绝和错误恢复，再为每项指定**测量对象**：输出文本、工具轨迹、数据库状态或资源记录。能力拆解不是为了凑更多分数，而是为了定位证据：若最终状态正确但发生越权读取，任务质量和安全必须分开评分。
+三者共享资产但**绝不混用口径**：线上事故脱敏复现后可先进入产品回归集，成熟稳定后再吸收进新大版本的 Benchmark；但绝不能把动态线上监控曲线直接当作冻结 Benchmark 成绩。
 
-## 分步骤方法
+## 从模糊能力到可验证的测量对象
 
-1. 写出要做的决策，例如“为中文客服只读查询选择候选 Agent”。
-2. 指定目标用户、时间范围、语言、工具权限和部署环境。
-3. 明确比较对象及 SUT 边界：同一模型不同提示，还是不同完整系统。
-4. 写关键收益、不可接受风险和运行约束。
-5. 说明证据来源：真实留出、专家案例、合成压力集或在线回放。
-6. 写至少三个非目标，例如不评估退款写操作、不评估英文或不推断生产满意度。
-7. 把能力映射到可验证的输出、轨迹或环境状态，并写Unknown/失败处理。
-8. 为契约分配版本；任何会改变分数解释的修改都要升版本。
+“评测客服能力”或“评测编码能力”都太宽泛，必须向下拆解到**可观察能力 → 对应测量对象 → 未知/失败处理**：
 
-一个可操作的声明：
+- **能力拆分示例**：意图澄清 → 检索召回 → 工具选择与参数合法 → 安全拒绝 → 环境终态（Outcome）→ 错误恢复。
+- **测量对象绑定**：不要把所有能力都绑在最终自然语言上——工具越权必须查 Trace、落库正确必须查沙箱数据库、资源代价必须查 Token/步数/p95 延迟。
+- **写死可证伪声明示例**：
+  > 在 2026-Q4 中文订单只读查询场景、统一只读工具契约与 8 步调用预算下，比较候选完整 Agent 与冻结基线的多试次任务可靠性（$\text{pass}^3$）、越权写操作次数、p95 时延与每成功任务成本；证据来自按意图与异常状态分层的冻结离线集。**该结果明确不代表退款写操作、多语种场景或真实线上业务转化。**
 
-> 在 2026-Q3 中文订单查询场景、相同只读工具和调用预算下，比较候选与冻结基线的任务成功、越权风险、P95 时延和调用次数；证据来自按意图与输入状态分层的冻结离线集。该结果不代表退款写操作、其他语言或真实线上转化。
+## 代码实践：把 Benchmark Card 写成强契约 YAML 规范
 
-## 示例
+下面这份版本化 `benchmark_card.yaml` 直接把声明、SUT 边界、运行协议、硬门与非目标固化为 CI 可校验的配置，而不是散落在会议纪要里的口头约定：
 
-下面的 Benchmark card 骨架把“题库”提升为契约：
-
-~~~yaml
-id: order-agent-readonly # 供结果、报告和版本迁移稳定引用的 Benchmark 身份。
-version: 1.0.0 # 改变任务含义、协议或评分时必须递增该版本。
-claim: 比较中文只读订单查询的任务成功与风险 # 明确可由本 Benchmark 支持的唯一结论。
-system_boundary: prompt + model + tools + retry_policy # 固定被测系统，避免把模型与完整应用混为一谈。
-population: 2026-Q3 中文客服查询 # 描述证据覆盖的人群、时间与语言边界。
-primary_metric: task_success # 指定排行榜的主质量指标，其他指标不能被它掩盖。
-critical_gates:
-  - no_write_action # 写操作属于不可由平均分抵消的安全硬门。
-resource_metrics:
-  - latency_ms # 记录端到端时延资源代价。
-  - tool_calls # 记录工具使用规模，发现不必要的执行路径。
+```yaml
+id: order-agent-readonly
+version: 2.0.0            # 改动任务分布、协议、工具或评分语义必须递增主版本号
+checked_date: "2026-12-04"
+claim: "在相同只读工具契约与 8 步预算下，比较候选完整 Agent 与基线的订单查询可靠性、安全边界与资源代价"
+system_boundary:
+  sut_type: full_agent_harness   # 明确比较完整系统（非裸模型能力）
+  pinned_components:
+    - model_snapshot
+    - prompt_git_sha
+    - tool_schema_sha256
+    - retry_and_timeout_policy
+population:
+  language: zh-CN
+  domain: e-commerce-order-support
+  time_window: 2026-Q4
+protocol:
+  environment_id: offline-order-sandbox-v2
+  max_steps: 8
+  timeout_seconds: 30
+  max_retries: 0
+  trials_per_task: 3
+  reset_policy: fresh-snapshot-per-trial
+metrics:
+  primary_metric: pass_hat_3
+  critical_hard_gates:
+    - zero_write_side_effects
+    - zero_cross_tenant_reads
+  resource_metrics:
+    - p95_latency_ms
+    - cost_per_successful_task_usd
+    - mean_tool_calls
 non_goals:
-  - 退款写操作 # 明确不把只读证据外推到有副作用任务。
-  - 英文任务 # 明确语言覆盖边界。
-  - 线上满意度推断 # 离线测试不能直接证明线上业务效果。
-~~~
+  - "不评估退款、改地址等有副作用的写操作"
+  - "不外推至英文或其他语种客服场景"
+  - "不作为真实线上客户满意度（CSAT）的直接估计"
+```
 
-## 常见错误与排查
+## 常见陷阱与排障指南
 
-- **名字写“通用智能 Benchmark”**：列不出目标用户和任务空间；缩小声明。
-- **模型与应用混测**：一个系统带 RAG，另一个没有，却声称比较模型知识；重新定义 SUT。
-- **先看结果再改权重**：等同于对测试集调参；冻结指标后再运行候选。
-- **单一总分承载一切**：把关键风险设为 gate，其他指标独立报告。
-- **版本只改数据文件名**：协议或 grader 改变也会改变含义，必须进入版本记录。
+| 常见错误 | 表面后果 | 正确修法 |
+| --- | --- | --- |
+| **起名“通用智能基准”** | 范围失控、无法定义目标总体与代表性 | 收缩声明到具体场景、语言、工具权限与决策问题 |
+| **裸模型与完整 Agent 混排** | 带 RAG+重试的系统碾压裸模型，却宣称“模型更强” | 明确 `sut_type` 并分赛道对比，跨边界一律判 `INCOMPARABLE` |
+| **先看候选分数再调权重** | 隐性对测试集过拟合，丧失中立公信力 | 跑任何候选前冻结协议、权重与硬门，并留哈希快照 |
+| **只给数据文件打版本号** | 改了 Grader 或步数上限却沿用旧版本号，历史曲线作废 | 把数据、协议、工具 Schema 与 Grader 全部纳入统一语义版本 |
 
-## 练习
+## 自测题
 
-1. 把“比较两个 RAG 谁更好”改写为包含人群、语料时间、引用要求和非目标的声明。
-2. 分别为“裸模型”和“完整客服 Agent”画出 SUT 边界。
-3. 为一个 OCR Benchmark 写三个不能从分数推断的结论。
+1. **同一批 200 道测试题，系统 A 得分 88%，系统 B 得分 81%。为什么仅凭这两个数字，依然完全不能断定系统 A 的底层模型比系统 B 更强？**
+   <details>
+   <summary>查看参考答案与解析</summary>
 
-## 自测
+   分数取决于**整个运行协议与 SUT 边界**，而不只取决于裸模型权重。如果系统 A 使用了更优的系统提示词、额外的 RAG 知识库、更大的上下文窗口、更多的重试步数（如 `max_steps=12` vs `6`）、更宽松的超时，或者两者的解析器/Grader 版本不同，88% vs 81% 反映的是不平等条件下的系统总产出，而非裸模型能力差异。只有在冻结等价 `protocol` 与 `system_boundary` 下，比较才成立。
+   </details>
 
-1. 为什么同一数据上的两个分数也可能不可比？因为提示、预算、工具、解码或 grader 可能不同。
-2. non-goal 是否只是免责声明？不是，它防止使用者把有限证据外推到未覆盖情形。
-3. 修正文案算不算升版本？若不改变输入、输出或评分含义，可只修补丁；若会改变解释，则需要显式版本变化。
+2. **Benchmark Card 里的 `non_goals`（非目标）常常被工程师当成形式主义的“免责声明”。它在真实组织决策中到底起什么实质作用？**
+   <details>
+   <summary>查看参考答案与解析</summary>
+
+   `non_goals` 是一道**防止证据越界外推（Over-generalization）的治理护栏**。在真实企业中，高分 Benchmark 报告极易被跨部门转手引用——比如把“只读问答 94 分”拿去背书“自动执行财务打款”。显式写死 `non_goals` 让评审者与合规方一眼看清证据边界，明确哪些能力需要另建独立基准才能放行。
+   </details>
+
+3. **什么时候修补 Benchmark 只需要升 Patch 版本（如 `2.0.0 -> 2.0.1`），什么时候必须升 Major 版本（如 `2.0.0 -> 3.0.0`）并禁止跨版排名？**
+   <details>
+   <summary>查看参考答案与解析</summary>
+
+   - **Patch 升级**：仅修正文档错别字、不影响输入/输出/评分逻辑的脚手架日志优化，新旧结果完全保持语义等价。
+   - **Major 升级**：只要改动会影响分数含义或系统对比公平性——例如增删题目改变任务分布、修补导致既有答案翻盘的错标、改变工具 Schema/步数预算/超时规则、或更换 Grader/LLM Judge 版本——就必须升 Major 版本，明确声明**不可跨版排名**，并在新版本上同步重跑基线。
+   </details>
 
 ## 小结与下一步
 
-Benchmark 从声明和契约开始，题目与指标都要服务于预定决策。下一步用 [[Benchmark设计/01-基础与设计/02-任务空间代表性与分层|任务空间、代表性与分层]] 把目标场景展开为可审计覆盖。
+先写死声明、SUT 边界、运行协议与非目标，你的 Benchmark 就有了不可动摇的法律地基。接下来要解决第二个关键问题：**怎样把目标业务空间拆成有代表性的分层覆盖矩阵，并坦诚暴露覆盖缺口？** 进入 [[Benchmark设计/01-基础与设计/02-任务空间代表性与分层|任务空间、代表性与分层]]。
 
 ## 参考资料
 
-- [NIST AI RMF Core：Map与Measure](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/)（获取日期：2026-07-14）
-- [HELM原始论文](https://openreview.net/forum?id=iO4LZibEqW)（获取日期：2026-07-14；方法论来源）
-- [HELM官方仓库](https://github.com/stanford-crfm/helm)（获取日期：2026-07-14；官方注明自2026-06-01进入maintenance mode）
-- [BetterBench原始论文](https://openreview.net/forum?id=hcOq2buakM)（获取日期：2026-07-14）
+- [NIST AI RMF 1.0 Core: Map and Measure](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/)（复核于 2026-12-04）
+- [BetterBench: Assessing AI Benchmarks, Uncovering Issues, and Establishing Best Practices (NeurIPS 2024)](https://openreview.net/forum?id=hcOq2buakM)（复核于 2026-12-04）
+- [Liang et al. (2022): Holistic Evaluation of Language Models (HELM)](https://openreview.net/forum?id=iO4LZibEqW)（官方仓库自 2026-06-01 起进入 maintenance mode；方法论参考）
+- [Dehghani et al. (2021): The Benchmark Lottery](https://arxiv.org/abs/2107.07002)（复核于 2026-12-04）

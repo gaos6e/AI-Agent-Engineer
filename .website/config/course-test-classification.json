@@ -1,48 +1,47 @@
 {
   "version": 1,
   "entries": {
-    "content/example-resources/zh-CN/API/examples/test_reliable_client_integration.py": {
+    "content/example-resources/zh-CN/API与系统工程/examples/test_reliable_client_integration.py": {
       "tier": "B",
       "reason": "The Requests dependency is range-pinned; this loopback integration test stays outside the deterministic Tier A lock."
     },
-    "content/example-resources/zh-CN/API/examples/test_reliable_client_unit.py": {
+    "content/example-resources/zh-CN/API与系统工程/examples/test_reliable_client_unit.py": {
       "tier": "B",
       "reason": "The Requests dependency is range-pinned rather than fixed to one reproducible version."
     },
-    "content/example-resources/zh-CN/API/examples/test_openai_api_markdown.py": {
+    "content/example-resources/zh-CN/API与系统工程/examples/test_openai_api_markdown.py": {
       "tier": "A",
       "requirements": []
     },
-    "content/example-resources/zh-CN/CrewAI/examples/crewai_layer_b/test_crewai_persistent_flow.py": {
+    "content/example-resources/zh-CN/现代Agent框架与SDK/examples/crewai_contracts/crewai_layer_b/test_crewai_persistent_flow.py": {
       "tier": "B",
       "reason": "crewai==1.15.4 declares Python >=3.10,<3.14, so it cannot run in the required Python 3.14 matrix."
     },
-    "content/example-resources/zh-CN/Chunking策略/examples/test_chunking_lab.py": {
+    "content/example-resources/zh-CN/知识库与向量检索/examples/chunking/test_chunking_lab.py": {
       "tier": "A",
       "english_structure": "localized",
       "english_structure_reason": "Chinese character units and English word units need different budgets to exercise the same table-chunking branches."
     },
-    "content/example-resources/zh-CN/Linux命令/examples/run-agent-cli-lab.sh": {
-      "tier": "B",
-      "reason": "Linux-only Bash lab requiring GNU/procps tools and a host-specific isolated TMPDIR."
+    "content/example-resources/zh-CN/知识库与向量检索/examples/vector_store/test_toy_vector_store.py": {
+      "tier": "A",
+      "english_structure": "localized",
+      "english_structure_reason": "The localized UTF-8 fixture uses a different repeat count to test the same byte-limit boundary."
     },
     "content/example-resources/zh-CN/MCP/examples/streamable_http/test_loopback_mcp_http.py": {
       "tier": "A",
       "network": "loopback"
     },
-    "content/example-resources/zh-CN/向量数据库/examples/test_toy_vector_store.py": {
+    "content/example-projects/zh-CN/agentforge/examples/test_agentforge.py": {
       "tier": "A",
-      "english_structure": "localized",
-      "english_structure_reason": "The localized UTF-8 fixture uses a different repeat count to test the same byte-limit boundary."
-    },
-    "content/example-resources/zh-CN/视频生成/03-项目与自测/examples/test_contract_and_cli.py": {
-      "tier": "A",
-      "english_structure": "localized",
-      "english_structure_reason": "The Chinese caption assertion adds a localized label before joining translated diagnostics."
+      "network": "loopback"
     },
     "content/example-projects/zh-CN/nanobot/examples/text-stats-tool-plugin/tests/test_tool.py": {
       "tier": "B",
-      "reason": "The plugin test requires an adjacent nanobot checkout plus pytest and transitive dependencies that are not fully locked."
+      "reason": "The nanobot-ai==0.3.5 plugin tests require installed entry-point metadata and pytest; run in the project's dedicated environment."
+    },
+    "content/example-projects/zh-CN/nanobot/examples/test_offline_lab.py": {
+      "tier": "B",
+      "reason": "These offline integration tests use nanobot-ai==0.3.5 with upstream range-constrained dependencies."
     }
   }
 }

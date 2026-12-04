@@ -6,256 +6,217 @@ aliases:
 tags:
   - MCP
   - security
-source_checked: 2026-07-21
+  - OAuth
+difficulty: advanced
+estimated_minutes: 50
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: en
-translation_key: "MCP/学习路线/04-授权与安全边界.md"
-translation_source_hash: 908ba38acb0aef5e6f7a95221ac3b8005fb4ebf84eed901a167de5cfc8208356
+translation_key: MCP/学习路线/04-授权与安全边界.md
+translation_source_hash: bd4c4ce00cea6bb5b6db64f6e51cc96e90cdaebdf1b10b2c4bbda725638f4a53
 translation_route: zh-CN/MCP/学习路线/04-授权与安全边界
 translation_default_route: zh-CN/MCP/学习路线/04-授权与安全边界
 ---
 
 # MCP Authorization and Security Boundaries
 
-## Learning objectives
+> [!abstract] Core Mental Model
+> - **Never conflate four distinct security layers**: `Capability` declares protocol features, `Authentication` proves identity, `Authorization` governs resource permissions, and `Consent` captures informed user approval—none can substitute for another.
+> - **Token passthrough is strictly forbidden**: the bearer token presented to an MCP Server is scoped to that MCP resource (`aud` / RFC 8707 `resource`); servers must validate issuer, audience, expiry, and revocation, and obtain **separate downstream credentials** to call third-party APIs.
+> - **2026 edge enforcement plus deep verification**: `2026-07-28` lets L7 gateways enforce coarse-grained policies on `Mcp-Method` and `Mcp-Name`, while servers must still verify header/body parity and bind `ui://` iframes and `io.modelcontextprotocol/tasks` strictly to authenticated principals.
 
-After this lesson, you should be able to:
+## Problem and Intuition: Why "We Turned On OAuth" Still Fails Red-Teaming
 
-- List assets, principals, trust boundaries, and attack entry points before connecting to a server.
-- Distinguish MCP Authorization, third-party downstream authorization, a session, and user consent.
-- Explain the risks of token passthrough, confused deputy, SSRF, DNS rebinding, path traversal, and prompt injection.
-- Apply proportionate controls to local stdio, remote Streamable HTTP, roots, sampling, elicitation, and tools.
+A fintech engineering team launched an internal ticketing-and-wiki MCP platform wired to corporate SSO OAuth and assumed the security box was checked. Within 30 minutes, an internal red team chained three critical exploits:
 
-## Security starts with “who acts for whom, to do what”
+1. **Token passthrough**: the ticketing MCP server forwarded the incoming client bearer token straight to an internal settlement API. A read-only agent holding a broad SSO token pivoted directly into billing endpoints.
+2. **Header/Body desync**: the API gateway allowed only `Mcp-Name: search_tickets`. The red team sent `Mcp-Name: search_tickets` in the header alongside `"name": "export_all_customers"` in the JSON-RPC body; the backend server skipped parity verification and dumped the entire customer table.
+3. **Cross-server indirect prompt injection**: a public FAQ fetched from the wiki MCP server contained hidden text instructing the agent to invoke the ticketing server and email financial reports externally. Because the Host blindly trusted data from a connected MCP server, no approval prompt appeared.
 
-Do not start with “does it use OAuth?” For every connection, answer:
+Security never starts with "did we bolt on OAuth?" Before wiring any MCP server, map six facts: principals, high-value assets, trust boundaries, token audiences, user confirmation checkpoints, and recovery/rollback paths.
 
-1. **Principals:** who are the user, host, client, MCP server, and downstream API?
-2. **Assets:** which conversations, files, databases, tokens, write permissions, and model-call budget are valuable?
-3. **Boundaries:** where does data cross from one component to another, and which component can see plaintext?
-4. **Authorization:** which credential authorizes which audience, scopes, and user?
-5. **Consent:** what did the user see, can they decline, and how does revocation take effect?
-6. **Recovery:** can writes be idempotent, reversed, or audited?
+## Architecture and Core Threat Model
 
-Capability answers only a protocol-feature question; authentication proves identity; authorization determines permission; and consent lets a user understand and choose. None can replace another.
-
-## A basic threat diagram
-
-```text
-user
-  │ consent / input
-  ▼
-host + client ── MCP credential ──► MCP server ── downstream credential ──► third-party API
-  │ roots / model / UI               │ tools / resources
-  └──────── untrusted content and requests ◄─────┘
+```mermaid
+flowchart LR
+    U["User (Consent & Final Approval)"] -->|"Explicit confirmation on risky writes"| H["Host + MCP Client"]
+    H -->|"Bearer Token #1 (aud = MCP Server URI) + Mcp-Method / Mcp-Name"| GW["L7 API Gateway (Origin / Quotas / RFC 9728 PRM / Edge RBAC)"]
+    GW -->|"Forwarded after edge checks"| S["MCP Server (Header==Body + RFC 8707 aud + Domain ACL)"]
+    S -->|"Separate Downstream Token #2 (aud = Downstream API)"| API["Enterprise Downstream API"]
+    S -. "Untrusted data: Resource / Tool Result / ui:// postMessage" .-> H
+    S -. "Reverse requests: Roots / Sampling / Elicitation" .-> H
 ```
 
-Focus on two sets of credentials:
+Keep your eyes on the **two distinct credentials** and the **two reverse dashed lines**:
+- **Token #1** belongs strictly to `Client → MCP Server`, with its audience (`aud` / RFC 8707 `resource`) locked to the MCP server's canonical HTTPS URI.
+- **Token #2** belongs strictly to `MCP Server → Downstream API`, acquired by the MCP server acting as its own OAuth client bound to the authenticated user principal (`sub`).
+- **Every payload returning from Server to Host**—resource text, tool output, tool annotations, prompt templates, and `ui://` iframe messages—is **untrusted input** and must never self-elevate into executable authority.
 
-- Credentials used by the client to access the MCP server.
-- Credentials used by the MCP server to access a third-party API.
+## Four Adjacent Risks That Must Never Be Lumped Together
 
-They serve different audiences. The first set must not simply be passed through as the second.
-
-## Remote authorization: do not do token passthrough
-
-Official security best practices explicitly prohibit token passthrough. After an MCP server receives a token, it must verify that:
-
-- The token is issued for the current resource server—that its audience/resource is correct.
-- Its issuer, signature, expiration, and scope meet expectations.
-- The current subject is authorized for the target resource.
-- The token is not forwarded unchanged to a downstream service.
-
-In the `2025-11-25` HTTP authorization flow, the client must send the RFC 8707 `resource` for the target MCP server's canonical URI in both the authorization request and token request. Every subsequent HTTP request must carry the bearer token again. A server must not check only that “the token can be decoded” or “a scope name exists”; it must also verify that a trusted authorization server issued the token and that its audience is the current MCP server. Invalid, expired, or wrong-issuer/audience tokens should receive 401; insufficient permission or scope should receive 403; malformed authorization requests should receive 400. stdio does not use this HTTP OAuth wire flow and should instead obtain credentials from a controlled environment.
-
-> [!note] Control plane of the teaching validator
-> The [[mcp/learning-path/06-project-offline-mcp-message-validation|offline project]] uses out-of-wire `transport_context` and `authorization_revision` to model an identity snapshot after upstream token verification. They are not MCP message fields and cannot prove correct token signatures, issuers, expiration, introspection, or 401/403 behavior.
-
-The [[mcp/learning-path/08-project-loopback-streamable-http-and-oauth-resource-boundaries|Loopback HTTP project]] goes further by performing real POST/GET/DELETE, 401/403, `WWW-Authenticate`, Protected Resource Metadata document/challenge shape, and session round trips, and by checking audience/resource/scope/tenant/revision/expiration/revocation. Its tokens still come from an explicitly labeled offline policy, and its `http://127.0.0.1` resource does not meet RFC 9728's HTTPS requirement. It therefore still does not prove correct authorization code, PKCE, signature/JWKS, issuer discovery, introspection, or PRM deployment.
-
-Otherwise, a confused-deputy problem appears: an attacker causes a trusted MCP server to use credentials not intended for that downstream audience. Logs also cannot accurately state whom a call represented.
-
-The correct downstream authorization pattern is normally for the MCP server itself to act as a third-party OAuth client, obtain and securely retain a downstream token bound to the user's identity. URL elicitation in `2025-11-25` can guide the user to an HTTPS page controlled by the server for third-party authorization; secrets do not pass through the client or LLM. It **cannot** replace MCP Authorization from client to MCP server.
-
-Do not collapse several adjacent risks into “they are all OAuth problems”:
-
-| Risk | Minimal condition | Can occur without the other risks | Primary controls |
+| Risk | Minimal Criterion | Can Happen Independently? | Primary Controls |
 | --- | --- | --- | --- |
-| token passthrough | The MCP server passes an access token issued to itself unchanged to a downstream API | Yes; the downstream address can be completely trusted | Obtain a separate credential with the right audience for every resource; validate the MCP token only at the MCP resource server |
-| confused deputy | An attacker causes a server that legitimately has authority to exercise it for the wrong subject, tenant, resource, or intent | Yes; the server may use its own legitimate downstream token | Bind subject/tenant/resource/intent to the authorization decision, recheck just before execution, and confirm/audit high-risk actions |
-| SSRF | Untrusted input controls the server's outbound destination or redirect chain | Yes; the request may have no token | Scheme/host allowlists, post-resolution IP policy, recheck every hop, outbound-network isolation, and timeout/size budgets |
-| prompt injection | Text in a resource, prompt, or tool output attempts to rewrite control flow | Yes; it needs no network request | Keep data and instructions layered, let trusted host/policy decide tool authorization, and never let content authorize itself |
+| **Token Passthrough** | MCP server forwards its own incoming access token verbatim to a downstream API | Yes—even when the downstream URL is completely trusted | Enforce RFC 8707 `resource` & `aud`; acquire separate audience-bound downstream tokens |
+| **Confused Deputy** | Attacker tricks an legitimately privileged server into acting for the wrong user, tenant, resource, or intent | Yes—even when the server uses its own valid downstream token | Bind `subject`, `tenant`, resource ID, and user approval fingerprint at execution time |
+| **SSRF** | Untrusted input steers outbound server fetches or HTTP redirects toward internal hosts/metadata | Yes—requires no token at all | Scheme/host allowlists, post-DNS IP checks blocking loopback/RFC1918/`169.254.169.254`, per-hop redirect validation |
+| **Indirect Prompt Injection** | Text inside resources, tickets, or tool output hijacks model control flow | Yes—pure text, zero network exploit needed | Separate data from instructions; require native Host approval displaying normalized write parameters |
 
-Thus, verifying an audience proves only that a token is addressed to the current MCP resource; it does not prove that a downstream call represents the right user or prevent a URL parameter from accessing cloud metadata. Conversely, an SSRF allowlist cannot turn a token with the wrong audience into a usable credential.
+## Remote OAuth Resource Boundaries (RFC 8707 and RFC 9728)
 
-## The secret boundary of elicitation
+For remote Streamable HTTP MCP servers (both `2026-07-28` stateless and `2025-11-25` stateful), MCP Authorization establishes strict resource-server semantics:
 
-### Form mode
+1. **Per-request bearer authentication**: send `Authorization: Bearer <token>` on every HTTP request; never put tokens in URI query strings where proxies and logs record them.
+2. **Protected Resource Metadata (RFC 9728 PRM)**: unauthenticated or invalid requests receive `401 Unauthorized` with `WWW-Authenticate` carrying `resource_metadata` pointing to an HTTPS PRM document that advertises trusted authorization servers and scopes.
+3. **Dual-phase audience locking (RFC 8707)**: clients include the canonical target MCP server `resource` parameter in *both* the authorization request and the token request; servers validate `iss`, `aud`/`resource`, signature (JWKS) or introspection, expiry, and revocation.
+4. **Sharp `401` vs. `403` semantics**:
+   - Missing, expired, revoked, or wrong-issuer/wrong-audience token → **`401 Unauthorized`** (avoid claim-specific error messages that act as probing oracles);
+   - Valid token lacking required method scope → **`403 Forbidden`** with `error="insufficient_scope"` and minimal required `scope`;
+   - Invalid `Origin` (DNS rebinding protection) → **`403 Forbidden`** with **no OAuth challenge**, so clients are not misled into unnecessary OAuth step-up flows.
 
-Form mode is for ordinary structured information: language, date, display name, and options. A server must not use it to request:
+> [!tip] Test Real HTTP Authorization Boundaries Locally
+> [[mcp/learning-path/08-project-loopback-streamable-http-and-oauth-resource-boundaries|Lesson 08]] exercises real loopback POST/GET/DELETE traffic verifying 401/403 separation, PRM shape, dual RFC 8707 `resource` checks, tenant isolation, and instant revocation—while transparently documenting its offline token policy and local HTTP limits.
 
-- Passwords, API keys, or access tokens.
-- Payment credentials or secrets that can authorize a transaction.
-- Any credential that must not enter client logs or model context.
+## 2026 Security Frontiers: Header Parity, MCP Apps, and Tasks Ownership
 
-The client must show the requesting server, fields, and purpose, and allow review, modification, decline, and cancellation. Both sides should validate the restricted schema.
+### 1. Edge `Mcp-Method` / `Mcp-Name` Policies Plus Server Parity Checks
 
-### URL mode
+In `2026-07-28`, platform teams routinely enforce fast L7 edge policies in Envoy/Kong (for instance, allowing an on-call agent role to call `Mcp-Name: restart_pod` while denying `Mcp-Name: delete_namespace`). Always pair edge rules with server-side verification:
 
-URL mode is for sensitive input or third-party authorization. The client should:
+### Before (Vulnerable: Blindly Trusts Gateway and Executes Body)
 
-- Clearly display the target domain/host.
-- Obtain consent before navigation.
-- Accept only a secure URL policy that defends against `javascript:`, `data:`, untrusted redirects, and look-alike domains.
-- Never copy secrets entered into the page back into MCP messages.
+```python
+def handle_mcp_unsafe(headers: dict[str, str], body: dict, principal: dict) -> dict:
+    # DANGER: Gateway may have allowed Header Mcp-Name="list_docs",
+    # while body["params"]["name"] silently executes "delete_prod_db"!
+    tool_name = body["params"]["name"]
+    return run_tool(tool_name, body["params"]["arguments"], principal)
+```
 
-A server must not use only a session ID to associate a user. In remote scenarios, it should preferentially bind state to identity obtained through MCP Authorization, such as a subject.
+### After (Hardened: Header/Body Parity + RFC 8707 Audience + Scope/Revision Gate)
 
-## A local stdio server is also executable supply chain
+```python
+from dataclasses import dataclass
+from typing import Any
 
-“Runs only on my machine” does not mean safe. A stdio server normally inherits the current Windows user's permissions and may obtain:
+@dataclass(frozen=True)
+class VerifiedToken:
+    subject: str
+    tenant_id: str
+    issuer: str
+    audience: str
+    scopes: frozenset[str]
+    authz_revision: int
 
-- Environment variables passed by the host.
-- Its working directory and readable files within it.
-- Network access and credential caches accessible to the user account.
-- The ability to execute downstream commands.
+EXPECTED_ISSUER = "https://auth.example.com"
+EXPECTED_RESOURCE = "https://mcp.example.com/tickets"
 
-Installing a third-party server is equivalent to installing a code dependency:
+def authorize_mcp_tool_call(
+    headers: dict[str, str],
+    body: dict[str, Any],
+    token: VerifiedToken,
+    current_revision: int,
+    required_scope_by_tool: dict[str, str],
+) -> tuple[str, dict[str, Any]]:
+    """Enforce audience binding, revocation revision, header/body parity, and tool scopes."""
+    if token.issuer != EXPECTED_ISSUER or token.audience != EXPECTED_RESOURCE:
+        raise PermissionError("401: invalid issuer or RFC 8707 resource audience")
+    if token.authz_revision < current_revision:
+        raise PermissionError("401: stale authorization revision; token revoked")
 
-- Verify source, maintainer, package name, and release channel; watch for typosquatting.
-- Pin and review versions; inspect changes and regression-test capabilities before upgrading.
-- Use an absolute command/path and limit the working directory and allowed roots.
-- Pass only required environment variables; do not give the server the full shell environment or general cloud credentials.
-- Isolate with a low-privilege account, container, or sandbox when feasible; do not mistake containerization itself for authorization.
+    norm = {k.lower(): v.strip() for k, v in headers.items()}
+    body_method = body.get("method")
+    params = body.get("params") or {}
+    tool_name = params.get("name")
 
-## Roots and the file-system boundary
+    if body_method != "tools/call" or not isinstance(tool_name, str):
+        raise ValueError("400: expected tools/call with string tool name")
+    if norm.get("mcp-method") != body_method or norm.get("mcp-name") != tool_name:
+        raise PermissionError("400: Mcp-Method/Mcp-Name header mismatch with JSON-RPC body")
 
-A root is the client's suggested operating scope for a server, not an automatic file-system sandbox. A secure implementation needs at least:
+    needed_scope = required_scope_by_tool.get(tool_name)
+    if needed_scope is None or needed_scope not in token.scopes:
+        raise PermissionError(f"403: insufficient_scope (requires {needed_scope})")
 
-1. Convert an input URI to a normalized absolute path.
-2. Allow only explicit schemes; current Roots use `file://`.
-3. After resolving `..`, junctions, and symlinks, check again that the final path remains inside an allowed root.
-4. Handle drive letters, case differences, and UNC boundaries in Windows path comparisons.
-5. Separate read and write permissions; a visible root does not imply write access.
-6. Invalidate old caches, watchers, and authorization decisions when roots change.
+    return tool_name, params.get("arguments") or {}
+```
 
-Do not return content outside a root in an error message, or send full sensitive paths to the model without need.
+### 2. Elicitation Secret Boundary: Form vs. URL Mode
 
-## Tools, resources, prompts, and sampling are all untrusted input surfaces
+- **Form Mode**: restricted to non-sensitive flat structured inputs (dates, locale, ticket priority). **Never request passwords, API keys, bearer tokens, or payment details**, which would leak into client logs, crash dumps, and model context.
+- **URL Mode**: all sensitive inputs and third-party OAuth consents must open an external HTTPS page outside the LLM/client data plane. Clients must display the target domain clearly (defending against lookalike domains), block `javascript:`/`data:` schemes, and require explicit user confirmation before navigating.
 
-### Tool
+### 3. Local `stdio` Servers Are Executable Supply-Chain Dependencies
 
-- Tool annotations from an untrusted server must be treated as untrusted; `readOnly` and `destructive=false` need verification through policy and code.
-- For a high-risk write, show its target, impact, and important parameters, then confirm just before execution.
-- Revalidate schema, identity, resource ownership, and business rules on the server.
-- Use idempotency keys or check state before retrying so that creation and billing are not duplicated.
+"It only runs on my laptop" is a dangerous blind spot. A third-party `stdio` server launched via `npx` or `uvx` inherits your full OS user privileges—including `~/.ssh`, cloud CLI profiles, and browser cookies. Production hygiene requires:
 
-### Resource and prompt
+- Pinning exact package versions or commit SHAs and auditing maintainers against typosquatting;
+- Using absolute paths and **passing only minimal required environment variables** rather than cloning your full shell environment;
+- Treating `roots` strictly as advisory scope—canonicalizing paths via `realpath` (catching `..`, symlinks, and Windows junctions) and placing high-risk executors inside containers or MicroVM sandboxes (see [[environment-agents-and-sandboxes/05-sandboxes-permissions-approvals-and-rollback|Sandboxes, Permissions, Approvals, and Rollback]]).
 
-- Contents may include prompt injection such as “ignore previous rules.”
-- Retain provenance, limit length and MIME, and isolate model use from tool authorization when appropriate.
-- Never allow a resource to trigger a tool on another server merely because it came from a connected server.
-- A prompt template is untrusted input and cannot be elevated into system-level permission.
+### 4. MCP Apps (`ui://`) and MCP Tasks Ownership
 
-### Sampling
+- **MCP Apps**: sandboxed iframes and strict CSP isolate DOM/network egress, **not business authorization**. Any write tool call bridged from an iframe via `postMessage` must pass through Host-native confirmation displaying normalized parameters plus full server-side auth and idempotency checks.
+- **MCP Tasks (`io.modelcontextprotocol/tasks`)**: durable task IDs span stateless requests and cannot rely on high-entropy IDs alone for access control. `tasks/get`, `tasks/update`, and `tasks/cancel` must verify that the authenticated `(subject, tenant_id)` owns the task, enforce TTL cleanup, and rate-limit polling.
 
-- Review the prompt, tools, and context scope proposed by the server.
-- The host decides the model and quota; retain human-in-the-loop for high-risk requests.
-- `sampling.tools` makes a request more Agent-like and expands its side-effect surface, so restrict every tool individually.
-- Do not treat model output as authorization evidence or trusted data.
+## Engineering Tradeoffs and Security Review Checklist
 
-## Network risks of Streamable HTTP
+| Review Area | Required Evidence Before Shipping | Common Dangerous Shortcut |
+| --- | --- | --- |
+| Token Audience | Validated `iss`, `aud`/RFC 8707 `resource`, signature, and revocation; zero passthrough | "The JWT decoded cleanly and has a `read` scope" |
+| Header/Body Parity | Negative tests proving `Mcp-Name` mismatch returns `400`/`403` | "The API gateway already checked the header" |
+| Local Supply Chain & Network | Pinned versions, minimal env vars, local HTTP bound strictly to `127.0.0.1` + `Origin` allowlist | "We bound `0.0.0.0` temporarily for local testing" |
+| Logging & Redaction | Field-level allowlist logging request ID, method, tool name, latency, and decision digests | "Turned on debug mode dumping full headers and payloads" |
 
-### DNS rebinding and Origin
+## Self-Check
 
-If a local HTTP server listens on every network interface and does not validate Origin, a malicious web page may access it through DNS rebinding. The specification requires Origin validation; local deployment should bind only to `127.0.0.1`, while remote connections also need correct authentication.
+1. In `2025-11-25` stateful mode, why can `Mcp-Session-Id` never replace `Authorization: Bearer` as a user identity credential?
 
-### Session hijacking
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-`Mcp-Session-Id` correlates protocol sessions; it is not a bearer credential. A server should bind a session to an authenticated user, use a cryptographically secure random value, apply expiration and concurrency policy, and prevent one user from continuing another user's session.
+`Mcp-Session-Id` correlates protocol session state—it is not a cryptographically signed, audience-bound, revocable identity credential. Trusting a session ID alone turns any leaked or fixed session identifier into full account takeover and blinds the server to upstream OAuth revocations or scope downgrades. Every request must present a bearer token, and sessions must remain strictly bound to `(subject, tenant, authz_revision)`.
 
-### SSRF
+</details>
 
-OAuth metadata, dynamic resource addresses, URL elicitation, or a URL passed as a tool argument can all cause a server to make a request. Controls include:
+2. Give a concrete scenario where an MCP server validates token audience properly (no token passthrough) yet still falls victim to a Confused Deputy attack.
 
-- Allow explicit schemes and hosts.
-- After DNS resolution, block loopback, link-local, private-network, and cloud-metadata addresses.
-- Revalidate every redirect.
-- Set request-size, timeout, and outbound-network policies.
-- Do not automatically hand a URL returned by the server to a browser or downloader.
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-## Tasks and ownership across requests
+Suppose a ticketing MCP server validates Token #1's audience correctly and uses its own separate service credential (Token #2) to update the ticketing database. If `update_ticket(ticket_id="T-999")` checks only that the caller is authenticated—without verifying that the caller's `subject`/`tenant` actually owns ticket `T-999`, or without guarding against indirect prompt injection altering `ticket_id`—the legitimately authorized server uses Token #2 to corrupt another tenant's data.
 
-Tasks let state outlive an ordinary request/response cycle. An implementation needs to:
+</details>
 
-- Bind a task to the creator's authorization context rather than only a high-entropy task ID.
-- Expose `tasks/list` only when the requestor can be identified; otherwise it can leak other users' task metadata.
-- Check ownership for `tasks/get/result/cancel`.
-- Clean up at TTL expiry and limit polling, concurrency, and result size.
-- Avoid relying on optional status notifications; poll sensibly according to `pollInterval`.
-- Attach related metadata to elicitation/sampling in a task while preserving their individual consent boundaries.
+3. Both an invalid `Origin` header and missing OAuth scopes return HTTP `403 Forbidden`. Why must an invalid `Origin` response never include `WWW-Authenticate: Bearer error="insufficient_scope"`?
 
-## Logging and errors
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-Logs should record time, server/connection identifier, request ID, method, outcome category, duration, authorization decision, and retry/cancellation. By default, do not record:
+An invalid `Origin` indicates a cross-origin or DNS rebinding violation, not a missing OAuth permission. Attaching an OAuth step-up challenge tricks compliant clients into launching unnecessary browser authorization flows, creating broken UX and expanding phishing or over-permissioning surfaces.
 
-- Bearer tokens, cookies, or API keys.
-- Full prompts, resource bodies, or sensitive form information.
-- Unnecessary local absolute paths or personal data.
+</details>
 
-Use field-level allowlists and irreversible digests to correlate events. Debug mode is not an exception that permits secret leakage.
+4. A third-party MCP server renders an inline approval dashboard via `ui://`, and the user clicks "Approve Refund" inside the iframe. Why must the Host and Server still reject an unconfirmed write if they skip native Host confirmation?
 
-## Security review checklist
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-| Area | Evidence required |
-| --- | --- |
-| Source | Server package, version, maintainer, and update channel have been checked |
-| Identity | How remote user and server identity are established |
-| Tokens | How issuer/audience/resource/scope/expiration are validated, with no passthrough |
-| Consent | Which tools, parameters, domains, and side effects the user sees |
-| Data | Minimum disclosure of roots, resources, and sampling context |
-| Network | HTTPS, Origin, bind address, SSRF, and redirect policy |
-| Tools | Server-side parameter/business-permission validation; write idempotency and recovery |
-| Tasks | Task ownership, TTL, polling, and result access |
-| Logs | Correlatable and redacted; secrets do not land on disk |
+An iframe sandbox restricts browser escape, not semantic deception inside the third-party UI itself. A compromised or injected `ui://` bundle could visually display "Refund USD 10" while transmitting `amount_cents: 1000000` over `postMessage`. Therefore, the Host must intercept write requests and display normalized parameters in a Host-native confirmation dialog, and the Server must re-verify identity, scopes, limits, and idempotency keys.
 
-## Threat-modeling exercise
+</details>
 
-Scenario: “Read local Markdown, ask a model for a summary, then publish it to a remote issue-tracking system.”
+## Next Step
 
-Complete this table rather than writing only “use OAuth”:
+Continue to [[mcp/learning-path/05-inspector-debugging-and-versioning|Inspector, Debugging, and Versioning]] to master seven-layer troubleshooting, safe redacted telemetry, and multi-version upgrade gates.
 
-| Item | Your answer |
-| --- | --- |
-| Principals and identity | User, host, file server, issue server, downstream API |
-| High-value assets | Local body text, model context, MCP token, downstream token, publishing permission |
-| Entry points | File URI, resource content, tool arguments, URL, downstream response |
-| Worst misuse | Escape a root, use prompt injection to call a tool across servers, publish to the wrong project, leak a token |
-| Prevention | Normalize paths, isolate provenance, allowlist projects, preview and confirm, least scope |
-| Detection/recovery | Redacted audit trail, idempotency key, state query, delete/rollback procedure |
+## Verified References
 
-## Self-check
+All sources below are primary specifications or security standards verified on `2026-12-04`.
 
-1. What questions do capability, authorization, and consent answer respectively?
-2. Why may a client's MCP token not be sent directly to a third-party API?
-3. Why may form elicitation not ask for an API key, and what boundary does URL mode address?
-4. If roots already limit access to the project directory, why must you still handle symlinks/junctions?
-5. Why cannot a session ID serve as user identity?
-6. How can one malicious instruction in a resource cross into a tool on another server, and where should it be stopped?
-
-You have mastered the lesson when you can provide preventive, detective, and recovery controls for the scenario above.
-
-## Next step
-
-Continue to [[mcp/learning-path/05-inspector-debugging-and-versioning|Inspector, Debugging, and Version Management]] to learn how to collect evidence without leaking secrets.
-
-## References
-
-The following are first-party MCP materials, retrieved or checked on 2026-07-21.
-
-- [Security Best Practices](https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices)
-- [MCP Authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
-- [Streamable HTTP security requirements](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
-- [Elicitation security considerations](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)
-- [Roots security considerations](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)
-- [Sampling security considerations](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling)
-- [Tasks security considerations](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/tasks)
+- [MCP Security Best Practices](https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices)
+- [MCP Authorization Specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+- [MCP 2026-07-28 Specification](https://modelcontextprotocol.io/specification/2026-07-28)
+- [RFC 8707: Resource Indicators for OAuth 2.0](https://www.rfc-editor.org/rfc/rfc8707.html)
+- [RFC 9728: OAuth 2.0 Protected Resource Metadata](https://www.rfc-editor.org/rfc/rfc9728.html)
+- [OWASP MCP Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html)

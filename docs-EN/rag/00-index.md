@@ -1,237 +1,170 @@
 ---
-title: "RAG Learning Path"
+title: "Reranking, Agentic RAG, and GraphRAG"
 tags:
-  - ai-agent-engineer
+  - AI-Agent-Engineer
   - rag
+  - reranking
+  - agentic-rag
+  - graphrag
   - learning-path
 aliases:
+  - RAG
   - Retrieval-Augmented Generation
-  - RAG learning path
-source_checked: 2026-07-22
+  - RAG Learning Path
+difficulty: advanced
+estimated_hours: "14-18"
 content_origin: original
 content_status: dynamic
-source_baseline: Original RAG/DPR/BEIR/Self-RAG/RAGAS/ARES/Lost in the Middle papers; W3C PROV/Web Annotation; RFC 8785; JSON Schema 2020-12; and official NIST AI RMF Playbook and OWASP GenAI/RAG Security resources through 2026-07-22
-ai_learning_stage: 4. RAG and Knowledge Bases
-ai_learning_order: 29
+source_checked: 2026-12-04
+source_baseline:
+  - RAG / DPR / BEIR / ColBERT / RRF / Lost in the Middle / Self-RAG / CRAG / RAGAS / ARES / GraphRAG / LightRAG seminal papers
+  - W3C PROV / Web Annotation, RFC 8785, JSON Schema 2020-12
+  - OWASP LLM01/LLM08:2025, OWASP RAG Security Cheat Sheet, and NIST AI RMF Playbook
 ai_learning_schema: 2
 ai_learning_id: rag
-ai_learning_domain: retrieval-and-data
-ai_learning_catalog_order: 2900
-ai_learning_hard_prerequisites: []
-ai_learning_track_rag_order: 1200
+ai_learning_domain: rag-and-knowledge
+ai_learning_catalog_order: 2300
+ai_learning_hard_prerequisites:
+  - chunking-embedding-retrieval
+ai_learning_track_rag_order: 340
 ai_learning_track_rag_kind: core
 lang: en
 translation_key: RAG/00-目录.md
-translation_source_hash: c3f31c6010b40eab366ecf446e07b3888cbdd78afb107ceffe8b278b3b46d9aa
+translation_source_hash: 8113e685eb9487f4d79c9617f77c14891a10d34fe6745d365906ac7c7b0aebc4
 translation_route: zh-CN/RAG/00-目录
 translation_default_route: zh-CN/RAG/00-目录
 ---
 
-# RAG
+# Reranking, Agentic RAG, and GraphRAG
 
-## About this knowledge base
+> [!abstract] Core Mental Model
+> - **Modern RAG is two versioned pipelines plus a control plane—not "vector DB + LLM"**: the offline pipeline governs which admitted, traceable knowledge enters the index; the online pipeline enforces hard authorization filtering -> hybrid recall -> RRF fusion & reranking -> budgeted context assembly -> claim-level citation and abstention.
+> - **Three dangerous illusions**: retrieving a document does not prove it supports a claim, emitting `[S1]` does not mean the citation is valid, and putting private files in a vector store never guarantees tenant or ACL isolation.
+> - **Match architecture to query topology instead of over-engineering**: use Hybrid Retrieval + Cross-Encoder/Late Interaction Reranking for single-hop grounded QA; step up to bounded **Agentic RAG** for multi-hop investigative tasks; evaluate **GraphRAG / LightRAG** when users need global corpus sensemaking.
+> - **Test every safety, fallback, and provenance seam offline**: this course includes five zero-dependency Python standard-library labs (254 unit tests total) spanning reranker contracts, cited QA, source-to-citation provenance, cross-layer adaptation, and external provenance bundles.
 
-RAG (Retrieval-Augmented Generation) is a systems approach that retrieves evidence from an external knowledge source before organizing an answer with a generative model. It connects what is remembered in model parameters to material that can currently be searched, updated, and cited. It suits internal knowledge Q&A, customer explanations, research assistants, and agents that need sources.
+## Why "Vector DB + Prompt" Hits a Wall Fast in Production
 
-Beginners often reduce RAG to “vector retrieval + LLM.” Engineering RAG actually contains two pipelines:
+Wiring a 20-line framework RAG demo takes minutes. Running it against real enterprise corpora quickly triggers four recurring failures:
 
-- Offline knowledge pipeline: source connection → parsing → cleaning → chunking → representation → indexing → quality checks.
-- Online answer pipeline: identity and routing → hard filters → recall → reranking → context selection → generation → citation validation → monitoring.
+1. **Good recall, wrong answer**: vector search fills the top slots with topically related fluff while the actual clause sits at rank 11 and gets dropped—or an expired policy sneaks into the prompt as current law.
+2. **ACL leaks and cache bleed**: post-filtering top-k leaves regular employees with empty results, or a shared semantic cache returns a finance draft to an external guest.
+3. **Decorative citations and parametric hallucination**: the generator prints a neat `[S1]` badge while fabricating "guaranteed same-day zero-fee refund" from parametric memory.
+4. **The single-shot retrieval ceiling**: asking "What are the top five recurring root causes across all Q1–Q3 compliance audits?" breaks standard top-k chunk retrieval—requiring Agentic RAG or GraphRAG / LightRAG.
 
-> [!important] Three non-guarantees
-> RAG does not automatically guarantee source correctness, complete retrieval, or faithful answers. Retrieving a document does not mean it supports the conclusion; a citation marker does not mean the citation is valid; putting a private document in a vector store does not mean authorization is safe. A complete derivation/hash chain establishes traceability or comparability only; by itself it cannot prove that a source is authentic, admitted, or currently accessible.
+Building directly on [[data-and-document-engineering/00-index|Data Engineering and Document Parsing]] and [[knowledge-base-and-retrieval/00-index|Knowledge Bases, Chunking, and Vector Retrieval]], this course takes you from reranking and grounded citations through provenance engineering, Agentic RAG, and GraphRAG.
 
-## Position in the overall curriculum
+## Course Architecture Overview
 
-This knowledge base belongs to the “retrieval and data” domain and is the integration stop in the RAG role path. It connects the following components into an answer chain that can be accepted:
+```mermaid
+flowchart TD
+    PRE["Upstream: Document Parsing + Knowledge Bases & Vector Retrieval"] --> ROUTE["02 Query Understanding, Routing & Hard Filtering (Tenant / ACL / as_of)"]
+    ROUTE -- "Live state / mutations" --> TOOL["Hand Off to Tool Calling & Authz Gate"]
+    ROUTE -- "Single-hop factual QA" --> REC["03 Hybrid Recall + RRF Fusion + Reranking (Cross-Encoder / Late Interaction)"]
+    ROUTE -- "Multi-hop / missing evidence" --> AGENTIC["12 Agentic RAG (Iterative Tool Retrieval + Sufficiency Critique + Budgets)"]
+    ROUTE -- "Corpus-wide sensemaking" --> GRAPH["12 GraphRAG / LightRAG (Entity-Community Graph + Local/Global Search)"]
+    REC --> CTX["04 Budgeted Context Selection, Canonical Dedup & Prompt-Injection Isolation"]
+    AGENTIC --> CTX
+    GRAPH --> CTX
+    CTX --> GEN["05 Claim-Level Citation, Verification & Explicit Abstention"]
+    GEN --> OPS["06-07 Failure Debugging, Layered Evals & 08-11 Provenance Projects"]
+```
 
-- [[document-parsing/00-index|Document Parsing]] and [[knowledge-base-construction/00-index|Knowledge Base Construction]] provide trusted, versionable knowledge.
-- [[chunking-strategies/00-index|Chunking Strategies]] determines evidence granularity.
-- [[embeddings/00-index|Embeddings]], [[vector-databases/00-index|Vector Databases]], and [[semantic-search/00-index|Semantic Search]] provide candidate recall.
-- [[reranking/00-index|Reranking]] improves the quality of candidates near the top.
-- [[prompt-engineering/00-index|Prompt Engineering]], [[context-engineering/00-index|Context Engineering]], and [[api/ai-api-reference/00-index|AI API Reference]] support constrained generation.
+## Where This Course Fits in the Roadmap
 
-After this knowledge base, proceed to Tool Calling, MCP, and agent orchestration: knowledge Q&A uses RAG, while live state and side-effecting actions use controlled tools. They must not be conflated.
+This course sits in the **Data Engineering & Modern RAG** domain of the [[all-of-ai|Full Learning Roadmap]] and serves as the capstone track for RAG specialists:
 
-## Learning objectives
+- **Hard prerequisite**: [[knowledge-base-and-retrieval/00-index|Knowledge Bases, Chunking, and Vector Retrieval]] (chunk boundaries, embeddings, ANN/BM25 indexes, and hybrid recall), backed by [[data-and-document-engineering/00-index|Data Engineering and Document Parsing]].
+- **Recommended background**: [[api-and-systems-engineering/00-index|API and Systems Engineering Foundations]], [[data-contracts-and-structures/00-index|Data Contracts and Data Structures]], [[math-and-ml-intuition/00-index|Math and Machine Learning Intuition]], plus [[prompt-engineering/00-index|Prompt Engineering]], [[context-engineering/00-index|Context Engineering]], and [[llm-api-integration/00-index|LLM API Integration]].
+- **Adjacent & downstream courses**: [[tool-calling/00-index|Tool Calling and ACI Tool Design]], [[agent-core/00-index|Agent Core Runtime]], [[mcp/00-index|Model Context Protocol (MCP 2026)]], [[evaluation-framework/00-index|Agent Evaluation Framework and Regression Loops]], [[observability-and-monitoring/00-index|Observability, OTel GenAI Tracing, and Monitoring]], and [[ai-safety/00-index|Agent Security, Red-Teaming, and Defense in Depth]].
 
-After completing this knowledge base, you should be able to:
+## Syllabus and Learning Roadmap
 
-- draw offline indexing and online answer pipelines and explain each layer's inputs, outputs, and responsibility;
-- establish version chains for source, parser, chunk, embedding, index, retrieval, reranker, prompt, and model;
-- distinguish source admission, derivation provenance, current authorization, and relevance: they need different evidence and cannot be replaced by one similarity score or SHA-256;
-- distinguish routes for small talk, knowledge retrieval, live tools, high-risk refusals, and human escalation;
-- apply tenant, ACL, status, and validity hard filters before relevance ranking;
-- combine sparse/dense recall, fusion, reranking, and measurable fallback paths;
-- perform canonical deduplication, source coverage, adjacent-passage selection, and conflict handling within a context budget;
-- split an answer into checkable claims and verify citations came from this request's context and support their claims;
-- recompute citations from source/span/revision through canonical, parse, chunk, index entry, and published generation;
-- establish explicit schemes, crosswalks, and release manifests for incompatible native Parser, KB, and Chunking identity/coordinate/publication contracts;
-- apply different strategies for no-answer, insufficient permission, evidence conflict, dependency failure, and live questions;
-- evaluate retrieval, context, answers, citations, routing, security, latency, and cost separately;
-- use traces and regression samples to locate the wrong layer rather than tuning only a prompt when an answer is wrong.
+| No. | Lesson | Core Engineering Problem Solved | Difficulty | Est. Time |
+| ---: | --- | --- | --- | ---: |
+| 01 | [[rag/01-system-boundaries-and-the-complete-pipeline\|System Boundaries and the Complete Pipeline]] | Offline/online pipelines, control plane, and two-point authorization enforcement | Intermediate | 30 min |
+| 02 | [[rag/02-query-understanding-routing-and-rewriting\|Query Understanding, Routing, and Rewriting]] | Knowledge vs. live-tool routing, original+rewrite dual retrieval, and trusted filters | Intermediate | 30 min |
+| 03 | [[rag/03-retrieval-reranking-and-fallback-orchestration\|Retrieval, Reranking, and Fallback Orchestration]] | RRF fusion, Cross-Encoder vs. Late Interaction reranking, fallbacks, and reranker lab (30 tests) | Advanced | 45 min |
+| 04 | [[rag/04-context-selection-and-assembly\|Context Selection and Assembly]] | Token budgeting, canonical deduplication, neighbor expansion, conflicts, and injection isolation | Intermediate | 30 min |
+| 05 | [[rag/05-citations-generation-and-abstention\|Citations, Generation, and Abstention]] | Four-layer claim citation checks, explicit abstention states, and click-time re-authorization | Advanced | 35 min |
+| 06 | [[rag/06-failure-taxonomy-and-system-debugging\|Failure Taxonomy and System Debugging]] | Layer-by-layer failure traceback tree and incident-to-regression closure | Advanced | 30 min |
+| 07 | [[rag/07-end-to-end-evaluation-and-monitoring\|End-to-End Evaluation and Monitoring]] | Eight-layer metrics, leak-free offline sets, RAGAS/ARES judge calibration, and release gates | Advanced | 35 min |
+| 08 | [[rag/08-project-offline-cited-qa\|Project: Offline Cited QA]] | Public/audit dual contracts, conflict & ACL non-interference, fault injection, and 73 tests | Advanced | 45 min |
+| 09 | [[rag/09-project-offline-provenance-from-source-to-citation\|Project: Offline Provenance from Source to Citation]] | Canonical span recomputation, index generations, revocation/tombstones, and 72 tests | Advanced | 50 min |
+| 10 | [[rag/10-project-cross-layer-provenance-adaptation-and-atomic-publication\|Project: Cross-Layer Provenance Adaptation and Atomic Publication]] | Multi-module ID schemes, coordinate crosswalks, atomic releases, and 37 red-team tests | Advanced | 50 min |
+| 11 | [[rag/11-project-external-provenance-artifact-v2\|Project: External Provenance Artifact v2]] | Protected bundles, out-of-band trust bindings, staged consumer publishing, and 42 tests | Advanced | 55 min |
+| 12 | [[rag/12-agentic-rag-and-graphrag-evolution\|Agentic RAG and GraphRAG / LightRAG Evolution]] | Iterative tool-based retrieval, Self-RAG/CRAG critique, entity-community graphs, and selection matrix | Advanced | 45 min |
 
-## Prerequisites
+## Offline Companion Reference Implementations
 
-Complete the first seven knowledge bases in this stage and also consider:
+Five pure-Python standard-library labs turn every boundary in this course into executable contracts:
 
-- [[api/00-index|API]]: authentication, timeouts, retries, and error contracts.
-- JSON: structured inputs, outputs, and traces.
-- [[data-annotation/00-index|Data Annotation]]: qrels, answer rubrics, and hard negatives.
-- [[probability-and-statistics/00-index|Probability and Statistics]]: sampling, confidence intervals, and online variation.
-
-You do not need to train a model first. The projects in this knowledge base use only the Python 3 standard library.
-
-## Core terms
-
-| Term | Beginner explanation | Engineering boundary |
+| Module | Files | Capabilities & Test Suite |
 | --- | --- | --- |
-| source | Original material plus its identity, version, and permissions. | A web-page title is not a stable source ID. |
-| source admission | A source revision passed connector, owner, license, classification, and publication rules. | Provenance records how it arrived; it does not mean it was admitted or factually correct. |
-| eligibility | The objects the current principal, policy, and time may search/display. | It differs from relevance and needs rechecking in caches and output. |
-| chunk | An independently retrievable evidence unit. | It does not necessarily equal answer context. |
-| candidate | A first-stage recalled item. | It may not enter the prompt. |
-| evidence | Context selected through filtering, reranking, and budget. | It must retain source and version. |
-| grounding | Claims in an answer are supported by supplied evidence. | “Sounds plausible” is not support. |
-| claim | A statement whose truth can be checked separately. | One long paragraph usually contains several claims. |
-| citation | Mapping from claim to source/span/revision. | `[S1]` formatting alone is insufficient. |
-| abstention | Do not invent an answer when evidence is insufficient. | Reasons and next actions should be distinct. |
-| trace | Records of inputs, versions, candidates, decisions, and failures at each stage. | External results must not disclose filtered material. |
-| manifest | A publication digest for a group of objects, versions, and hashes. | A digest may not carry a complete payload independently rebuildable by a consumer. |
-| artifact / bundle | Complete protected artifact that can be serialized, versioned, and consumer-validated. | A self-hash proves only self-consistency, not producer or source authenticity. |
-| attestation | A verifiable statement by an actor over typed payload. | `attestation.mode: none` must be honestly treated as “no proof.” |
+| **Safe Reranking & Fallback (Lesson 03)** | [[rag/examples/reranking/toy_reranker.py\|toy_reranker.py]] / [[rag/examples/reranking/reranker-fixture.json\|reranker-fixture.json]] / [[rag/examples/reranking/test_toy_reranker.py\|test_toy_reranker.py]] | Hard filter before rerank, canonical cap, strict output validation, timeout/malformed fallback, MRR/nDCG (**30 tests**) |
+| **Offline Cited QA (Lesson 08)** | [[rag/examples/offline_cited_qa.py\|offline_cited_qa.py]] / [[rag/examples/rag-fixture.json\|rag-fixture.json]] / [[rag/examples/test_offline_cited_qa.py\|test_offline_cited_qa.py]] | Public vs. privileged audit split, conflict/ACL/live-tool routing, deterministic claim rendering (**73 tests**) |
+| **Source-to-Citation Provenance (Lesson 09)** | [[rag/examples/provenance/offline_provenance_pipeline.py\|offline_provenance_pipeline.py]] / [[rag/examples/provenance/provenance-fixture.json\|provenance-fixture.json]] / [[rag/examples/provenance/test_offline_provenance_pipeline.py\|test_offline_provenance_pipeline.py]] | LF+NFC canonical char span recomputation, atomic generation publishing, tombstones & revocation (**72 tests**) |
+| **Cross-Layer Provenance Adapter (Lesson 10)** | [[rag/examples/integration/cross_layer_adapter.py\|cross_layer_adapter.py]] / [[rag/examples/integration/cross-layer-fixture.json\|cross-layer-fixture.json]] / [[rag/examples/integration/test_cross_layer_adapter.py\|test_cross_layer_adapter.py]] | Multi-module ID crosswalks, symlink checks, sidecar verification, and atomic publish gates (**37 tests**) |
+| **External Provenance v2 (Lesson 11)** | [[rag/examples/provenance/external_provenance_v2.py\|external_provenance_v2.py]] / [[rag/examples/provenance/external-provenance-bundle-v2.schema.json\|external-provenance-bundle-v2.schema.json]] / [[rag/examples/provenance/test_external_provenance_v2.py\|test_external_provenance_v2.py]] | Out-of-band trusted binding, fresh consumer semantic rebuild, dual projection & non-leakage (**42 tests**) |
 
-## Recommended learning order
+### Quick Start: Run the Reranking and Cited QA Labs Cross-Platform
 
-| Order | Course | Learning outcome |
-| --- | --- | --- |
-| 1 | [[rag/01-system-boundaries-and-the-complete-pipeline\|System Boundaries and the Complete Pipeline]] | Two pipelines, version contracts, and a minimal baseline. |
-| 2 | [[rag/02-query-understanding-routing-and-rewriting\|Query Understanding, Routing, and Rewriting]] | Routing table, rewrite boundaries, and trusted filters. |
-| 3 | [[rag/03-retrieval-reranking-and-fallback-orchestration\|Retrieval, Reranking, and Fallback Orchestration]] | Safe candidate chains, fusion, timeouts, and fallback. |
-| 4 | [[rag/04-context-selection-and-assembly\|Context Selection and Assembly]] | Budget, deduplication, order, conflict, and untrusted-data wrapping. |
-| 5 | [[rag/05-citations-generation-and-abstention\|Citations, Generation, and Abstention]] | Claim-level citations, validation, and abstention taxonomy. |
-| 6 | [[rag/06-failure-taxonomy-and-system-debugging\|Failure Taxonomy and System Debugging]] | Reproducible diagnostic flow from data to answer. |
-| 7 | [[rag/07-end-to-end-evaluation-and-monitoring\|End-to-End Evaluation and Monitoring]] | Layered metrics, test suite, release gates, and online signals. |
-| 8 | [[rag/08-project-offline-cited-qa\|Project: Offline Cited Q&A]] | Public/audit dual contracts, bounded fixture, evidence pipeline, layered release report, fault simulation, and 73 tests. |
-| 9 | [[rag/09-project-offline-provenance-from-source-to-citation\|Project: Offline Source-to-Citation Provenance]] | Exact source spans, event identity, index generation, revocation/deletion, and 72 lifecycle/resource-boundary/tamper tests. |
-| 10 | [[rag/10-project-cross-layer-provenance-adaptation-and-atomic-publication\|Project: Cross-Layer Provenance Adaptation and Atomic Publication]] | Fresh Parser/KB/Chunking calls, ID schemes, coordinate crosswalk, atomic release, and 37 path/sidecar/tamper/lifecycle regressions. |
-| 11 | [[rag/11-project-external-provenance-artifact-v2\|Project: External Provenance Artifact v2]] | Complete protected bundle, strict JSON, out-of-band trusted binding, consumer staged/local publish, and route/coverage/live-deny red-team regressions. |
+From the repository root, run the Lesson 03 reranking sandbox and Lesson 08 cited QA demo (zero secrets, no `.pyc` output):
 
-## Hands-on entry points
+**Bash (macOS / Linux):**
 
-| File | Use |
-| --- | --- |
-| [[rag/examples/rag-fixture.json\|rag-fixture.json]] | 10 documents, 8 query classes, trusted authorization revisions, risk slices, and offline oracles. |
-| [[rag/examples/offline_cited_qa.py\|offline_cited_qa.py]] | Hard filters, public-response/protected-audit separation, claim rendering, layered evaluation report, and CLI. |
-| [[rag/examples/test_offline_cited_qa.py\|test_offline_cited_qa.py]] | 73 schema/file/depth/set resource-boundary, type-robustness, noninterference, security, audit-binding, failure, grounding, evaluation, and CLI tests. |
-| [[rag/examples/provenance/provenance-fixture.json\|provenance-fixture.json]] | UTF-8 Markdown source events, two-tenant ACLs, malicious strings, runtime queries, and independent oracles. |
-| [[rag/examples/provenance/offline_provenance_pipeline.py\|offline_provenance_pipeline.py]] | Source normalization, parse/chunk/index identity, generation publication, retrieval, and citation recomputation. |
-| [[rag/examples/provenance/provenance-artifact.schema.json\|provenance-artifact.schema.json]] | JSON Schema 2020-12 structural contract for evaluation artifact v2; self-hash is not authenticity. |
-| [[rag/examples/provenance/test_offline_provenance_pipeline.py\|test_offline_provenance_pipeline.py]] | 72 tests for input limits, event identity, spans, lifecycle, integrity, external type/route/failure/artifact tampering, non-disclosure, reports, and CLI. |
-| [[rag/examples/integration/cross-layer-fixture.json\|cross-layer-fixture.json]] | Adapter fixture for two tenants, byte-identical sources, ACLs, and independent runtime/oracle. |
-| [[rag/examples/integration/cross_layer_adapter.py\|cross_layer_adapter.py]] | Real three-module import, protected crosswalk, fresh rebuild, release, citation, and evaluation CLI. |
-| [[rag/examples/integration/cross-layer-eval-artifact.schema.json\|cross-layer-eval-artifact.schema.json]] | Structural contract for this lesson's local evaluation artifact; it is not the current LLMOps example's wire input and does not verify authenticity. |
-| [[rag/examples/integration/test_cross_layer_adapter.py\|test_cross_layer_adapter.py]] | 37 strict-contract, path/symlink, identity-conflict, authorization, sidecar replay/checkpoint, tamper, lifecycle, failure, and CLI red-team tests. |
-| [[rag/examples/provenance/external_provenance_v2.py\|external_provenance_v2.py]] | v2 strict importer, trusted policy, fresh semantic rebuild, consumer publication state machine, and query dual projections. |
-| [[rag/examples/provenance/external-provenance-bundle-v2.schema.json\|external-provenance-bundle-v2.schema.json]] | JSON Schema 2020-12 structural contract for a protected bundle; self-hash, trusted binding, semantic validation, and live gate are handled separately. |
-| [[rag/examples/provenance/test_external_provenance_v2.py\|test_external_provenance_v2.py]] | 42 trust/identity/route/path/order/coordinate/coverage/host-auth/trace/publication/audit-delivery/non-leakage regressions across a JSON boundary. |
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONIOENCODING=utf-8
 
-From the project root (which contains `docs-EN/` and `.website/`), run:
+# 1. Lesson 03: run safe reranking sandbox and all 30 tests
+python3 -B -W error "content/example-resources/en/rag/examples/reranking/toy_reranker.py"
+python3 -B -W error -m unittest discover -s "content/example-resources/en/rag/examples/reranking" -p "test_*.py" -v
 
-```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # Do not create __pycache__ in the course directory while running the project.
-$env:PYTHONIOENCODING = 'utf-8'  # Force UTF-8 for CLI stdout/stderr.
-$script = '.\docs-EN\rag\examples\offline_cited_qa.py'  # Store the Lesson 8 offline-Q&A script path.
-$fixture = '.\docs-EN\rag\examples\rag-fixture.json'  # Store the strict teaching fixture path shared by all commands.
-
-python -B -W error $script --fixture $fixture demo  # Run the built-in demonstration for the main cited-answer path.
-python -B -W error $script --fixture $fixture ask --query-id Q-conflict  # View the public response for conflicting evidence without audit candidates.
-python -B -W error $script --fixture $fixture evaluate  # Produce offline quality and security evaluation on pinned oracles.
-python -B -W error $script --fixture $fixture inspect --query-id Q-refund --operator-view  # Request protected audit view only in local teaching.
+# 2. Lesson 08: run offline cited QA demo and evaluation
+SCRIPT="content/example-resources/en/rag/examples/offline_cited_qa.py"
+FIXTURE="content/example-resources/en/rag/examples/rag-fixture.json"
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" demo
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" ask --query-id Q-conflict
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" evaluate
 ```
 
-`ask/demo` output only public responses; only `inspect` exposes the protected teaching trace containing filter statistics and candidates. `--operator-view` is explicit confirmation, not a real authorization mechanism. The project intentionally has no embeddings, ANN, LLM, or tool execution. Its malicious-document sample can prove only that control fields are not read from document text; it cannot show that a real model resists indirect prompt injection.
-
-Continue with Lesson 9's source-to-citation project:
+**PowerShell (Windows):**
 
 ```powershell
-$provenance = '.\docs-EN\rag\examples\provenance\offline_provenance_pipeline.py'  # Store the Lesson 9 source-to-citation pipeline script path.
-$provenanceFixture = '.\docs-EN\rag\examples\provenance\provenance-fixture.json'  # Store this project's independent strict fixture path.
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
 
-python -B -W error $provenance --fixture $provenanceFixture manifest --operator-view  # View protected provenance manifest with generation.
-python -B -W error $provenance --fixture $provenanceFixture ask --query-id Q-refund  # Generate an answer with public citation projection only.
-python -B -W error $provenance --fixture $provenanceFixture evaluate  # Rebuild provenance chain and calculate the pinned evaluation-suite result.
+# 1. Lesson 03: run safe reranking sandbox and all 30 tests
+python -B -W error '.\content\example-resources\en\rag\examples\reranking\toy_reranker.py'
+python -B -W error -m unittest discover -s '.\content\example-resources\en\rag\examples\reranking' -p 'test_*.py' -v
+
+# 2. Lesson 08: run offline cited QA demo and evaluation
+$script = '.\content\example-resources\en\rag\examples\offline_cited_qa.py'
+$fixture = '.\content\example-resources\en\rag\examples\rag-fixture.json'
+python -B -W error $script --fixture $fixture demo
+python -B -W error $script --fixture $fixture ask --query-id Q-conflict
+python -B -W error $script --fixture $fixture evaluate
 ```
 
-This project claims recomputable spans only for LF + NFC normalized characters in UTF-8 Markdown. Public citations do not reveal global generation or filter counts; protected audit alone binds selected entries to generation, authorization, and snapshot/tombstone state. Lesson 8 fixes enum `privileged_audit`, while Lesson 9 fixes `protected_audit`; they belong to different schemas but both describe protected audit conceptually.
+## What You Will Be Able to Ship
 
-Finally, run Lesson 10's real-module adapter:
+1. Architect dual-pipeline, versioned RAG systems with query-time ACL enforcement, safe caching, and deterministic failure fallbacks.
+2. Combine BM25 + dense hybrid recall, RRF fusion, and Cross-Encoder / Late Interaction rerankers guarded by strict output-contract validation.
+3. Implement claim-level citation verification and explicit abstention states (`insufficient_evidence`, `conflict`, `tool_required`, `dependency_unavailable`) so decorative badges never hide hallucinations.
+4. Diagnose any wrong answer systematically across data, retrieval, reranking, context assembly, and generation instead of randomly tweaking prompts.
+5. Make evidence-backed architectural tradeoffs across Hybrid + Rerank RAG, Long-Context + Caching, Agentic RAG, and GraphRAG / LightRAG.
 
-```powershell
-$adapter = '.\docs-EN\rag\examples\integration\cross_layer_adapter.py'  # Store the Lesson 10 cross-module adapter's local script path.
-
-python -B -W error $adapter manifest --operator-view  # Explicitly request protected crosswalk/manifest inspection.
-python -B -W error $adapter ask --query-id q-tenant-a-refund  # Run tenant-a's public answer path.
-python -B -W error $adapter evaluate --operator-view  # Run trusted local cross-layer pre-publication replay.
-python -B -W error $adapter evaluate --operator-view --failure retrieval_unavailable  # Simulate unavailable retrieval and verify fail-closed publication/answer behavior.
-```
-
-It imports the existing Parser, SQLite Knowledge Store, and Chunking implementation but does not force their three coordinate systems into one. Public citations retain parser line locator, element lexical span, and exact quote, and label unverified canonical-character mapping `unavailable`. The release also explicitly declares that external chunks have not yet been imported into Lesson 9's provenance engine.
-
-The 37 adapter tests cover symlink/path behavior, sidecar replay/checkpoint, and publish-before-pointer fresh validation. A keyless artifact self-hash proves only internal consistency and must be accompanied by a trusted `evaluate()` rerun of the oracle/pipeline; it is not a signature or independent authenticity proof.
-
-Lesson 11 serializes Lesson 10's complete raw/parser/crosswalk/chunk/entry payload as `external-provenance-bundle-v2`. A producer's `published` state does not automatically authorize a consumer: canonical bundle value must first match an out-of-band trusted digest/generation/pipeline/auth policy, undergo fresh semantic rebuild in staged state, and then pass the consumer's current auth, tombstone, and deny gate before local publication. A query body carries only question payload; tenant/groups/auth arrive through snapshot-bound context issued from host-owned live state. Raw source locators go only to a host-owned protected audit sink. This path remains `document-revision-bridge` and does not misrepresent transportability as canonical spans, source authenticity, or verified signatures.
-
-## Mastery checklist
-
-- [ ] Distinguish source, chunk, candidate, selected context, claim, and citation.
-- [ ] Complete every hard authorization filter before relevance scoring; fallbacks cannot bypass it either.
-- [ ] Trace every answer to source/chunk/revision, stage rank, and version.
-- [ ] Explain at least three reasons why high candidate recall can still yield a wrong answer.
-- [ ] Define different states for no-answer, conflict, live status, insufficient permission, and dependency failure.
-- [ ] Give every checkable claim supporting evidence from this request's context.
-- [ ] Reconstruct original text from a citation's source locator and half-open span, and explain how parser/chunker/index/auth revisions invalidate old derived artifacts.
-- [ ] Explain why byte-identical cross-tenant documents may share native content IDs but need different authorization-namespaced IDs, and interpret the crosswalk's scheme and loss profile.
-- [ ] Distinguish JSON Schema, self-hash, out-of-band trusted binding, semantic rebuild, and live authorization as five kinds of evidence, and explain why producer-published does not equal consumer-published.
-- [ ] Retain old versions after failed content updates, but immediately block after ACL tightening, authorization-revision mismatch, and deletion; stale snapshots cannot resurrect tombstoned objects.
-- [ ] Use distinct schemas for public response and protected audit trace; unauthorized-corpus changes do not change public response.
-- [ ] Render final answers from validated status/claims only; no facts outside claims may appear.
-- [ ] Cover common, long-tail, freshness, authorization, conflict, attack, and no-answer slices in offline suites.
-- [ ] Cover quality, security, p95/p99, cost, and fallback together in release gates.
-- [ ] Run the projects/tests and explain why they do not validate real-model quality.
-
-## Relationship to other knowledge bases
-
-| Knowledge base | Relationship |
-| --- | --- |
-| [[knowledge-base-construction/00-index\|Knowledge Base Construction]] | Manage sources, incremental synchronization, deletion propagation, and versions. |
-| [[semantic-search/00-index\|Semantic Search]] | Provides high-recall, authorized first-stage candidates. |
-| [[reranking/00-index\|Reranking]] | Improves leading evidence quality within the candidate window. |
-| [[context-engineering/00-index\|Context Engineering]] | Manages total window, evidence layout, and state. |
-| [[api/ai-api-reference/00-index\|AI API Reference]] | Provides generation calls, schemas, timeouts, and observability. |
-| [[tool-calling-function-calling/00-index\|Tool Calling (including Function Calling)]] | Handles live queries and side-effecting actions; routing still requires allowlists, object-level authorization, and confirmation. |
-| MCP | Provides cross-service resource/tool protocols; RAG citations or resource URIs cannot replace this system's identity, ACL, and source validation. |
-| [[agent-core/00-index\|Agent Core]] | Decides when to retrieve, use tools, and stop. |
-| Evaluation systems | Connect component metrics to real task goals. |
-| [[ai-safety/00-index\|AI Safety]] | Covers indirect prompt injection, data poisoning, disclosure, and authorization violations. |
-
-## Main references
+## Verified References
 
 - Lewis et al. (2020), [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401)
-- Karpukhin et al. (2020), [Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2004.04906)
-- Thakur et al. (2021), [BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models](https://arxiv.org/abs/2104.08663)
+- Khattab & Zaharia (2020), [ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT](https://arxiv.org/abs/2004.12832)
+- Cormack, Clarke & Büttcher (2009), [Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf)
 - Liu et al. (2023), [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172)
 - Asai et al. (2023), [Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection](https://arxiv.org/abs/2310.11511)
-- Es et al. (2023), [RAGAS: Automated Evaluation of Retrieval Augmented Generation](https://arxiv.org/abs/2309.15217)
-- Saad-Falcon et al. (2023), [ARES: An Automated Evaluation Framework for RAG Systems](https://arxiv.org/abs/2311.09476)
-- [OWASP GenAI Security Project: LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)
-- [OWASP GenAI Security Project: LLM08:2025 Vector and Embedding Weaknesses](https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/)
-- [OWASP RAG Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/RAG_Security_Cheat_Sheet.html)
-- [NIST AI RMF Playbook](https://airc.nist.gov/airmf-resources/playbook/): organizes continual risk management as Govern, Map, Measure, and Manage. AI RMF 1.0 is being revised; lock the cited version.
-- [W3C PROV Overview](https://www.w3.org/TR/prov-overview/)
-- [W3C PROV-O](https://www.w3.org/TR/prov-o/)
-- [W3C Web Annotation Data Model](https://www.w3.org/TR/annotation-model/)
-- [RFC 8785: JSON Canonicalization Scheme](https://www.rfc-editor.org/rfc/rfc8785.html)
-- [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12)
-
-Sources accessed: 2026-07-22. Paper conclusions apply to their specific datasets and experimental settings; service APIs, model windows, product capabilities, prices, and OWASP/NIST pages can change. Pin versions and validate again with local corpora during implementation.
+- Yan et al. (2024), [Corrective Retrieval Augmented Generation (CRAG)](https://arxiv.org/abs/2401.15884)
+- Edge et al. (2024), [From Local to Global: A Graph RAG Approach to Query-Focused Summarization](https://arxiv.org/abs/2404.16130)
+- Guo et al. (2024), [LightRAG: Simple and Fast Retrieval-Augmented Generation](https://arxiv.org/abs/2410.05779)
+- Es et al. (2023), [RAGAS](https://arxiv.org/abs/2309.15217) & Saad-Falcon et al. (2023), [ARES](https://arxiv.org/abs/2311.09476)
+- [OWASP RAG Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/RAG_Security_Cheat_Sheet.html) & [OWASP LLM08:2025 Vector and Embedding Weaknesses](https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/)
+- [W3C PROV Overview](https://www.w3.org/TR/prov-overview/), [W3C Web Annotation Data Model](https://www.w3.org/TR/annotation-model/), & [RFC 8785 JCS](https://www.rfc-editor.org/rfc/rfc8785.html)

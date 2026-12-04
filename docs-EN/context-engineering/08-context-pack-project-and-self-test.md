@@ -4,146 +4,238 @@ tags:
   - context-engineering
   - project
   - self-test
+  - context-pack
 aliases:
   - Context Engineering Project
-source_checked: 2026-07-21
-execution_verified: 2026-07-21
+difficulty: intermediate
+estimated_minutes: 45
 content_origin: original
 content_status: validated
-source_baseline:
-  - Python 3.11 standard-library documentation
-  - JSON Schema 2020-12 documentation
-  - OpenAI and Anthropic context-management documentation
+source_checked: 2026-12-04
 lang: en
 translation_key: 上下文工程/08-Context Pack项目与自测.md
-translation_source_hash: 896aa1707d73d25039769df4d721bea11b6e16bf3d93c17cf75596a479b94708
+translation_source_hash: 326a56efcbaf02cdfaa1d2e1040284acf92c211cbbc63400ebb2f9033c32eb93
 translation_route: zh-CN/上下文工程/08-Context-Pack项目与自测
 translation_default_route: zh-CN/上下文工程/08-Context-Pack项目与自测
 ---
 
 # Context Pack Project and Self-Test
 
-## Project objective and boundary
+> [!abstract] Core Mental Model
+> - **Turn all seven lessons into unambiguous, unit-tested deterministic code**: This zero-dependency Python standard-library project implements a Context Pack builder enforcing strict JSON parsing, permission, trust, effective-date, boundary-safe deduplication, and budget gates—emitting chunks in canonical `policy → state → evidence → current-input` order.
+> - **Every exclusion carries a machine-readable audit reason**: Six explicit codes (`permission_denied`, `trust_denied`, `not_yet_effective`, `expired`, `duplicate`, `budget`) turn *"Why didn't the model see that policy?"* from guesswork into structured telemetry.
+> - **Offline algorithmic determinism does not replace live model validation**: Fixture `estimated_tokens` prove the selection engine offline; production systems must still wire real model tokenizers / counting APIs, calibrate against response `usage`, and run Lesson 07's long-context regression matrix.
 
-Implement a deterministic context-pack builder. It performs strict JSON validation, permission, trust, date, explicit deduplication, and budget gates in that order, then outputs chunks and provenance in policy → state → evidence → current-input order. Every excluded chunk has a machine-readable reason.
+## 1. Project Goal & Control-Plane Boundary
 
-The project does not call a tokenizer or model API. The fixture’s estimated_tokens values are externally supplied teaching data: they can validate the selection algorithm, but cannot prove real token counts, cost, or model quality. A production system must calibrate with the target model’s counting capability and response usage.
+In too many agent codebases, context assembly is a tangle of ad-hoc `if/else` string concatenations. Shuffle input order, nudge the budget by 5 tokens, or fail an ACL on a mandatory policy and the code either drops safety rules silently or produces unreproducible outputs.
 
-> [!important] Trusted control-plane boundary
-> To support offline teaching, the fixture puts request policy and candidate chunks in one JSON file. Production systems must separate their trust sources: granted_permissions comes from an authenticated subject and authorization service; allowed_trust comes from application policy; and a chunk’s trust, required_permission, required, and dedupe_key are assigned by a controlled ingestion process. Untrusted body text must not raise its own trust, grant permission, declare itself required, or determine a deduplication relationship. This selector validates the consistency of the declared values; it does not authenticate them.
+This hands-on project crystallizes the **Select + Structure** critical path into an **order-independent, fail-closed, provenance-preserving** deterministic builder.
 
-## Project files
+```mermaid
+flowchart LR
+    F["chunks.json (11 Versioned Candidates)"] --> P["1. Strict JSON & Schema Parse (Reject Dup Keys / NaN / Cross-Boundary Dedupe)"]
+    P --> G["2. Security & Freshness Gates (ACL -> Trust -> Effective -> Expiry)"]
+    G -- "Required Chunk Fails" --> Fail["Fail-Closed: Raise Error, CLI Exit Code 2"]
+    G -- "Eligible" --> D["3. Same-Scope Safe Dedupe (Priority -> Date -> Size -> ID)"]
+    D --> B["4. Lock Required + Greedy Optional Packing (170 Tokens)"]
+    B -- "Required Overflows Budget" --> Fail
+    B -- "Fits" --> S["5. Canonical Section Sort: policy -> state -> evidence -> current-input"]
+    S --> Out["Deterministic Context Pack JSON + Exclusion Audit Log"]
+```
+
+> [!important] Production Control-Plane Boundary
+> For zero-dependency offline learning, `chunks.json` bundles the request policy and candidate chunks in one file. In production, those trust sources **must be separated**: `granted_permissions` comes from your authenticated identity/authorization service, `allowed_trust` from application configuration, and each chunk's `trust`, `required_permission`, `required`, and `dedupe_key` from a controlled ingestion pipeline. Untrusted text must never self-assert permissions, trust tiers, or deduplication equivalence; this selector enforces declared policy consistency rather than authenticating upstream claims.
+
+## 2. Project Files
+
+All source files live in `content/example-resources/en/context-engineering/examples/`:
 
 | File | Responsibility |
 | --- | --- |
-| [[context-engineering/examples/context_budget.py\|context_budget.py]] | Strictly loads the fixture, performs five classes of gates, builds the deterministic context pack, and supplies CLI exit codes |
-| [[context-engineering/examples/chunks.json\|chunks.json]] | Eleven versioned chunks carrying provenance, version, permission, trust, effective period, priority, and budget |
-| [[context-engineering/examples/context-pack.schema.json\|context-pack.schema.json]] | JSON Schema 2020-12 contract for the output pack |
-| [[context-engineering/examples/test_context_budget.py\|test_context_budget.py]] | Eighteen unit tests covering invalid input, failure-closed behavior, deduplication boundaries, determinism, schema, and CLI |
+| [[context-engineering/examples/context_budget.py\|context_budget.py]] | Strict JSON loader, five deterministic gates, fail-closed checks, and CLI (`--json-pack`) |
+| [[context-engineering/examples/chunks.json\|chunks.json]] | 11 versioned candidate chunks with URIs, versions, ACLs, trust tiers, effective dates, and token estimates |
+| [[context-engineering/examples/context-pack.schema.json\|context-pack.schema.json]] | JSON Schema 2020-12 contract for the serialized Context Pack |
+| [[context-engineering/examples/test_context_budget.py\|test_context_budget.py]] | 18 offline unit tests covering strict parsing, fail-closed behavior, dedupe security boundaries, order independence, schema fidelity, and CLI |
 
-## Runtime environment
+## 3. Environment & Running the Full Offline Suite
 
-The script uses only the Python standard library and requires no network access, third-party dependency, or API key. In Windows 11 PowerShell 7, run the following blocks in order from the repository root, which contains both docs-EN and .website. The final block returns to that root after creating an inspection pack:
+The project uses only the Python standard library (**Python 3.12+** recommended; compatible with 3.11+)—no network access, third-party packages, or API keys required. Run the commands below from the repository root (if you need a clean modern Python setup, see [[python-fundamentals/00-index|Python Foundations]] on `uv` and `venv`).
 
-~~~powershell
-Push-Location -LiteralPath 'docs-EN\context-engineering'  # Enter the course directory temporarily so relative example paths work.
-py -3.11 --version  # Confirm the interpreter version selected by Python Launcher.
-py -3.11 -m unittest discover -s .\examples -p 'test_context_budget.py' -v  # Run all context-pack tests in normal mode.
-py -3.11 -O -m unittest discover -s .\examples -p 'test_context_budget.py' -v  # Repeat with -O to prove fail-closed gates do not depend on assert.
-~~~
+### Bash (macOS / Linux)
 
-For a typical project, study virtual environments and pip in [[python-fundamentals/00-index|Python Fundamentals]] first. This project has no dependencies, so it uses the installed Python directly to avoid creating a virtual environment in the vault. If you need to practice isolation, create the virtual environment outside the vault.
+```bash
+cd "content/example-resources/en/context-engineering/examples"
+python3 --version
+python3 -m unittest discover -s . -p "test_context_budget.py" -v
+# Re-run under -O to verify fail-closed security gates never depend on stripped bare asserts
+python3 -O -m unittest discover -s . -p "test_context_budget.py" -v
+```
 
-## Step-by-step experiment
+### PowerShell (Windows)
 
-### 1. Read the input contract
+```powershell
+Push-Location -LiteralPath 'content/example-resources/en/context-engineering/examples'
+python --version
+python -m unittest discover -s . -p 'test_context_budget.py' -v
+# Re-run under -O to verify fail-closed security gates never depend on stripped bare asserts
+python -O -m unittest discover -s . -p 'test_context_budget.py' -v
+```
 
-Open [[context-engineering/examples/chunks.json|chunks.json]] first. The top-level request supplies the observation date, granted permissions, allowed trust labels, and pack budget. Each chunk includes:
+Both runs should report **18 tests passing** (`Ran 18 tests ... OK`).
 
-- A stable id, source_uri, and source_version.
-- effective_from and an exclusive expires_on.
-- required_permission and trust.
-- A controlled dedupe_key, priority, required flag, and estimated_tokens value.
-- The section and content that will ultimately enter context.
+## 4. Step-by-Step Lab Walkthrough
 
-Apply dedupe_key only to chunks that the business has confirmed are interchangeable. Conflicting sources must not share a key merely to save tokens, or conflict will be mistaken for duplication. Even if business content is equivalent, all members of the same group must have the same section, required_permission, and trust; otherwise priority ordering could allow a lower-permission or lower-trust chunk to replace another safety category, and the loader rejects the fixture directly.
+### Step 1: Audit Input Contracts & Anti-Privilege-Downgrade Deduplication
 
-### 2. Build the default pack
+Inspect [[context-engineering/examples/chunks.json|chunks.json]] and notice two defensive design patterns enforced in `context_budget.py`:
 
-~~~powershell
-py -3.11 .\examples\context_budget.py  # Build one deterministic context pack with the default teaching fixture.
-$LASTEXITCODE  # Show the CLI exit code; 0 means the build and every gate passed.
-~~~
+1. **Strict JSON parsing**: `parse_json_strict()` rejects duplicate object keys via `object_pairs_hook` and rejects `NaN`/`Infinity` via `parse_constant`, eliminating cross-parser ambiguity.
+2. **Cross-boundary dedupe rejection**: `load_fixture()` rejects any fixture where chunks sharing a `dedupe_key` cross `section`, `required_permission`, or `trust` boundaries—or include a `required=true` chunk. Otherwise, priority sorting inside a dedupe group could allow a lower-trust or different-permission chunk to replace another security class silently.
 
-The current fixture has a budget of 170 **estimated tokens**, uses 162, and leaves 8. Selection order is policy, task-state, current-refund-policy, refund-faq, current-input. The exit code should be 0.
+### Step 2: Build the Default Context Pack & Inspect All 6 Exclusion Reasons
 
-Each of the six exclusion reasons appears once: insufficient permission, disallowed trust, not yet effective, expired, explicit duplicate, and insufficient budget. The selector applies security and validity gates before deduplication and budget allocation; low-priority content cannot crowd out required policy or current state.
+**Bash (macOS / Linux)**
 
-### 3. Create an inspectable JSON pack
+```bash
+python3 context_budget.py
+echo "exit_code=$?"
+```
 
-~~~powershell
-$pack = Join-Path $env:TEMP "context-pack.json"  # Use the system temporary directory so no vault artifact is created.
-py -3.11 .\examples\context_budget.py --json-pack $pack  # Write selected and excluded results to an inspectable JSON pack.
-Get-Content -LiteralPath $pack -Raw -Encoding utf8  # Read the complete pack as UTF-8 and inspect budget and provenance fields.
-Pop-Location  # Return to the repository root used before the experiment.
-~~~
+**PowerShell (Windows)**
 
-The output includes the version, observation date, budget, estimated usage and remainder, selected chunks with provenance, and exclusion records without bodies. The teaching pack includes sample content so you can inspect the final context. Production logs must not retain real bodies by default; design that separately around privacy, permission, and retention.
+```powershell
+python .\context_budget.py
+"exit_code=$LASTEXITCODE"
+```
 
-### 4. Prove that required items fail closed
+Expected output:
 
-The test suite creates four required-item failures in temporary directories: missing permission, a disallowed trust label, not yet effective, and expired. It also lowers the budget beneath the total for required items. The builder must return an error rather than silently drop the item; the CLI returns 2 without printing a traceback. The canonical fixture is not modified.
+```text
+budget=170 used=162 remaining=8
+selected: policy, task-state, current-refund-policy, refund-faq, current-input
+excluded: forum-claim(trust_denied), future-refund-policy(not_yet_effective), legal-note(permission_denied), mirror-refund-policy(duplicate), old-refund-policy(expired), shipping-note(budget)
+exit_code=0
+```
 
-### 5. Check determinism
+Key observations:
+- Budget is `170` estimated tokens; `162` used, `8` remaining.
+- Admitted chunks emit in canonical `policy → state → evidence → current-input` order—aligning directly with Lesson 04's **stable prefix before dynamic suffix** layout.
+- All 6 exclusion reasons appear exactly once. Notice how `future-refund-policy` (priority 99) and `legal-note` (priority 85) outrank `refund-faq` (priority 60), yet security and date gates block them *before* priority ranking ever runs.
 
-One test shuffles the eleven input chunks with a fixed random seed and compares the complete pack. Every field must be identical. Determinism makes version differences auditable, but it does not make this greedy priority strategy optimal for every business case. Task evaluation must still validate coverage, diversity, and combinatorial value.
+### Step 3: Export an Inspectable JSON Pack to a Temporary Directory
 
-## Local verification record
+**Bash (macOS / Linux)**
 
-On Python 3.11, completed on 2026-07-21:
+```bash
+PACK_OUT="$(mktemp -t context-pack-XXXXXX.json)"
+python3 context_budget.py --json-pack "$PACK_OUT"
+cat "$PACK_OUT"
+rm -f "$PACK_OUT"
+```
 
-- py -3.11 -m py_compile passed for the script and tests.
-- Normal mode: all eighteen tests passed with warnings treated as errors.
-- Python -O mode: the same eighteen tests passed; critical gates do not depend on bare assert statements that optimization can remove.
-- CLI: the default fixture selected five chunks and excluded six, with estimated usage 162/170.
-- Normal and -O CLI text and JSON packs were byte-for-byte identical.
+**PowerShell (Windows)**
 
-These results cover only the offline contract and selector. They do not call a provider tokenizer or model API, and they do not verify real answer quality or the Obsidian reading view.
+```powershell
+$packOut = Join-Path $env:TEMP "context-pack.json"
+python .\context_budget.py --json-pack $packOut
+Get-Content -LiteralPath $packOut -Raw -Encoding utf8
+Remove-Item -LiteralPath $packOut -ErrorAction SilentlyContinue
+Pop-Location
+```
 
-## Extension tasks
+> [!warning] Production Telemetry Privacy Note
+> The teaching pack includes raw `content` so you can verify rendered context visually. In production telemetry, **do not log raw document/user bodies by default**—log `chunk_id`, `source_version`, `used_tokens`, and `excluded` reason codes, governing payload retention separately under [[privacy-and-governance/00-index|Privacy Engineering & AI Governance]].
 
-1. Add a counting adapter matching the target model while retaining the offline estimated_tokens tests; compare pre-send counts with response usage.
-2. Add constraints for at least one evidence item per subquestion and source diversity, then demonstrate the limits of simple greedy priority.
-3. Retain conflicting sources as independent groups and require the answer to cite both old and new versions and explain the effective-date rule.
-4. Add state invariants before and after summarization or compaction: monetary values, dates, refusals, open questions, and source IDs must not be lost.
-5. After studying [[evaluation-framework/00-index|Evaluation Framework]], run a matrix of position, interference, multiple evidence, injection, latency, and cost across pack strategies.
+### Step 4: Verify Fail-Closed Gates & Order Independence
 
-## Self-test questions
+Read [[context-engineering/examples/test_context_budget.py|test_context_budget.py]] and inspect three flagship test groups:
 
-1. Why can character counts and estimated_tokens not serve as evidence of real tokens or cost?
-2. Why must permission, trust, and date gates precede relevance ranking and budget selection?
-3. How can misuse of dedupe_key silently delete a source conflict?
-4. Why does a cache hit neither enlarge the window nor prove the context pack is correct?
-5. When are failure, task splitting, and controlled compression each appropriate for required context that exceeds the limit?
-6. Why does deterministic selection still not equal optimal task quality?
+1. `test_required_gate_failure_is_not_silently_dropped` and `test_required_budget_overflow_fails_closed`: Whenever a `required=true` chunk fails ACL, trust, or date gates—or mandatory slices exceed total budget—`build_context_pack` raises `ContextPackError` and the CLI exits with status `2` and a clean message (no raw traceback).
+2. `test_selection_is_deterministic_when_input_order_changes`: Shuffles the 11 input chunks under a fixed seed and verifies the serialized `ContextPack.as_dict()` is byte-for-byte identical. Order independence underpins **KV-cache stability** and reproducible CI diffs.
+3. `test_output_schema_matches_runtime_contract`: Ensures the runtime output matches [[context-engineering/examples/context-pack.schema.json|context-pack.schema.json]].
 
-## Mastery check
+## 5. Verification Record (2026-12-04)
 
-- [ ] I can run normal and -O tests and explain the failure modes covered by the eighteen tests.
-- [ ] I can trace every selected chunk to its source, version, validity period, trust, and permission.
-- [ ] I can make a required item’s permission or budget failure return a nonzero status instead of continuing silently.
-- [ ] I do not present fixture estimates as real tokens or record production bodies by default.
-- [ ] I can design tests for conflict, deduplication, coverage, and information fidelity after compression.
-- [ ] I can explain what evidence still separates offline pack validation from real-model long-context evaluation.
+Verified locally on 2026-12-04:
+- Standard `unittest` run (both CN and EN example suites): **18 / 18 tests OK**.
+- `python -O` optimized mode `unittest` run: **18 / 18 tests OK**, confirming no safety gate relies on bare `assert`.
+- CLI execution (`context_budget.py`): `budget=170 used=162 remaining=8`, 5 selected, 6 excluded, exit code `0`.
 
-## Key references
+## 6. Extension Challenges
 
-- [Python 3.11: json](https://docs.python.org/3.11/library/json.html) (accessed 2026-07-21)
-- [Python 3.11: unittest](https://docs.python.org/3.11/library/unittest.html) (accessed 2026-07-21)
-- [JSON Schema: Getting started](https://json-schema.org/learn/getting-started-step-by-step) (accessed 2026-07-21)
-- [OpenAI: Compaction](https://developers.openai.com/api/docs/guides/compaction) (accessed 2026-07-21)
-- [Anthropic: Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) (accessed 2026-07-21)
+Take this offline engine toward production by implementing these four upgrades:
 
-## Return to the index
+1. **Wire a Real Token-Counting Adapter & `usage` Drift Check**: Keep offline `estimated_tokens` for fast CI while injecting a live model counter (Lesson 02 and [[llm-api-integration/00-index|LLM API Integration]]) and logging drift against response `usage`.
+2. **Go Beyond Greedy Priority Packing**: Add per-subquestion minimum coverage and paired high-authority conflict retention so three top-scoring chunks for subquestion A cannot starve subquestion B.
+3. **Add Tool-Output Offloading & Compression Invariants**: Extend `section` with `tool-result`, automatically writing oversized payloads to an external artifact store and leaving compact pointers (Lessons 01 & 06).
+4. **Connect Long-Term Memory Admission & End-to-End Long-Context Evals**: Feed recalled items from [[agent-memory/00-index|Agent Memory Systems]] through these exact Select gates, and benchmark competing packing policies on [[evaluation-framework/00-index|Agent Evaluation Framework]] position/conflict/injection suites.
 
-Return to [[context-engineering/00-index|Context Engineering Learning Path]], or continue to [[llm-api-integration/00-index|LLM API Integration]].
+## 7. Comprehensive Self-Check
+
+1. Why can neither character counts nor this project's `estimated_tokens` serve as real token-counting or billing proof?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Model families use distinct BPE/SentencePiece vocabularies whose ratios vary 2x–3x across English, CJK, code, and compact JSON—and text heuristics miss tool schemas, multimodal image tiles, and reasoning thinking tokens. `estimated_tokens` is a deterministic offline test stub; production requires matched tokenizers or provider counting APIs before the call and real response `usage` telemetry for billing and calibration.
+
+</details>
+
+2. Why must ACL permission, trust, and effective-date gates always execute *before* relevance ranking and budget packing?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Treating security or freshness as soft ranking weights lets a high-similarity expired rule, unverified forum rumor, or restricted legal memo outscore valid evidence—consuming budget or leaking unauthorized data directly into the prompt. Access, trust, and effective dates are **hard boolean gates** that semantic similarity must never bypass.
+
+</details>
+
+3. What silent failure occurs if two conflicting high-authority sources (e.g., global policy vs. regional exception) share the same `dedupe_key`?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+The selector treats them as interchangeable mirrors, keeping only the higher-priority item and dropping the other as `duplicate`. The model then sees a clean, conflict-free single policy and confidently violates the regional exception. Reserve `dedupe_key` strictly for true semantic mirrors sharing identical `section`, `required_permission`, and `trust`.
+
+</details>
+
+4. Why does a prompt-cache hit neither expand your context window nor guarantee that the assembled Context Pack is correct?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Prompt caching reuses computed KV tensors for identical prefixes to cut prefill cost and TTFT, but cached tokens still consume 100% of the window ceiling and still enter attention during decoding. Caching an outdated policy, conflicting state, or bloated tool catalog simply lets you serve wrong answers faster and cheaper.
+
+</details>
+
+5. When `required=true` context exceeds budget, contrast when to **fail closed**, **split tasks / isolate via subagents**, or apply **controlled compression**.
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **Fail closed**: Required for compliance, approvals, payments, or core safety rules—never execute a model call with missing mandatory policies; return an explicit error to the caller.
+- **Split / Subagent isolation**: Best when mandatory source material naturally exceeds a single window's effective comfort zone (such as auditing 30 large contracts), allowing isolated per-doc extraction before synthesis.
+- **Controlled compression / offloading**: Best when bulky tool traces or long conversation histories inflated the required zone—apply observation masking and invariant-checked summarization before re-checking the budget gate.
+
+</details>
+
+6. Even though this selector achieves 100% order-independent determinism, why does that still not guarantee optimal task quality?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Determinism guarantees auditability, KV-cache stability, and reproducible regression diffs, but greedy per-chunk priority packing ignores **cross-chunk complementarity** (e.g., multi-hop questions needing Chunk A + Chunk B together) and cannot substitute for live model evaluations covering position sensitivity, multi-hop synthesis, citation validity, and prompt-injection resilience (Lesson 07).
+
+</details>
+
+## 8. Verified References
+
+- [Python 3 Docs: `json`](https://docs.python.org/3/library/json.html) and [`unittest`](https://docs.python.org/3/library/unittest.html) (checked 2026-12-04)
+- [JSON Schema 2020-12: Getting Started](https://json-schema.org/learn/getting-started-step-by-step) (checked 2026-12-04)
+- [OpenAI API Docs: Compaction](https://developers.openai.com/api/docs/guides/compaction) (checked 2026-12-04)
+- [Anthropic Docs: Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) (checked 2026-12-04)
+
+## Back to Index & Next Courses
+
+Return to [[context-engineering/00-index|Context Engineering]], or continue onward to [[llm-api-integration/00-index|LLM API Integration]] and [[agent-memory/00-index|Agent Memory Systems]].

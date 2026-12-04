@@ -13,10 +13,10 @@ source_title: "Harness engineering: leveraging Codex in an agent-first world"
 source_url: https://openai.com/index/harness-engineering/
 source_version: web article
 source_date: 2026-02-11
-source_checked: 2026-08-09
+source_checked: 2026-12-04
 lang: en
 translation_key: "landmarks/12-Harness-Engineering-为编码Agent设计环境.md"
-translation_source_hash: 838d423cfe7e10e091cf865afa26f87a7d77a5c5efb1e436791e821bfc6340f2
+translation_source_hash: 8a2a2c805bca750ccd68c383aadffa66bfa4ff50d3d1d3cdd24996f3de4bfcbf
 translation_route: zh-CN/landmarks/12-Harness-Engineering-为编码Agent设计环境
 translation_default_route: zh-CN/landmarks/12-Harness-Engineering-为编码Agent设计环境
 ---
@@ -369,4 +369,4 @@ The article does **not** establish that every team should ban manually written c
 > 5. Restrict it to pre-approved low-risk classes and require stable CI, real acceptance, scoped permissions, monitoring, audit, and fast rollback. Security, migration, and irreversible actions still need a human gate.
 > 6. Agents rapidly reproduce existing repository patterns, so output also accelerates duplication, drift, and stale knowledge. Small recurring cleanup converts repeated corrections into shared rules and preserves legibility.
 
-Previous: [[11-effective-context-engineering-managing-limited-attention|Effective Context Engineering]] · Back to the [[index|landmark reading index]]
+Previous: [[11-effective-context-engineering-managing-limited-attention|Effective Context Engineering]] · Next: [[13-memgpt-os-style-virtual-context-and-tiered-memory|MemGPT]] · Back to the [[index|landmark reading index]]

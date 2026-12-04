@@ -1,138 +1,202 @@
 ---
 title: "How LLMs Generate Answers"
 tags:
-  - ai-agent-engineer
+  - AI-Agent-Engineer
   - ai-foundations
   - llm
 aliases:
-  - Large language model intuition
+  - Large Language Model Intuition
+difficulty: beginner
+estimated_minutes: 30
 content_origin: original
 content_status: validated
-source_checked: 2026-07-22
+source_checked: 2026-12-04
 lang: en
 translation_key: AI基础认知/01-概念地图/05-LLM如何生成答案.md
-translation_source_hash: a3133b3c940cc86f7e89120dcef996753695cc4b9c38d80ce409343a2524d10c
+translation_source_hash: a13211153ce6355ebb9dcf352c609ff92cd6fac9a716b4ff16cfc347481a2979
 translation_route: zh-CN/AI基础认知/01-概念地图/05-LLM如何生成答案
 translation_default_route: zh-CN/AI基础认知/01-概念地图/05-LLM如何生成答案
 ---
 
 # How LLMs Generate Answers
 
-## Learning objective
+> [!abstract] Core Mental Model
+> - **Autoregressive next-token prediction is the physical substrate**: Regardless of how "thoughtful" an LLM sounds, each forward step computes a probability distribution over the next token given the current context sequence and appends one token at a time.
+> - **Parameters store compressed statistical structure, not an ACID fact table**: Because there is no built-in transactional fact lookup, the same mechanism that enables stunning generalization also produces fluent fabrications when grounding evidence is missing.
+> - **Test-time compute trades latency and tokens for reasoning depth**: Modern reasoning models emit internal thinking tokens before answering, boosting complex planning, math, and coding accuracy at the cost of higher latency and output token spend.
 
-You will use one complete data flow to explain how an LLM processes input and understand tokens, context, parameters, Transformers, generation, and randomness. The goal is sound intuition, not deriving network formulas.
+## Problem and Intuition: Why a Model Can Write Concurrent Python Yet Botch an 18-Digit Order ID
 
-## One-sentence intuition: predict what best follows from context
+If you picture an LLM as a "human polymath sitting behind an API," its everyday failure modes feel bizarre:
+- Why can it architect clean async Python code, yet miscount the `r`'s in "strawberry" or transpose two digits in a long invoice number?
+- Why does setting `temperature=0` still let it invent a non-existent court case with complete confidence?
+- Why does it follow a rule faithfully at the top of a prompt, yet miss the exact same rule buried inside an 80,000-token dump?
 
-A **large language model (LLM)** is a class of model that processes sequences of language tokens. A `token` is a piece of text used by the model; it can be a character, part of a word, punctuation, or a code fragment. It is not the same as one character or one English word.
+Swap out the human metaphor for a **mechanical mental model—token sequences + Transformer attention + probabilistic decoding**—and every one of those quirks immediately becomes predictable and engineerable.
 
-During generation, the model computes a probability distribution for the next token from the current context, selects one token, appends it to the context, and predicts again:
+## Architecture and Mechanism: One Complete Generation Pass
 
-```text
-Input text
-  ↓ Tokenization
-Sequence of token IDs
-  ↓ Vector representations + Transformer computation
-Probability distribution for the next token
-  ↓ Select one token
-Append it to the sequence and repeat until stopping
+```mermaid
+flowchart LR
+    TXT["Input Text (System instructions + Grounding evidence + User query)"] --> TOK["1. Tokenizer"]
+    TOK -->|"Sequence of integer IDs"| EMB["2. Token Embeddings + Positional Encoding"]
+    EMB --> TF["3. Stacked Transformer Layers (Self-Attention + FFN over read-only weights)"]
+    TF -->|"Probability distribution over vocabulary"| DEC["4. Decoding / Sampling (Temperature / Top-p / Constrained grammar)"]
+    DEC -->|"Select 1 next token"| CHK{"Hit stop token or max token limit?"}
+    CHK -->|"No: Append to sequence (Reasoning models emit thinking tokens first)"| TF
+    CHK -->|"Yes"| OUT["Final Response / Structured Tool Call"]
 ```
 
-For example, after “Remember to bring an” the model may assign a high probability to “umbrella” in a rainy-day context. It is not retrieving a fixed sentence from a database; it computes a continuation from learned parameters and the current context.
+Breaking down the **seven moving parts** in practical engineering terms:
 
-## Six core components
+### 1. Tokenizer: The Model Never Sees Raw Letters or Words
 
-### 1. Tokenizer: turn text into processable IDs
+Before any neural math runs, a **tokenizer** (commonly Byte-Pair Encoding, BPE) slices raw text into subword chunks called **tokens** and maps each chunk to an integer ID. A common English word might be 1 token, while rare identifiers, long numbers, code punctuation, and non-English scripts often split into multiple tokens.
 
-Before computation, a text LLM uses a tokenizer to encode input as tokens and map them to integer IDs. Different models split text differently, so character count is not a reliable token count.
+That immediately explains character-counting errors and digit swaps: **the model operates on bundled subword integer chunks, not character arrays.** Because every model family uses a different vocabulary, never assume "characters ÷ 4" equals actual billed tokens.
 
-### 2. Embedding: turn discrete IDs into vectors
+### 2. Token Embeddings: Turning IDs into Geometric Coordinates
 
-A vector is a sequence of numbers. The model maps token IDs to vectors so later computation can represent their relationships in the current context. This embedding is an internal model representation. Text embeddings used later in vector databases represent a whole sentence or document chunk; the concepts share vector intuition but differ in objective and use.
+Integer IDs `4821` and `4822` carry no inherent semantic proximity. An embedding lookup table converts each token ID into a dense floating-point vector so related linguistic and code patterns live in computable geometric neighborhoods.
 
-### 3. Transformer: exchange information across positions
+> [!note] Internal Token Embeddings vs. Retrieval Text Embeddings
+> Here we mean the LLM's internal input representation for individual tokens. Vector databases and RAG use dedicated text-embedding models (often dual-encoder architectures) that compress an entire sentence or chunk into a single search vector. They share vector geometry intuition, but serve different objectives and APIs.
 
-The Transformer is a neural-network architecture commonly used by modern LLMs. Attention lets the model calculate attention weights for a position from the current input and learned parameters, then combine information from other positions; the weights are not one fixed table for every input. **Stable fact:** Vaswani et al. introduced the attention-centered Transformer architecture in 2017. Modern models contain many extensions, so this fact does not reveal the full internal implementation of a specific product.
+### 3. Transformer and Self-Attention: Dynamic Context Spotlighting
 
-### 4. Parameters: values retained after training
+Introduced by Vaswani et al. (2017), the **Transformer** architecture powers modern LLMs through **self-attention**: when predicting the next token at the end of a sequence, the model computes dynamic attention weights over earlier tokens—spotlighting whichever prior instructions, variable definitions, or retrieved quotes matter most right now.
 
-Training adjusts many parameters to reduce prediction error for the training objective. Parameters encode distributed statistical patterns, not a row-by-row, addressable fact table. A model can reproduce common knowledge, but can also conflate facts, become stale, or generate nonexistent details.
+Attention is not free magic, however. As sequence length grows from thousands to hundreds of thousands of tokens, compute cost, KV-cache memory pressure, and irrelevant distractors grow rapidly—explaining why an advertised 1M-token window does not guarantee lossless recall across every position.
 
-### 5. Context window: what this inference can see
+### 4. Parameters: Distributed Statistical Patterns, Not a Queryable Database
 
-System instructions, user input, conversation history, retrieved passages, and tool results commonly share the context window. Content beyond the window must be truncated, summarized, or stored externally. **Changeable fact:** exact context lengths, pricing, structured-output support, and multimodal capabilities vary by model and service version. Check current official documentation during implementation.
+Pre-training and post-training compress vast patterns of language, logic, code, and world knowledge into billions of floating-point weights. Think of weights as a **lossy associative compression**, not a primary-keyed SQL database: common facts stick reliably, while rare numbers, yesterday's incidents, and private internal policies easily blur or drift.
 
-### 6. Decoding: choose output from a probability distribution
+### 5. Context Window: Volatile Working Memory for One Request
 
-Always choosing the highest-probability token can be more stable, but may also become repetitive or rigid; sampling from the distribution can add diversity but also variation. `temperature` commonly adjusts the sampling distribution, but API support and semantics must follow current documentation. Lower temperature does not automatically make facts correct.
+System instructions, tool definitions, retrieved evidence, conversation turns, and the model's own generated thinking and output tokens **all share the same finite context window**. Treat it like precious CPU cache—cluttering it with stale or contradictory noise actively degrades decision quality.
 
-## Why LLMs are powerful and can still be confidently wrong
+### 6. Decoding and Sampling: Picking the Next Token
 
-A language model’s training objective is not the same as “every sentence is supported by reliable evidence.” It is good at producing contextually coherent, well-formed sequences, but has no built-in fact-database transaction and does not naturally know which evidence it lacks.
+Each forward pass produces probabilities across tens of thousands of vocabulary tokens. The decoder turns that distribution into a concrete choice:
+- **Greedy / Low temperature**: Strongly favors the highest-probability token—more stable and consistent for extraction, classification, and coding.
+- **Higher temperature / Top-p**: Allows lower-ranked plausible tokens for stylistic variety at the expense of higher variance.
+- **Constrained decoding**: Masks out tokens that violate a JSON Schema or context-free grammar *before* sampling, guaranteeing 100% syntactic validity.
 
-This leads to two conclusions that are both true:
+**Crucial correction**: Setting `temperature=0` removes sampling randomness—**it never creates missing factual evidence.** If the model assigns 0.78 probability to a wrong number, zero temperature simply guarantees it repeats the exact same wrong number every single time.
 
-- **Stable fact:** An LLM can use one text interface for summarization, extraction, rewriting, classification, question answering, code, and other tasks.
-- **Engineering recommendation:** Whenever an answer needs a fact guarantee, real-time state, or business authorization, connect trusted data sources, validate the output, and add human approval according to risk. Do not treat fluency as correctness.
+### 7. Test-Time Compute and Reasoning Models
 
-## A verifiable input design
+One of the defining shifts in modern LLM engineering is the rise of **Reasoning (Thinking) Models**. Unlike standard fast-response models that emit final answer tokens immediately, reasoning models trained via reinforcement learning spend extra **test-time compute** generating internal thinking tokens—decomposing subgoals, testing edge cases, catching logic errors, and backtracking before committing to a final response.
 
-Task: extract action items from this sentence.
+The engineering tradeoff is direct: **higher inference latency and output token spend in exchange for major accuracy jumps on hard planning, math, debugging, and multi-constraint logic.** Routing routine classification or template extraction to high-thinking-budget models simply wastes time and money.
 
-```text
-The meeting decided that Lee will submit the test report by Friday; the budget still needs finance confirmation.
+## Engineering Practice: Putting Probabilistic Output Inside a Deterministic Contract
+
+Compare a vague prompt against a contract-first extraction prompt paired with deterministic Python 3.12+ verification:
+
+```python
+import json
+from dataclasses import dataclass
+
+MEETING_TEXT = "Team sync decision: Jordan will deliver the test report by Friday; budget still needs Finance sign-off."
+
+# Fragile input: vague instructions make automated grading impossible and invite guessing
+NAIVE_PROMPT = f"Please summarize the action items from these notes:\n{MEETING_TEXT}"
+
+# Contract-first input: explicit schema, null policy for missing fields, verbatim evidence rule
+CONTRACT_PROMPT = """
+Extract only explicitly committed action items inside <meeting_text> as strict JSON:
+{
+  "items": [{"task": str, "owner": str | null, "deadline": str | null, "evidence": str}],
+  "open_questions": [str]
+}
+Rules:
+1. If owner or deadline is not explicitly stated, set it to null. Never guess.
+2. Place unresolved discussions in open_questions, not in items.
+3. evidence must be an exact verbatim substring of <meeting_text>.
+""".strip()
+
+
+@dataclass(frozen=True)
+class VerificationResult:
+    passed: bool
+    reason: str
+
+
+def verify_extraction(raw_json: str, source_text: str) -> VerificationResult:
+    """Verify model output deterministically instead of trusting fluent prose."""
+    try:
+        payload = json.loads(raw_json)
+    except json.JSONDecodeError as exc:
+        return VerificationResult(False, f"invalid_json: {exc}")
+
+    if not isinstance(payload.get("items"), list):
+        return VerificationResult(False, "missing_items_list")
+
+    for item in payload["items"]:
+        evidence = item.get("evidence", "")
+        if not evidence or evidence not in source_text:
+            return VerificationResult(False, f"ungrounded_evidence: {evidence!r}")
+
+    return VerificationResult(True, "ok")
 ```
 
-A more testable request than “summarize this” is:
+Even if sampling occasionally tempts the model to invent a "50,000 USD budget cap," the deterministic check `evidence not in source_text` catches and blocks it in microseconds.
 
-```text
-Extract only action items stated explicitly. Output a JSON array.
-Fields are task, owner, deadline, and status.
-Use null for fields not provided in the source; do not guess.
-```
+## Engineering Tradeoffs and Common Pitfalls
 
-The expected result should list “submit the test report” as an action item and mark “the budget still needs finance confirmation” as an unresolved issue. If the model fills in a specific budget amount, that is unsupported completion. The point is not prompt tricks; it is making correct and incorrect outcomes decidable.
-
-## Common misconceptions and diagnosis
-
-| Misconception | Why it fails | Better practice |
+| Common Pitfall | Mechanical Counter-Argument | Better Engineering Practice |
 | --- | --- | --- |
-| “The answer is detailed, so it is more credible.” | Details can also be generated. | Require evidence locations and independently verify critical facts. |
-| “More context is always better.” | Noise, conflict, and cost also increase. | Provide only task-relevant, sourced context. |
-| “The same input always yields the same output.” | Sampling and service updates can change results. | Fix controllable parameters, preserve version information, and accept with a test set. |
-| “An LLM automatically knows today’s data.” | Training knowledge and current state differ. | Supply real-time data through an API, retrieval, or database. |
-| “One reflection makes the model reliable.” | The same model can repeat or rationalize an error. | Validate with external rules, tool results, and independent tests. |
+| "It gave rich details, so it must be right" | LLMs excel at authoritative prose; plausible details can still be fabricated | Require verbatim source offsets and verify key numbers programmatically |
+| "Set `temperature=0` to stop hallucinations" | Low temperature cuts variance, not missing external facts | Ground answers with governed RAG or read-only tools and permit explicit abstention |
+| "Stuff the whole 1M-token archive into context" | Noise, contradictory versions, latency, and bills all scale up while attention dilutes | Select high-signal, provenance-tagged context within explicit token budgets |
+| "Route every request to our top reasoning model" | Simple tasks pay seconds of thinking latency and steep output token bills | Cascade/route by complexity: fast models for routine steps, thinking budgets for hard logic |
 
-## Exercise
+## Practice and Self-Check
 
-1. Explain in your own words why tokens and words are not one-to-one.
-2. Write three decidable output rules for “extract an order number from a customer-service email.”
-3. Add an exceptional case to the meeting example: what should be returned when there is no owner or deadline?
-4. List fields that must come from a real-time system rather than model memory.
+1. Why can't you treat "token count" as identical to "word count" or "character count," and how does that break real budgets?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-## Self-check
+- Tokenizers split text into frequency-based subwords: common English words may be 1 token, whereas code punctuation, long numbers, rare identifiers, and non-Latin scripts often expand into multiple tokens, with different ratios per provider.
+- Estimating limits with crude character counts leads to surprise context-overflow errors or runaway bills on code/JSON/multilingual payloads. Always use the provider's official token counter and calibrate with actual API `usage` responses.
+</details>
 
-1. Why can next-token prediction still produce a long article?
-2. Why cannot parameters be treated as a queryable database?
-3. Can a lower temperature guarantee factual correctness?
-4. What is the difference between context and trained parameters?
+2. Even with `temperature=0`, why can identical inputs occasionally produce slightly different outputs across runs?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-Suggested answers: generated tokens are repeatedly added to context, so the model can form a long sequence; parameters are distributed numerical patterns rather than individual records; reducing randomness does not introduce evidence; context is visible for this call, whereas parameters are model state formed by training and usually fixed during inference.
+- Floating-point reduction order under dynamic GPU batching or Mixture-of-Experts (MoE) routing introduces tiny numerical nondeterminism, and hosted providers may update serving infrastructure behind floating aliases.
+- Production reliability should therefore rest on schema/evidence verification and multi-trial evaluation rather than assuming bit-exact textual determinism.
+</details>
 
-## Related concepts
+3. Compare **doubling parameter count** versus **connecting governed retrieval/tools with deterministic verification**: what does each solve and fail to solve?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-- This lesson’s token and context-window budgets become selection, trimming, and compression strategies in [[context-engineering/00-index|Context Engineering]].
-- Internal token representations and retrieval-oriented [[embeddings/00-index|Embeddings]] share vector intuition, but differ in training objective, granularity, and engineering purpose.
-- [[rag/00-index|RAG]] supplies external evidence, and [[prompt-engineering/00-index|Prompt Engineering]] defines the task contract. Neither automatically turns probabilistic generation into factual guarantees.
+- **Larger parameters** improve general reasoning, instruction following, and broad public knowledge—but never know yesterday's order status, private ACL-restricted policies, or live inventory.
+- **Governed retrieval/tools plus verification** supply up-to-date private ground truth and traceable citations, while relying on the model for accurate reading and instruction adherence. They complement each other; external systems own factual truth.
+</details>
 
-## Summary and next step
+4. What is test-time compute in modern reasoning models, and when does turning on a high thinking budget hurt rather than help?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-An LLM provides language inference based on context. Next, [[ai-foundations/01-concept-map/06-how-agents-complete-tasks|How Agents Complete Tasks]] places that capability in a system loop with state, tools, and feedback.
+- Reasoning models generate internal thinking token chains before their final output to plan, check edge cases, and self-correct—trading extra inference compute for higher accuracy on complex logic.
+- Turning on high thinking budgets for low-latency voice assistants, simple intent classification, or rigid template extraction adds seconds of latency and heavy output-token bills with negligible accuracy gain.
+</details>
+
+## Next Steps and Related Courses
+
+- Dive into attention mechanics, KV caches, and prefill/decode serving physics in [[deep-learning-and-transformers/00-index|Deep Learning and Transformer Architecture]].
+- Master reasoning-model selection, thinking budgets, and effective context testing in [[modern-llms-and-reasoning/00-index|Modern LLMs, Reasoning Models, and Selection]].
+- Learn token budgeting, embeddings, and context orchestration in [[context-engineering/00-index|Context Engineering]] and [[knowledge-base-and-retrieval/00-index|Knowledge Bases, Chunking, and Vector Retrieval]].
+- Continue to [[ai-foundations/01-concept-map/06-how-agents-complete-tasks|06 How Agents Complete Tasks]] to move from single-turn generation into stateful, guarded tool loops.
 
 ## References
 
-Accessed **2026-07-22**.
-
-- Vaswani et al., [Attention Is All You Need](https://arxiv.org/abs/1706.03762)
-- [NIST Generative AI Profile, NIST AI 600-1](https://doi.org/10.6028/NIST.AI.600-1)
-- Mitchell et al., [Model Cards for Model Reporting](https://doi.org/10.1145/3287560.3287596)
+- [Vaswani et al.: Attention Is All You Need](https://arxiv.org/abs/1706.03762)
+- [NIST: Generative AI Profile (NIST AI 600-1)](https://doi.org/10.6028/NIST.AI.600-1)
+- [Mitchell et al.: Model Cards for Model Reporting](https://doi.org/10.1145/3287560.3287596)
+- [OpenAI: Learning to Reason with LLMs](https://openai.com/index/learning-to-reason-with-llms/)

@@ -7,259 +7,46 @@ tags:
   - OutboundMessage
 lang: en
 translation_key: "examples/nanobot/03-一次Turn/07-保存、响应与RuntimeEvent.md"
-translation_source_hash: 476c03bf42cadd59248bb51d8910868a52bbc9319808827e2aaab1ae28489aea
 translation_route: zh-CN/examples/nanobot/03-一次Turn/07-保存、响应与RuntimeEvent
 translation_default_route: zh-CN/examples/nanobot/03-一次Turn/07-保存、响应与RuntimeEvent
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 04b36ad489f58dec84d614a6cbd36dc5aebf554b37446ec540d2b6640a5adae2
 ---
 
-# Persistence, response, and Runtime Events
+# Persistence and output: completion has several boundaries
 
-## Corresponding source
+Runner's transcript contains system content, earlier history, runtime context, current input, and new results. Loop cannot append the entire list to Session: history would repeat and system/transient context would become new conversation records.
 
-| Subject | Source |
-|---|---|
-| Persistence boundary | `nanobot/agent/loop.py::AgentLoop._save_turn`, `AgentLoop._state_save` |
-| Final response | `nanobot/agent/loop.py::AgentLoop._state_respond`, `AgentLoop._assemble_outbound` |
-| Session JSONL | `nanobot/session/manager.py::Session`, `SessionManager.save` |
-| Outbound message | `nanobot/bus/events.py::OutboundMessage`, `nanobot/bus/queue.py::MessageBus` |
-| Runtime events | `nanobot/bus/runtime_events.py::RuntimeEventBus`, `RuntimeEventPublisher` |
-| WebUI Turn coordination | `nanobot/session/webui_turns.py` |
+`_save_turn()` uses save_skip, early input persistence, and summary checkpoints to save new records while sanitizing internal information. `_persist_turn()` records usage/latency, clears pending/runtime checkpoints, calls SessionManager.save, then emits session_turn_persisted. Input may already have been saved early to avoid loss during a long request or crash. Disk writes are not limited to one write after the final answer.
 
-## Learning objectives
+`_prepare_outbound()` may suppress a response, assemble a normal reply, or produce a background response. If MessageTool has already sent to the destination, the default final response may be suppressed to avoid duplication. The final streamed segment also has dedicated semantics. A missing outbound object does not necessarily mean execution failed.
 
-After this lesson, you should be able to:
+## Three event paths
 
-- explain how Runner output is written into a Session;
-- distinguish OutboundMessage from a runtime event;
-- explain how MessageTool suppresses duplicate responses;
-- locate Turn latency, checkpoint cleanup, and completion events.
+| Type | Current responsibility | Persistence implications |
+| --- | --- | --- |
+| MessageBus / OutboundMessage | Channel delivery and routed output events | Queues themselves are not durable |
+| AgentEvent / EventSink | Structured callback bound to an operation | EventSink has no queue or subscribers |
+| RuntimeEventBus / Publisher | Session and runtime-status notifications | Not a Session database or durable event log |
 
-## Prerequisites
+`EventSink.emit()` is best-effort: ordinary publication exceptions are logged. Direct hook publication can preserve failure semantics. These paths affect errors differently; not every UI failure is harmless to execution. The types live in `nanobot/events.py`, `bus/outbound_events.py`, and `bus/runtime_events.py` in this version.
 
-- Understand the AgentLoop state machine.
-- Understand `AgentRunResult`.
-- Know that Session is persistent state.
+## Review a normal tool turn
 
-## 1. Runner messages cannot all be saved blindly
+Diagram tool result → next model request → Runner returns → Session saves → outbound reply → Channel send. Separate disk evidence, returned objects, and confirmed external delivery. Reconstruct SessionManager in session and verify user/assistant records while the model request contains system content.
 
-AgentRunner returns:
+**Continue when:** you can distinguish early save, final save, events, and delivery. Next: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/01-session-files-and-replay-boundaries|Session details]] or [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/07-extension-development/01-add-a-tool|a read-only Tool]].
 
-- final text;
-- messages accumulated during execution;
-- tools used;
-- stop reason;
-- usage and related data.
+## Source check
 
-AgentLoop `_save_turn()` adds the persistable delta from this Turn to the Session and performs:
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-- content cleanup;
-- orphaned tool-result handling;
-- tool-output limits;
-- Provider-specific block cleanup;
-- calculation of this Turn's persistence boundary.
-
-This is necessary because:
-
-- Runner may create temporary repairs for a model request;
-- selected Provider-specific fields should not persist;
-- an oversized tool result can contaminate future context and disk;
-- the user message may already have been saved during BUILD.
-
-## 2. SAVE stage
-
-`AgentLoop._state_save()` follows:
-
-```mermaid
-flowchart TD
-    A["Continuation persistence boundary"] --> B["Handle empty final content"]
-    B --> C["Calculate latency"]
-    C --> D["_save_turn"]
-    D --> E["Record runtime latency"]
-    E --> F["Session file cap / archive"]
-    F --> G["Schedule background consolidation"]
-    G --> H["Clear pending user turn"]
-    H --> I["Clear runtime checkpoint"]
-    I --> J["SessionManager.save"]
-```
-
-This is the boundary where a model-run result becomes a durable, recoverable Session.
-
-## 3. Session file cap
-
-A non-ephemeral Turn calls:
-
-- `Session.enforce_file_cap`
-
-Older content removed from the Session can enter the MemoryStore raw archive. The Session file therefore remains bounded while preserving an input for later long-term organization.
-
-The file cap and model replay limit are different:
-
-```text
-File cap: how much the on-disk Session retains
-Replay limit: how much this Turn hands to ContextBuilder
-Runner context budget: how much each Provider request actually sends
-```
-
-## 4. RESPOND stage
-
-`_state_respond()` calls `_assemble_outbound()` to create:
-
-```python
-OutboundMessage(
-    channel=msg.channel,
-    chat_id=msg.chat_id,
-    content=final_content,
-    metadata=...
-)
-```
-
-Metadata may include:
-
-- `_streamed`;
-- `latency_ms`;
-- routing data copied from inbound metadata.
-
-An ephemeral direct Turn may also include `_stop_reason`.
-
-## 5. Why MessageTool can suppress the default response
-
-Some Agent Turns proactively send a message to a Channel through MessageTool. Returning the same default OutboundMessage afterward would duplicate the response.
-
-`_assemble_outbound()` therefore checks whether MessageTool sent during this Turn and uses injection and stop-reason state to decide whether to return `None`.
-
-When “the model finished but no ordinary outbound appeared,” inspect:
-
-- `ctx.suppress_response`;
-- MessageTool `_sent_in_turn`;
-- whether proactive delivery already occurred;
-- stop reason.
-
-## 6. RuntimeEventBus is not MessageBus
-
-`MessageBus` carries user-visible inbound and outbound messages.
-
-`RuntimeEventBus` publishes in-process state events:
-
-- `SessionTurnStarted`
-- `TurnRunStatusChanged`
-- `TurnCompleted`
-- `GoalStateChanged`
-- `RuntimeModelChanged`
-
-```mermaid
-flowchart LR
-    AL["AgentLoop"] --> OM["OutboundMessage"]
-    OM --> MB["MessageBus"]
-    MB --> CH["Channel / user"]
-
-    AL --> RE["Runtime event"]
-    RE --> RB["RuntimeEventBus"]
-    RB --> WC["WebuiTurnCoordinator / subscribers"]
-```
-
-Both paths may occur during one Turn, but they have different purposes:
-
-- OutboundMessage tells the user what the response is.
-- A runtime event tells a coordinator what state the Turn is in.
-
-## 7. RuntimeEventPublisher
-
-`RuntimeEventPublisher` helps AgentLoop:
-
-- publish Session turn start;
-- publish run status;
-- record the current Provider/model runtime;
-- record latency;
-- publish completion;
-- clear temporary runtime data for the Turn.
-
-This avoids hand-building events throughout AgentLoop.
-
-## 8. WebUI coordination boundary
-
-Project design constraints require:
-
-- AgentLoop publishes only general runtime events;
-- `WebuiTurnCoordinator` or a Channel adapter owns WebUI/WebSocket wire details;
-- `_turn_end`, `_goal_status`, and title refresh stay out of core AgentLoop.
-
-This boundary matters during extension development. If a change only adds UI state, Runner should not be the first place you modify.
-
-## 9. Completion sequence
-
-A simplified order is:
-
-```text
-AgentRunner returns
-  → apply Continuation boundary
-  → save Session
-  → clear checkpoint
-  → assemble OutboundMessage
-  → publish outbound
-  → publish TurnCompleted / run status
-  → UI and Channel present their own views
-```
-
-The exact ordering differs among direct, MessageBus, streaming, and error branches. Verify the entry point with its tests.
-
-## Observation task
-
-At the end of one Tool Call Turn, inspect:
-
-1. `AgentRunResult.messages`;
-2. `Session.messages`;
-3. the returned `OutboundMessage`;
-4. events received by a RuntimeEventBus subscriber.
-
-Answer:
-
-- Which Runner messages were persisted?
-- Was the tool result truncated or replaced by a reference?
-- Where was latency saved?
-- How do Outbound metadata and runtime-event fields differ?
-
-## Source and tests
-
-- `nanobot/agent/loop.py`
-  - `_save_turn`
-  - `_state_save`
-  - `_state_respond`
-  - `_assemble_outbound`
-- `nanobot/session/manager.py`
-- `nanobot/bus/events.py`
-- `nanobot/bus/runtime_events.py`
-- `nanobot/session/webui_turns.py`
-- `tests/agent/test_loop_save_turn.py`
-- `tests/agent/test_runner_persistence.py`
-- `tests/bus/test_runtime_events.py`
-- `tests/agent/test_loop_direct_websocket_status.py`
-
-## Self-check
-
-1. Why can Runner messages not all be copied unchanged into Session?
-2. How does the Session file cap differ from the model replay limit?
-3. Why can the default outbound be suppressed after MessageTool sends?
-4. Who does a runtime event serve, and who does OutboundMessage serve?
-5. Why should WebUI wire details stay out of AgentLoop?
-
-## Stage review
-
-Without looking at the lesson, draw:
-
-```text
-InboundMessage
-  → Session
-  → TurnState
-  → ContextBuilder
-  → AgentRunner
-  → Provider / Tool
-  → AgentRunResult
-  → Session save
-  → OutboundMessage / runtime event
-```
-
-If you can name the class or function behind each arrow, you understand nanobot's core source path.
-
-## Next step
-
-Continue to [[examples/nanobot/04-state-and-long-running-work/00-index|State and Long-Running Work]] for Session, Memory, Compaction, Goal, Cron, and Subagent.
+- [nanobot/agent/loop.py::AgentLoop._persist_turn](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py#L2014)
+- [nanobot/agent/loop.py::AgentLoop._save_turn](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py#L2140)
+- [nanobot/agent/loop.py::AgentLoop._prepare_outbound](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py#L2063)
+- [nanobot/events.py::EventSink](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/events.py#L48)
+- [nanobot/bus/runtime_events.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/bus/runtime_events.py)
+- [tests/agent/test_loop_save_turn.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/agent/test_loop_save_turn.py)

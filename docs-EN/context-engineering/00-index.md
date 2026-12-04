@@ -1,5 +1,5 @@
 ---
-title: "Context Engineering Learning Path"
+title: "Context Engineering"
 tags:
   - ai-agent-engineer
   - context-engineering
@@ -7,101 +7,112 @@ tags:
 aliases:
   - Context Engineering Index
   - Context Engineering Learning Roadmap
-source_checked: 2026-07-21
+difficulty: intermediate
+estimated_hours: "10-14"
 content_origin: original
 content_status: dynamic
-source_baseline:
-  - Anthropic Effective context engineering for AI agents
-  - OpenAI Conversation State, Compaction, and Prompt Caching guides
-  - Anthropic Context Windows and Context Editing documentation
-  - Google Gemini Long Context and Context Caching documentation
-  - Lost in the Middle original paper
-ai_learning_stage: 3. LLM Application Foundations
-ai_learning_order: 20
+source_checked: 2026-12-04
 ai_learning_schema: 2
 ai_learning_id: context-engineering
-ai_learning_domain: model-and-context
-ai_learning_catalog_order: 2000
+ai_learning_domain: llm-and-context
+ai_learning_catalog_order: 1300
 ai_learning_hard_prerequisites:
   - prompt-engineering
-ai_learning_track_agent_app_order: 300
+ai_learning_track_agent_app_order: 240
 ai_learning_track_agent_app_kind: core
-ai_learning_track_rag_order: 300
+ai_learning_track_rag_order: 240
 ai_learning_track_rag_kind: core
-ai_learning_track_agent_platform_order: 300
+ai_learning_track_agent_platform_order: 240
 ai_learning_track_agent_platform_kind: core
+ai_learning_track_multimodal_realtime_order: 240
+ai_learning_track_multimodal_realtime_kind: core
 lang: en
 translation_key: 上下文工程/00-目录.md
-translation_source_hash: 2db0669476fea09d83c9ab0517aa3f34f4d7bb1cf27e916f63b7fd532423ffa2
+translation_source_hash: 908b684a634d5b095ebafc695cbbe8274d7729d252befa91fdfaa289ff5df986
 translation_route: zh-CN/上下文工程/00-目录
 translation_default_route: zh-CN/上下文工程/00-目录
 ---
 
 # Context Engineering
 
-> Sources checked on 2026-07-21. Context windows, pricing, caching, conversation continuation, and compaction capabilities vary by provider, API, and model. For live limits, consult the official documentation, counting interfaces, and usage fields returned by the request.
+> [!abstract] Course Positioning
+> - **One-sentence definition**: Context Engineering is not "writing longer prompts"; it is the systems discipline of running a dynamic **GSSC pipeline (Gather → Select → Structure → Compress)** and lifecycle isolation before every LLM inference step.
+> - **Why it separates demos from production**: By late 2026, frontier and reasoning models are already highly capable. Most production agent failures stem not from insufficient model intelligence, but from **missing task state, stale noise flooding the window, broken KV-cache prefix stability, or untrusted data crossing trust boundaries**.
+> - **Boundary with Agent Memory**: This course focuses on single-step to single-task **working memory management (Working Context & Task State)**. Cross-session episodic, semantic, and procedural memory consolidation and forgetting are covered in the follow-on course [[agent-memory/00-index|Agent Memory Systems]].
 
-## Course overview
+> Sources checked on 2026-12-04. Provider context-window ceilings, reasoning-token accounting, prompt-caching pricing, and compaction APIs evolve with model snapshots. Always verify live constraints against official provider documentation, token-counting endpoints, and response `usage` fields.
 
-Context engineering is the engineering discipline of selecting, organizing, compressing, and tracing the full working state for a model decision. It covers more than a user prompt: stable instructions, tool definitions, MCP and tool results, retrieved evidence, message history, structured state, and memory. A prompt primarily answers “what to do”; context must also answer “what to rely on, what state the work is in, and which information is trustworthy and permitted.” Filling a window with an entire database or chat history does not automatically improve understanding. Irrelevant, conflicting, stale, and untraceable information reduces reliability and raises cost.
+## Course Architecture Map
 
-## Where this course fits
+```mermaid
+flowchart LR
+    G["1. Gather (Rules / RAG / JIT Tools / Memory)"] --> S["2. Select (ACL / Trust / Freshness / Dedupe / Budget)"]
+    S --> T["3. Structure (KV-Cache Stable Prefix + Dynamic Suffix)"]
+    T --> C["4. Compress (Tool Offloading / Masking / Summary / Compaction)"]
+    C --> M["LLM Next-Step Decision & Tool Execution"]
+    M -. "Write Task State / Subagent Isolation / Long-Term Memory" .-> G
+```
 
-This course follows [[prompt-engineering/00-index|Prompt Engineering]] and precedes [[llm-api-integration/00-index|LLM API Integration]]. It is a shared foundation for RAG, Agent memory, tool-result handling, and long-running conversation management. Complete Prompt Engineering first, then pass the context pack built here to LLM API Integration for a model call.
+## Where This Course Fits
 
-## Learning objectives
+This course follows [[prompt-engineering/00-index|Prompt Engineering]] and [[modern-llms-and-reasoning/00-index|Modern LLMs, Reasoning Models, and Selection]], and feeds directly into [[llm-api-integration/00-index|LLM API Integration]], [[agent-memory/00-index|Agent Memory Systems]], [[rag/00-index|RAG]], and [[agent-core/00-index|Agent Core Runtime]]. It is a **core requirement** across all four career tracks (Agent Application & Coding, RAG & Knowledge, Agent Platform & Safety, and Multimodal Real-Time Agents).
 
-- Distinguish tokens, context windows, and budgets; never present character-count estimates as real token counts.
-- Select evidence by relevance, trustworthiness, freshness, and permission, while preserving provenance.
-- Design clear context partitions and ordering so that instructions, data, and state do not blur together.
-- Distinguish conversation records, structured state, long-term memory, and retrieved material.
-- Use just-in-time loading, trimming, summarization, provider compaction, and caching while verifying that important information was not lost.
-- Build long-context tests for position effects, conflicts, omissions, and prompt injection.
+## Core Learning Objectives
+
+By completing this course, you will be able to:
+
+1. **Manage context as an engineered subsystem**: Unify the per-turn **GSSC pipeline** (Gather → Select → Structure → Compress, popularized by the open-source `hello-agents` curriculum) with the multi-turn **Write / Select / Compress / Isolate** lifecycle primitives.
+2. **Budget token capacity and effective context accurately**: Distinguish advertised window ceilings, effective context knees, and team working budgets while accounting for tool schemas, multimodal tiles, reasoning-token reserves, and safety headroom.
+3. **Enforce gate-before-rank evidence selection**: Separate trusted control-plane metadata (ACL permissions, trust tiers, effective dates, safe deduplication keys) from untrusted payload text, and balance pre-loaded RAG against Just-in-Time (JIT) loading.
+4. **Design KV-cache-friendly context layouts**: Apply exact prefix-matching physics to keep cache hit rates high—eliminating volatile timestamps, random IDs, and mid-session tool reshuffling—while maintaining crisp instruction-vs-data boundaries.
+5. **Govern multi-turn state, context offloading, and subagent isolation**: Replace unbounded chat replay with optimistic-locked structured task state, offload bulky tool dumps to external pointers, and isolate noisy exploration inside clean-slate subagents.
+6. **Stress-test long-context degradation empirically**: Replace single-needle (NIAH) illusions with a multi-variable regression matrix covering position, distractors, multi-hop recall, conflicts, and prompt injection, and validate a deterministic Context Pack builder with 18 passing offline tests.
 
 ## Prerequisites
 
-- Read JSON and simple Python.
-- Understand the task, input, and output contract in a prompt.
-- Embedding or RAG knowledge helps, but is not required to begin this course.
+- Familiarity with goal-first specification, structured output contracts, and injection boundaries from [[prompt-engineering/00-index|Prompt Engineering]].
+- Comfort reading and writing modern Python 3.12+ and JSON Schema (see [[python-fundamentals/00-index|Python Foundations]] and [[data-contracts-and-structures/00-index|Data Contracts and Data Structures]]).
+- Exposure to effective context and reasoning-token budgets from [[modern-llms-and-reasoning/00-index|Modern LLMs and Reasoning Models]] is helpful.
 
-## Recommended order
+## Recommended Study Order
 
-1. [[context-engineering/01-context-engineering-in-one-guide|Context Engineering: One Guide Is Enough]]: Build a panoramic view through What–Why–How and learn the four practices of writing, selecting, compressing, and isolating.
-2. [[context-engineering/02-tokens-context-windows-and-budgets|Tokens, Context Windows, and Budgets]]: Understand capacity, consumption, and reserve headroom.
-3. [[context-engineering/03-selection-relevance-and-provenance|Selection, Relevance, and Provenance]]: Decide which information deserves a place in the window.
-4. [[context-engineering/04-organization-order-and-trust-boundaries|Organization, Order, and Trust Boundaries]]: Make the boundaries between instructions, evidence, and state legible to the model.
-5. [[context-engineering/05-conversation-history-state-and-memory|Conversation History, State, and Memory]]: Manage a multi-turn task instead of replaying chat indefinitely.
-6. [[context-engineering/06-trimming-summarization-compression-and-caching|Trimming, Summarization, Compression, and Caching]]: Reduce redundancy without losing key constraints.
-7. [[context-engineering/07-long-context-failure-modes-and-evaluation|Long-Context Failure Modes and Evaluation]]: Test position, conflict, omission, and contamination.
-8. [[context-engineering/08-context-pack-project-and-self-test|Context Pack Project and Self-Test]]: Implement a deterministic budget selector.
+| Lesson | Unit | Core Focus | Est. Time |
+| --- | --- | --- | --- |
+| 01 | [[context-engineering/01-context-engineering-in-one-guide\|Context Engineering: One Guide Is Enough]] | Panoramic mental model: three context modalities, GSSC pipeline, Write/Select/Compress/Isolate, and four pathologies | 35 min |
+| 02 | [[context-engineering/02-tokens-context-windows-and-budgets\|Tokens, Context Windows, and Budgets]] | Advertised vs. effective context, hidden reasoning/schema taxes, fail-closed budgeting, and `usage` calibration | 25 min |
+| 03 | [[context-engineering/03-selection-relevance-and-provenance\|Selection, Relevance, and Provenance]] | Gather & Select: control-plane gates, JIT loading, conflict preservation, and programmatic citation checks | 30 min |
+| 04 | [[context-engineering/04-organization-order-and-trust-boundaries\|Organization, Order, and Trust Boundaries]] | Structure: six-zone canonical layout, KV-cache prefix stability physics, and trust boundaries | 30 min |
+| 05 | [[context-engineering/05-conversation-history-state-and-memory\|Conversation History, State, and Memory]] | Raw transcripts vs. state machines vs. long-term memory, optimistic locking, and subagent handoff contracts | 30 min |
+| 06 | [[context-engineering/06-trimming-summarization-compression-and-caching\|Trimming, Summarization, Compression, and Caching]] | Compress: tool-output offloading, observation masking, summary invariants, compaction, and multi-provider caching | 30 min |
+| 07 | [[context-engineering/07-long-context-failure-modes-and-evaluation\|Long-Context Failure Modes and Evaluation]] | Context rot, multi-variable stress matrices, and empirical single-window vs. decomposition benchmarks | 30 min |
+| 08 | [[context-engineering/08-context-pack-project-and-self-test\|Context Pack Project and Self-Test]] | Hands-on lab: five-gate deterministic selector, 18 offline unit tests (including `-O` mode), and comprehensive self-check | 45 min |
 
-## Hands-on project
+## Hands-On Project Entry
 
-Complete the [[context-engineering/08-context-pack-project-and-self-test|Context Pack project]]. It consists of the [[context-engineering/examples/context_budget.py|deterministic selector]], [[context-engineering/examples/chunks.json|versioned fixture]], [[context-engineering/examples/context-pack.schema.json|output schema]], and [[context-engineering/examples/test_context_budget.py|unit tests]]. In order, it applies permission, trust, date, deduplication, and budget gates, and records an explicit reason for every exclusion.
+Complete the [[context-engineering/08-context-pack-project-and-self-test|Context Pack Project and Self-Test]]. All code lives under `content/example-resources/en/context-engineering/examples/`:
 
-## Mastery criteria
+- [[context-engineering/examples/context_budget.py|context_budget.py]]: Strict JSON parser, five deterministic gates (permissions, trust, effective dates, boundary-safe deduplication, fail-closed required budgeting + greedy optional packing), and CLI.
+- [[context-engineering/examples/chunks.json|chunks.json]]: Versioned 11-chunk fixture demonstrating all 6 exclusion reasons.
+- [[context-engineering/examples/context-pack.schema.json|context-pack.schema.json]]: JSON Schema 2020-12 contract for serialized context packs.
+- [[context-engineering/examples/test_context_budget.py|test_context_budget.py]]: 18 offline unit tests validating order-independence, fail-closed gates, deduplication security boundaries, schema fidelity, and CLI exit codes.
 
-- Draw the context sources and trust boundaries for an Agent request.
-- Allocate a budget across inputs, outputs, and safety headroom, then calibrate estimates with a provider’s real token and usage data.
-- Explain why the most relevant chunk may not be the most trustworthy or most current.
-- Distill conversation history into verifiable task state while retaining commitments and open questions.
-- Design regression tests for evidence at the beginning, middle, and end; conflicting sources; and summary omissions.
-- Run all 18 offline tests and show that required context fails closed when it cannot pass a permission or budget gate, and that deduplication cannot cross section, permission, or trust boundaries.
+## Relationships to Other Courses
 
-## Relationships to other courses
+| Related Course | Architectural Boundary |
+| --- | --- |
+| [[prompt-engineering/00-index\|Prompt Engineering]] | Defines stable task goals, rubrics, and output contracts; this course anchors them in the cacheable prefix and assembles dynamic evidence and state around them |
+| [[modern-llms-and-reasoning/00-index\|Modern LLMs & Reasoning Models]] | Supplies model-specific effective-context curves and thinking-token economics that inform our working budgets and compaction thresholds |
+| [[llm-api-integration/00-index\|LLM API Integration]] | Maps partitioned context packs onto OpenAI, Anthropic, and Gemini wire payloads and collects real `usage` and cache metrics |
+| [[agent-memory/00-index\|Agent Memory Systems]] | Governs cross-session episodic, semantic, and procedural memory extraction and decay; this course gates recalled memories before they enter working context |
+| [[knowledge-base-and-retrieval/00-index\|Knowledge Bases & Retrieval]] & [[rag/00-index\|RAG]] | Handles offline chunking, hybrid search, and reranking; this course consumes retrieved chunks alongside state and tool results under unified governance |
+| [[agent-core/00-index\|Agent Core Runtime]] & [[coding-agents-and-harness/00-index\|Coding Agents & Harness Engineering]] | Executes multi-step tool loops that trigger context offloading, observation masking, subagent isolation, and state transitions |
+| [[ai-safety/00-index\|AI Safety]] & [[privacy-and-governance/00-index\|Privacy & Governance]] | Defines PII minimization and defense-in-depth against indirect prompt injection, deciding what must never reach the model window |
 
-- [[prompt-engineering/00-index|Prompt Engineering]] defines the task and output contract; context engineering supplies evidence and state.
-- [[llm-api-integration/00-index|LLM API Integration]] maps partitioned content to messages or content blocks and collects usage and caching information.
-- [[rag/00-index|Retrieval-Augmented Generation (RAG)]] and [[reranking/00-index|Reranking]] determine how candidate evidence is recalled and ranked; [[agent-core/00-index|Agent Core]] determines how state advances.
-- [[privacy-computing/00-index|Privacy Computing]] and [[ai-safety/00-index|AI Safety]] determine which content must never enter model context and bound the impact of tool failures.
+## Key References
 
-## Key references
-
-- [Anthropic: Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) (accessed 2026-07-21)
-- [OpenAI: Conversation state](https://developers.openai.com/api/docs/guides/conversation-state) (accessed 2026-07-21)
-- [OpenAI: Compaction](https://developers.openai.com/api/docs/guides/compaction) (accessed 2026-07-21)
-- [OpenAI: Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) (accessed 2026-07-21)
-- [Anthropic: Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) (accessed 2026-07-21)
-- [Google: Long context](https://ai.google.dev/gemini-api/docs/long-context) (accessed 2026-07-21)
-- [Google: Context caching](https://ai.google.dev/gemini-api/docs/caching) (accessed 2026-07-21)
-- Liu et al., [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) (original paper)
+- [Anthropic Engineering: Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) (checked 2026-12-04)
+- [Datawhale `hello-agents`: Context Engineering and the GSSC Pipeline](https://github.com/datawhalechina/hello-agents) (checked 2026-12-04)
+- [OpenAI API Docs: Conversation state](https://developers.openai.com/api/docs/guides/conversation-state), [Compaction](https://developers.openai.com/api/docs/guides/compaction), and [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) (checked 2026-12-04)
+- [Anthropic Docs: Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows), [Context editing](https://platform.claude.com/docs/en/build-with-claude/context-editing), and [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) (checked 2026-12-04)
+- [Google Gemini API Docs: Long context](https://ai.google.dev/gemini-api/docs/long-context) and [Context caching](https://ai.google.dev/gemini-api/docs/caching) (checked 2026-12-04)
+- Nelson F. Liu et al., [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) (TACL 2024)

@@ -5,155 +5,155 @@ tags:
   - continuous-evaluation
   - provider-drift
 aliases:
-  - LLM Continuous Evaluation
+  - Continuous LLM Evaluation
   - Provider Drift Governance
-source_checked: 2026-07-22
+difficulty: advanced
+estimated_minutes: 35
 content_origin: original
 content_status: dynamic
+source_checked: 2026-12-04
 lang: en
 translation_key: LLMOps/02-生产工程/08-持续评测、供应商漂移与治理.md
-translation_source_hash: e29923a0c4dc78626fd35082bfe6f33b33fa2659a3628855927b15a9b9daca9c
+translation_source_hash: af5cfa2b9a8bd794afb058b677bb9cc0b92f57f00df070b3f17144b25afa2da3
 translation_route: zh-CN/LLMOps/02-生产工程/08-持续评测、供应商漂移与治理
 translation_default_route: zh-CN/LLMOps/02-生产工程/08-持续评测、供应商漂移与治理
 ---
 
 # Continuous Evaluation, Provider Drift, and Governance
 
-## Goal
+> [!abstract] Core Mental Model
+> - **Your agent can degrade even during a total code freeze**: **silent provider drift**—unannounced quantization tweaks, inference routing shifts, safety-filter tuning, API deprecations, or pricing edits—regularly shifts live behavior.
+> - **Continuous evaluation is not running an expensive LLM judge on every request**: combine scheduled **golden canary probes**, risk-stratified online sampling, concurrent controls, and strict risk-priority actions.
+> - **Never hot-swap to an untested model during provider trouble**: automated `FALLBACK` is legal only when a pre-validated `fallback_manifest` matches the gate's SHA-256 binding *and* current window evidence is statistically sufficient; otherwise drop safely to `HUMAN_REVIEW` or read-only degradation.
+> - **Resolve conflicting signals by risk hierarchy, never majority vote**: five green performance metrics never override one broken PII redaction check.
 
-Learn to turn production Traces, user feedback, and provider state into auditable evaluation evidence; recognize provider, API, behavioral, and pricing drift; and set clear boundaries for continue, investigate, pause, fallback, rollback, and human review.
+## Problem & Intuition: How Tool Failures Jumped 12% During a Two-Week Code Freeze
 
-## Why passing offline evaluation is not enough
+An e-commerce team froze deployments for two weeks ahead of peak shopping season. Thursday afternoon, alerts fired: tool JSON schema errors jumped from 0.4% to 12.6% and customer refusal rates doubled.
 
-An offline regression suite represents only distributions already collected and labeled. After deployment, new tasks, holiday peaks, delayed labels, tool-state changes, provider-capacity problems, and unseen attacks can appear. Deployment is therefore not the end of evaluation; it opens a new evidence window.
+Nobody had merged a single line of code. Running their scheduled **golden canary probe suite** alongside OTel traces pinpointed the culprit within minutes: their cloud provider silently updated inference tuning and safety classifiers behind an unpinned model alias—causing the model to wrap JSON tool arguments in Markdown fences and refuse angry-but-legitimate return complaints.
 
-**Continuous evaluation** does not mean “ask another model to score every production request.” It is a repeated loop:
+Platforms equipped with **scheduled canary drift probes** and **pre-validated Fallback Manifests** recover cleanly in minutes instead of scrambling blindly.
 
-```text
-Production requests and Traces
-  → stratified sampling by risk and task
-  → minimization, redaction, and authorized access
-  → deterministic checks / human labels / calibrated automated scoring
-  → comparison with fixed release, rubric, grader, and policy
-  → continue, investigate, pause, fallback, rollback, or human review
-  → reviewed failure samples enter the next regression-suite version
+## Five Provider-Drift Vectors & Controlled Fallback Arbitration
+
+```mermaid
+flowchart TD
+    PRB["Scheduled Golden Canary Probes\nRun fixed offline probes every 6h for silent drift"] --> OBS["Online Observation Window\nBound to release_id + full gate_sha256 + Concurrent Control"]
+    LIVE["Stratified Live Sample + OTel Traces + Gateway Metrics"] --> OBS
+
+    OBS --> D1{"P0: Privacy / Redaction / Hard Safety Breach?"}
+    D1 -->|"Yes"| RB1["ROLLBACK / Kill-Switch Capability"]
+    D1 -->|"No"| D2{"P1: Quality / Critical Slice Regression\nwith sufficient dual-cohort evidence?"}
+    D2 -->|"Yes"| RB2["ROLLBACK Full Immutable Manifest"]
+    D2 -->|"No"| D3{"P2: Provider Outage or Silent Drift Detected?"}
+    D3 -->|"Yes"| FB{"Bound Validated Fallback Manifest\nAND Current Window Evidence Sufficient?"}
+    FB -->|"Both true"| DOFB["Controlled Auto FALLBACK\nSwitch to Validated Manifest"]
+    FB -->|"Missing binding or sparse evidence"| HR["HUMAN_REVIEW + Hold Rollout\nNever auto-switch on sparse telemetry"]
+    D3 -->|"No"| D4{"Low sample / Latency or Cost breach?"}
+    D4 -->|"Latency/Cost breach"| PAU["PAUSE Ramp-Up"]
+    D4 -->|"Sparse sample or lagging labels"| INV["INVESTIGATE & Hold"]
+    D4 -->|"All gates clean"| CNT["CONTINUE Progressive Rollout"]
 ```
 
-Changing any component in this chain can change the meaning of a score. Do not combine a grader upgrade and an application upgrade in one comparison, or you cannot tell whether the score changed because application behavior changed or because the ruler changed.
+## Five Categories of Provider & Ecosystem Drift
 
-## Five common forms of drift
-
-| Drift | Example | Evidence to examine first | Possible action |
+| Drift Type | Typical Symptom | Primary Evidence | Action |
 | --- | --- | --- | --- |
-| API or contract drift | Changed fields, error codes, SDK, or deprecation timeline | Contract tests, SDK lock file, official change notice | Block release; adapt and retest |
-| Service drift | Changed error rate, throttling, time-to-first-token, or tail latency | Gateway Metrics, provider request ID, cross-release comparison | Pause expansion; use a prevalidated degradation path |
-| Behavioral drift | Task or tool-selection distribution changes while the model name does not | Fixed regression suite, Trace trajectory, human review | Investigate, roll back, or reapprove |
-| Economic drift | Changed price, cache charging, or retry amplification | Pricing-policy version, token/cache/retry ledger | Pause; redo the cost gate |
-| Data and control-plane drift | Changed retention capability, data region, or policy configuration | Current contract, control-plane export, approval record | Stop sensitive traffic; governance review |
+| **1. API / Contract Drift** | Field renames, error-code shifts, endpoint sunsets (e.g., OpenAI legacy Evals retired 2026-11-30) | CI contract tests, SDK lockfile, vendor deprecation feed | Block build, migrate, re-verify |
+| **2. Service / Capacity Drift** | Regional `429/503` spikes, TTFT or p95 latency jump | Gateway metrics, provider request IDs, cross-release view | Trip breaker, pause, shift to validated fallback |
+| **3. Silent Behavioral Drift** | Model name unchanged, yet schema compliance, tool accuracy, refusal rate, or $\text{pass}^k$ shifts | **Scheduled golden canary probes**, trace stats, spot human review | Alert, investigate, switch snapshot or re-approve |
+| **4. Economic / Billing Drift** | Rate-card changes, cache-billing edits, verbosity inflation | Pricing snapshot version, `gen_ai.usage.*` & retry ledger | Pause rollout, re-run FinOps gate |
+| **5. Data / Control-Plane Drift** | Retention (ZDR), data-residency, or enterprise policy changes | Contract audit, control-plane export, compliance sign-off | Halt sensitive traffic immediately; compliance review |
 
-A drift score is only a clue; it cannot explain root cause by itself. For example, changed output length may come from the prompt, user distribution, model, or tool output. Examine it with manifest differences, a timeline, and controls.
+## Concrete Code: Python 3.12+ Scheduled Golden Canary Probe Drift Detector
 
-## Bringing online signals into a decision
+Run a compact 20–50 case deterministic probe suite every 6 hours to catch silent behavioral drift hours before customer tickets spike:
 
-At minimum, bind each observation window to `release_id`; the full SHA-256 of the release manifest and candidate gate; the window; sample size; task/risk slices; Trace completeness; data-handling policy; quality and safety results; latency; cost; provider errors; and degradation-path state. Keep auditable numerators and denominators for quality, safety, and critical-slice results. A zero denominator means unknown, not zero failures; a rate without its count cannot verify coverage or aggregation. Use a short digest only for display. Only a full digest can be verified across a release gate, audit, and online window, and it belongs in a Trace or controlled log—not a Metric label.
+```python
+from __future__ import annotations
 
-One risk-priority decision order is:
+from dataclasses import dataclass
 
-1. **Privacy, unauthorized action, or clear safety failure:** stop expansion; roll back or disable functionality when necessary.
-2. **Material regression in the task or a critical-risk slice:** roll back the complete manifest and preserve evidence.
-3. **Provider error or behavioral drift:** fall back only if the alternate path was validated on the same task suite, tool contract, and data boundary, and the current candidate window has enough samples, label/critical-slice coverage, safety checks, and freshness to support automation. Otherwise require human review or pause expansion.
-4. **Latency or cost outside policy:** pause expansion and decompose retries, queueing, output length, and caching first.
-5. **Insufficient samples or labels not returned:** hold scope and investigate; never report “no failure found yet” as success.
-6. **Every gate passes:** continue by the preregistered step and retain continuous observation.
 
-Signals can conflict. Escalate actions by risk rather than a majority vote. For example, normal quality does not justify continuing after a redaction failure merely because five performance metrics look good.
+@dataclass(frozen=True)
+class ProbeSnapshot:
+    probe_suite_version: str
+    model_id: str
+    schema_valid_rate: float
+    tool_accuracy: float
+    false_refusal_rate: float
+    mean_output_tokens: float
 
-## Feedback is not ground truth by default
 
-Online feedback can be biased:
+def detect_silent_provider_drift(
+    baseline: ProbeSnapshot,
+    current: ProbeSnapshot,
+    max_schema_drop: float = 0.02,
+    max_tool_drop: float = 0.03,
+    max_refusal_spike: float = 0.03,
+    max_length_shift_ratio: float = 0.25,
+) -> tuple[bool, list[str]]:
+    """Detect silent model/provider behavioral shifts on a fixed golden probe suite."""
+    if baseline.probe_suite_version != current.probe_suite_version:
+        raise ValueError("Cannot compare probe snapshots across different probe_suite_version")
 
-- Only very satisfied or very dissatisfied users may click feedback.
-- A user whose task failed may leave without a label.
-- “The user copied the answer” does not prove the answer was correct.
-- Refund or human-takeover outcomes can arrive days later.
-- Automated graders can be affected by prompt injection, writing style, and length.
-- Human annotators may interpret a rubric differently.
+    signals: list[str] = []
+    if current.schema_valid_rate < baseline.schema_valid_rate - max_schema_drop:
+        signals.append(
+            f"FORMAT_DRIFT: schema_valid_rate {baseline.schema_valid_rate:.3f} -> {current.schema_valid_rate:.3f}"
+        )
+    if current.tool_accuracy < baseline.tool_accuracy - max_tool_drop:
+        signals.append(
+            f"TOOL_DRIFT: tool_accuracy {baseline.tool_accuracy:.3f} -> {current.tool_accuracy:.3f}"
+        )
+    if current.false_refusal_rate > baseline.false_refusal_rate + max_refusal_spike:
+        signals.append(
+            f"REFUSAL_DRIFT: false_refusal_rate {baseline.false_refusal_rate:.3f} -> {current.false_refusal_rate:.3f}"
+        )
+    if baseline.mean_output_tokens > 0:
+        len_shift = abs(current.mean_output_tokens - baseline.mean_output_tokens) / baseline.mean_output_tokens
+        if len_shift > max_length_shift_ratio:
+            signals.append(
+                f"VERBOSITY_DRIFT: mean_output_tokens shifted by {len_shift:.1%}"
+            )
+    return bool(signals), signals
+```
 
-Record label source and delay; report coverage by task and risk slice; calibrate automated graders against expert samples; and measure annotator agreement regularly. Production samples first enter controlled human triage, then may enter the next regression-suite version only after deduplication, redaction, permission, leakage checks, and minimal reproduction. Do not automatically turn every log or alert into training data or a frozen test.
+## Why Auto-Fallback Requires *Both* Validated Binding and Sufficient Window Evidence
 
-## Why a provider failure does not justify switching models at will
+In [[llmops/project-and-self-check/08-offline-release-gate-project-and-self-check|Project: Offline Release Gate]], you will see a crucial safeguard in action (`obs-provider-insufficient-evidence`): even when a pre-validated `fallback_manifest` matches its full SHA-256 binding, **sparse safety-check denominators in the current observation window block automatic `FALLBACK` and force `HUMAN_REVIEW`**. Never let noisy, incomplete telemetry trigger automated production routing flips.
 
-An alternative model may be “more capable” yet still:
+## Self-Check
 
-- fail to support the same structured-output or tool-calling contract;
-- use different refusal or formatting behavior with the same prompt;
-- reside in a disallowed data region or have different retention terms;
-- count tokens differently or impose different context, caching, and cost rules;
-- have failed critical-risk-slice or side-effect-tool tests.
+1. **Why is "continuous evaluation" *not* running an LLM-as-a-Judge on 100% of live production conversations?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-Maintain a **fallback manifest** beforehand: a fixed alternative provider/model, prompt adaptation, tool schema, data boundary, task regression suite, cost gate, and approver. Runtime may switch only to that validated unit. With no safe alternative, clearly degrading to read-only mode, retrieval-result display, or a human workflow is usually safer than “temporarily choosing another model.”
+   Scoring every live request with an LLM doubles inference spend, increases latency, and suffers from live prompt-injection and privacy exposure. Effective continuous evaluation layers ① 100% cheap deterministic contract checks, ② scheduled golden canary probes for silent provider drift, ③ risk-stratified, redacted sampling into calibrated judges and human review, and ④ concurrent controls driving risk-prioritized actions.
+   </details>
 
-## Minimum record for evaluation governance
+2. **When zero code, prompt, or RAG changes deployed and the model alias stayed identical, what three signals confirm silent provider behavioral drift?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-Retain at least the following for every continuous evaluation:
+   ① Scheduled golden canary probes on identical fixed inputs suddenly drop in schema compliance or tool accuracy, or spike in false refusals (ruling out user-traffic shift); ② OTel `gen_ai.response.model`, system fingerprints, or output token quantiles shift abruptly; ③ every active release (both canary and baseline) shifts identically at the same timestamp.
+   </details>
 
-- release, dataset, rubric, grader, code, and policy versions;
-- sample-selection rule, coverage, exclusions, and data-handling basis;
-- automated and human scores plus calibration/agreement evidence;
-- sample-level failure categories, critical slices, and uncertainty;
-- decision, rationale, approver, time, and evidence digest;
-- traffic action taken, rollback/fallback target, and review time.
+3. **Even when a valid `fallback_manifest` is cryptographically bound to the release gate, why should sparse safety-check coverage in the live window downgrade auto-`FALLBACK` to `HUMAN_REVIEW`?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-Human approval is not an exemption button. The approver must see the fixed manifest and evidence, and the system must record what was approved—not merely a person's name.
+   Automated failover alters behavior, latency, and cost for live traffic. Triggering it from sparse or incomplete telemetry risks flapping onto a weaker fallback over a transient telemetry artifact. Both target readiness *and* current-window signal sufficiency must hold before automating failover.
+   </details>
 
-Distinguish evidence fingerprints clearly: a full SHA-256 binds data across systems, while a short prefix is only human-readable. A hash proves that bound content did not change; it does not prove the content is true, its source is trusted, access was authorized, or approval occurred.
+## Summary & Next Step
 
-## Current tools and version cautions
+Next, we close the operational loop with LLMOps-specific incident triage and blameless continuous improvement: [[llmops/production-engineering/07-incident-response-and-continuous-improvement|Incident Response and Continuous Improvement]].
 
-As of 2026-07-22, OpenAI's Evaluation best practices emphasize task-specific evaluation, real distributions, continuous evaluation, and using human feedback to calibrate automated scoring. The documentation also marks the older Evals platform as deprecated, planned to become read-only on 2026-10-31 and shut down on 2026-11-30; the Graders documentation describes related workflows as deprecated as well. These dates are a provider's current announcement, not permanent facts: recheck the official deprecation page when migrating.
+## Verified References
 
-Current MLflow documentation distinguishes classic-ML `mlflow.models.evaluate()` / `EvaluationMetric` from GenAI `mlflow.genai.evaluate()` / `Scorer`; the two object families are not interoperable. Automated Trace evaluation currently supports only an LLM judge, normally runs through sampling or asynchronous jobs, and does not automatically reevaluate all historical records. It cannot replace deterministic checks, human checks, or controlled updates to a frozen regression suite. OpenTelemetry's GenAI semantic conventions moved to a separate official repository. They can unify Trace fields, but compatibility still needs a pinned actual revision/schema URL, contract tests, and a migration record. Do not silently bind an observability-standard upgrade to an application release.
-
-## Hands-on practice
-
-Use `online_observations.json` from [[llmops/project-and-self-check/08-offline-release-gate-project-and-self-check|Offline Release Gate Project and Self-Check]]:
-
-1. Run the healthy, insufficient-sample, provider-drift, quality-regression, and cost-degradation observations.
-2. Explain why the script produces different actions.
-3. Change `fallback_evidence` in the provider-drift case to `null` and verify that the result moves from `FALLBACK` to `HUMAN_REVIEW`; then tamper with one digest and verify that incorrect binding is rejected as a contract error.
-4. Add an observation with normal quality but a failed redaction check and verify that privacy failure takes priority.
-5. For every action, write its executor, evidence-preservation step, and review time.
-
-## Self-check
-
-1. Why is continuous evaluation not the same as model scoring for every online output?
-2. Why cannot you compare a new grader's score directly with an old score?
-3. If the model name is unchanged, what evidence can still support a claim of behavioral drift?
-4. Which conditions must hold before an automatic provider switch is allowed?
-5. Why should insufficient samples lead to `investigate` rather than `continue`?
-
-## Mastery checklist
-
-- [ ] I can distinguish API, service, behavioral, economic, and data/control-plane drift.
-- [ ] I can list version, sample, quality, safety, performance, and data-boundary evidence for one observation window.
-- [ ] I can explain feedback-selection bias, label delay, and grader drift.
-- [ ] I can design a validated fallback manifest and a functional degradation when no fallback exists.
-- [ ] I can write a continuous-evaluation conclusion as an auditable action rather than a dashboard score alone.
-
-## Summary and next step
-
-The value of continuous evaluation is not continually generating more scores. It controls online change with fixed evidence and risk priority. If user impact or uncontrollable drift appears, move into [[llmops/production-engineering/07-incident-response-and-continuous-improvement|Incident Response and Continuous Improvement]].
-
-## References
-
-The following dynamic sources were checked on 2026-07-22:
-
-- [OpenAI Evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices)
-- [OpenAI Graders](https://developers.openai.com/api/docs/guides/graders)
-- [OpenAI Trace grading](https://developers.openai.com/api/docs/guides/trace-grading)
-- [OpenAI Deprecations](https://developers.openai.com/api/docs/deprecations)
-- [MLflow for GenAI applications](https://mlflow.org/docs/latest/genai/overview/)
-- [MLflow evaluating production traces](https://mlflow.org/docs/latest/genai/eval-monitor/running-evaluation/traces/)
-- [MLflow Evaluation APIs](https://mlflow.org/docs/latest/ml/evaluation/)
-- [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai)
-- [NIST AI 600-1: Generative AI Profile](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf)
+- [OpenAI Evaluation Best Practices & Deprecations](https://developers.openai.com/api/docs/guides/evaluation-best-practices) (verified 2026-12-04; legacy Evals retired 2026-11-30)
+- [MLflow 3 for GenAI Applications & Tracing](https://mlflow.org/docs/latest/genai/overview/) (verified 2026-12-04)
+- [OpenTelemetry GenAI Semantic Conventions (`open-telemetry/semantic-conventions-genai`)](https://github.com/open-telemetry/semantic-conventions-genai) (verified 2026-12-04)
+- [NIST AI 600-1: Generative AI Profile](https://doi.org/10.6028/NIST.AI.600-1) (verified 2026-12-04)

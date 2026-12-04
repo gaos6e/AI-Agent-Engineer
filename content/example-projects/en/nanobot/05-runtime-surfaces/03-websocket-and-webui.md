@@ -7,229 +7,40 @@ tags:
   - RuntimeEvent
 lang: en
 translation_key: "examples/nanobot/05-运行表面/03-WebSocket与WebUI.md"
-translation_source_hash: 5a5ca2f29c20186ac3c9e3c592b3dd6d77175ff7243cee1d5ca44120307951bb
 translation_route: zh-CN/examples/nanobot/05-运行表面/03-WebSocket与WebUI
 translation_default_route: zh-CN/examples/nanobot/05-运行表面/03-WebSocket与WebUI
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 70935386aeebf1a298785a6d0b57f583b5e49ef8ddc16c977b4fed861cf6134f
 ---
 
-# WebSocket and WebUI
+# WebSocket and WebUI: how output becomes an interface
 
-## Corresponding source
+WebUI is the frontend; WebSocket is bidirectional transport; Channel adapts admission; Gateway owns services. Keep these separate when the backend completes but the UI stalls. Trace a wire frame before learning React.
 
-| Subject | Source |
-|---|---|
-| WebSocket Channel and protocol | `nanobot/channels/websocket.py` |
-| WebUI session coordination | `nanobot/session/webui_turns.py` |
-| WebUI backend routes and runtime data | `nanobot/webui/` |
-| Frontend client and message rendering | `webui/src/lib/nanobot-client.ts`, `webui/src/hooks/useNanobotStream.ts`, `webui/src/components/` |
-| WebSocket/WebUI tests | `tests/channels/test_websocket_*.py`, `tests/webui/` |
+## Multiple conversations on one connection
 
-## Learning objectives
+Connection authentication, client_id, and chat_id are distinct. One connection can multiplex several chat IDs, mapped to core Sessions. Allowlists do not replace token checks, and loopback binding does not make every browser request trusted.
 
-After this lesson, you should be able to:
+The protocol includes ready, message, delta, stream_end, reasoning_delta/end, status, and Session events. stream_id identifies output segments; chat_id identifies conversations. Appending every latest delta without these identifiers mixes conversations or tool-separated output.
 
-- explain why WebUI depends on the WebSocket Channel and Gateway;
-- distinguish WebSocket frames from runtime events;
-- understand multi-chat multiplexing, stream segments, and authentication boundaries;
-- locate the Python-side entry point for UI state coordination.
+AgentEvent/RuntimeEvent undergo explicit projection into wire frames. Internal objects are not indiscriminately serialized to clients. This release routes WebUI mutations through authenticated WebSocket requests. Read-only HTTP, media, and bootstrap services retain their own boundaries; older REST mutation endpoints cannot be assumed current.
 
-## Prerequisites
+## The frontend projects state; it is not another Runner
 
-- Understand ChannelManager.
-- Understand RuntimeEventBus.
-- Know that WebSocket is a bidirectional, long-lived connection.
+`webui/` maintains visible messages, stream segments, optimistic input, and connections. `nanobot/webui/` supports settings, Sessions, and resources. Reconnection requires replay and alignment with backend state. A closed connection does not necessarily cancel work, and uncertain work should not be resubmitted blindly.
 
-## 1. WebUI is not the Gateway health page
+**Debugging task:** trace StreamDeltaEvent to a Channel frame and then to the frontend delta reducer/projection helper. Record chat_id, stream_id, and ordering. Fake WebSocket tests should distinguish concurrent conversations, duplicate end markers, and disconnection. Browser interactions and token bootstrap need their own runtime; this maintenance did not run a live model-driven WebUI turn.
 
-Default ports:
+## Source check
 
-| Surface | Default port |
-|---|---:|
-| WebSocket Channel / WebUI | 8765 |
-| Gateway health | 18790 |
-| OpenAI-compatible API | 8900 |
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-WebUI static assets are served by HTTP services associated with the WebSocket Channel. Port `18790` is primarily Gateway health, not the browser workspace.
-
-## 2. Structure
-
-```mermaid
-flowchart TD
-    UI["React/TypeScript WebUI"] --> HTTP["Static assets and WebUI HTTP API"]
-    UI <--> WS["WebSocket Channel"]
-    WS <--> BUS["MessageBus"]
-    BUS <--> AL["AgentLoop"]
-    AL --> RE["RuntimeEventBus"]
-    RE --> WTC["WebuiTurnCoordinator"]
-    WTC --> BUS
-    HTTP --> GS["Gateway services"]
-    GS --> SM["Session / Cron / Skills / Settings"]
-```
-
-WebUI uses:
-
-- WebSocket conversation and real-time events;
-- HTTP routes for settings, media, Skills, Apps, Cron, and related management;
-- Session and workspace metadata.
-
-## 3. WebSocket connection
-
-Connection URL:
-
-```text
-ws://<host>:<port><path>?client_id=<id>&token=<token>
-```
-
-Authentication may use:
-
-- a static token;
-- a short-lived issued token;
-- `tokenIssueSecret`;
-- `websocketRequiresToken`.
-
-`allowFrom` still controls the client ID.
-
-When binding publicly to `0.0.0.0`, Gateway requires a token or token issue secret to avoid unauthenticated exposure.
-
-## 4. Multi-chat multiplexing
-
-One WebSocket connection can subscribe to multiple chat IDs. Client envelopes include:
-
-- `new_chat`
-- `attach`
-- `message`
-
-The server confirms with:
-
-- `attached`
-
-Consequences:
-
-- connection ID is not chat ID;
-- one browser connection can carry several Sessions;
-- the client can attach again after a page reload;
-- stream buffers must be separated by both chat ID and stream ID.
-
-## 5. Primary server events
-
-| Event | Purpose |
-|---|---|
-| `ready` | connection established |
-| `message` | complete response |
-| `delta` | text increment |
-| `stream_end` | current text segment ended |
-| `reasoning_delta` | reasoning increment |
-| `reasoning_end` | reasoning segment ended |
-| `runtime_model_updated` | runtime model changed |
-| coordination events such as `goal_state` | synchronize UI state |
-| `error` | soft protocol error; connection may remain open |
-
-Verify fields in the [WebSocket documentation](<https://github.com/HKUDS/nanobot/blob/v0.2.2/docs/websocket.md>) and `nanobot/channels/websocket.py`.
-
-## 6. Stream ID
-
-One chat can contain several stream segments:
-
-```text
-Model emits text
-  → calls a Tool
-  → continues emitting text
-```
-
-The UI therefore cannot concatenate every delta forever by chat ID alone. `_stream_id` distinguishes segments, and `stream_end` closes the current segment.
-
-## 7. Runtime event and WebSocket frame
-
-RuntimeEventBus publishes general Python events:
-
-- Turn started;
-- run status changed;
-- Turn completed;
-- Goal changed;
-- runtime model changed.
-
-WebuiTurnCoordinator or the WebSocket adapter converts them into UI frames.
-
-```text
-Runtime event: core internal semantics
-WebSocket frame: client wire protocol
-React state: final presentation state
-```
-
-Keep these three layers separate.
-
-## 8. Python-side WebUI services
-
-`nanobot/webui/` contains:
-
-- settings routes/API;
-- Skills API;
-- MCP presets;
-- CLI Apps;
-- media;
-- file preview;
-- Session list/index;
-- automations;
-- Gateway token handling;
-- workspaces;
-- token usage;
-- thread disk/display state.
-
-Not every operation passes through AgentLoop. Changing settings or listing Skills is a management action, not a user Agent Turn.
-
-## 9. React frontend
-
-Its source is under `webui/`. Study it in depth only when changing browser presentation:
-
-- Vite;
-- React;
-- TypeScript;
-- WebSocket client;
-- state and components.
-
-Debug in this order:
-
-1. Did the core Turn complete?
-2. Was the runtime event published?
-3. Was the WebSocket frame delivered?
-4. Did the browser receive it?
-5. Did React update correctly?
-
-Do not begin with CSS or a component when the unknown is backend state.
-
-## 10. WebUI capability is not security authorization
-
-WebUI can select a workspace and local access mode, but it cannot bypass:
-
-- Gateway configuration;
-- Tool workspace restrictions;
-- Shell sandbox;
-- operating-system permissions;
-- Provider permissions;
-- SSRF controls;
-- token/allowFrom.
-
-A UI control is a capability-selection surface, not a new security root.
-
-## Source and tests
-
-- `nanobot/channels/websocket.py`
-- `nanobot/session/webui_turns.py`
-- `nanobot/webui/`
-- `webui/`
-- `tests/channels/test_websocket_integration.py`
-- `tests/channels/test_websocket_http_routes.py`
-- `tests/channels/test_websocket_envelope_media.py`
-- `tests/webui/`
-
-## Self-check
-
-1. Why is WebUI on 8765 while health is on 18790?
-2. How do connection ID, client ID, and chat ID differ?
-3. Why can a runtime event not be sent directly as WebSocket JSON?
-4. Why can one chat need several stream IDs?
-5. Why can WebUI access mode not bypass Tool security boundaries?
-
-## Next step
-
-Read [[examples/nanobot/05-runtime-surfaces/04-provider-resolution-and-fallback|Provider resolution and fallback]].
+- [nanobot/channels/websocket/runtime.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/channels/websocket/runtime.py)
+- [nanobot/bus/outbound_events.py::StreamDeltaEvent](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/bus/outbound_events.py#L41)
+- [docs/websocket.md](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/docs/websocket.md)
+- [nanobot/channels/websocket/tests/test_websocket_protocol_boundaries.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/channels/websocket/tests/test_websocket_protocol_boundaries.py)
+- [tests/utils/test_webui_event_projection_equivalence.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/utils/test_webui_event_projection_equivalence.py)

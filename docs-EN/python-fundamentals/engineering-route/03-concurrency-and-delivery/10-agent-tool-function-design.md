@@ -1,180 +1,234 @@
 ---
 title: "Agent Tool Function Design"
-tags: [ ai-agent-engineer, Python, tools, agent ]
-aliases: [ Python Agent tool contracts, tool-function design ]
+tags:
+  - AI-Agent-Engineer
+  - python
+  - tools
+  - agent
+aliases:
+  - Python Agent Tool Contracts
+  - Tool Function Design
+difficulty: intermediate
+estimated_minutes: 55
+content_origin: original
+content_status: validated
+source_checked: 2026-12-04
 lang: en
-translation_key: "Python基础/Agent工程路线/03-并发与交付/10-Agent工具函数设计.md"
-translation_source_hash: a59817a297854fa7c195a610ccee3726cd9d25cf0fb8485e4b986beba68d1dd0
+translation_key: Python基础/Agent工程路线/03-并发与交付/10-Agent工具函数设计.md
+translation_source_hash: e2217e3aa9dbc63f7cfdc76279353441e6a2e261f7a523cb77663340461d0c4d
 translation_route: zh-CN/Python基础/Agent工程路线/03-并发与交付/10-Agent工具函数设计
 translation_default_route: zh-CN/Python基础/Agent工程路线/03-并发与交付/10-Agent工具函数设计
 ---
 
 # Agent Tool Function Design
 
-## Objective
+> [!abstract] Core Mental Model
+> - **Never expose broad Swiss-army-knife functions straight to an LLM**: Split generic `manage_files(action, path, content)` into narrow, single-purpose, permission-scoped tools (such as read-only `read_workspace_text`) so authorization, rate limits, and unit tests stay rock-solid.
+> - **Hard-separate model-proposed arguments from app-injected trusted context**: Let the model propose `relative_path` or `query`; always inject `workspace`, `user_id`, `tenant_id`, DB connections, and API keys from your trusted runtime outside the tool schema!
+> - **Return stable structured `ToolResult` envelopes—never raw Python tracebacks**: Let the agent loop distinguish `ok`, `invalid_input` (model can self-correct), `temporary_failure` (runtime can retry), and `denied` (stop/escalate), while routing full diagnostics to redacted logs.
 
-Elevate an ordinary Python function into a tool boundary an Agent can call safely: inputs are narrow and validatable; side effects and permissions are explicit; outputs are stable and parseable; failures are recoverable or escalatable; and the complete boundary is testable without calling a real model.
+## Problem and Intuition: How Decorating a Normal Python Function with `@tool` Creates a Vulnerability
 
-## A tool is not “expose every function to the model”
-
-A model proposes a call; the application still validates, authorizes, executes, and records it. A tool contract includes at least:
-
-```text
-Name and purpose
-├─ input schema; length, enum, and format limits
-├─ pre-call authorization and business conditions
-├─ explicit read, write, and network side effects
-├─ timeout, concurrency, idempotency, and retry semantics
-├─ stable result and error categories
-└─ audit fields, human approval, and stop conditions
-```
-
-Python type hints help developers and tool generators understand structure, but they do not perform runtime validation automatically. JSON Schema or an SDK declaration is also only the first gate; before execution, still check paths, resource ownership, current identity, size limits, and business state.
-
-## Start with a narrow function
-
-“Manage files” is too broad. “Read one UTF-8 text file inside the workspace, up to 64 KiB” is easier to authorize and test:
+Countless quickstart demos celebrate turning any Python function into an agent tool in three lines:
 
 ```python
+# Disaster pattern: broad scope + trusted tenant_id exposed to LLM + raw exceptions leaked
+def run_sql_or_file(path: str, tenant_id: str) -> str:
+    return open(path).read()  # Model can pass /etc/passwd or another customer's tenant_id!
+```
+
+Wired into a live agent, a single indirect prompt injection hidden inside a support ticket effortlessly:
+1. Tricks the model into passing a competitor's `tenant_id` for cross-tenant exfiltration;
+2. Tricks it into passing `../../.env` to dump host credentials;
+3. Triggers an unhandled exception whose raw traceback exposes connection strings and internal paths straight back to the model—which helpfully repeats them to the user!
+
+Production agent tools are **tightly scoped, contract-guarded Python execution boundaries**.
+
+## Architecture and Mechanism: Guarded Tool Execution Pipeline
+
+```mermaid
+flowchart LR
+    PROP["LLM Tool Call Proposal (Business args only)"] --> S1["1. Runtime Schema Check (types / bounds / enums / non-bool ints)"]
+    S1 --> S2["2. Bind App-Injected Trusted Context (Workspace / Caller ACL / Idempotency Key)"]
+    S2 --> S3["3. Business Rules & HITL Gate (Read-only passes / Writes require approval)"]
+    S3 --> S4["4. Narrow Python Adapter Execution (Timeout / byte cap / semaphore)"]
+    S4 --> S5["5. Wrap in Stable ToolResult (Typed status + concise safe message)"]
+    S5 --> LOG["Redacted Audit Log (trace_id / operation_id; zero secrets or raw dumps)"]
+```
+
+### Six-Question Pre-Implementation Checklist
+
+1. **Is the scope narrow?** Are read and write operations split into separate tools?
+2. **Where is the parameter boundary?** Which arguments come from the model, and which are injected privately by the trusted host?
+3. **Where are the resource caps?** Max bytes returned, max list items, per-call timeout?
+4. **What are side-effect & idempotency semantics?** Is re-running safe? Do writes mandate an `idempotency_key`?
+5. **How are errors classified?** Which errors allow model self-correction vs. runtime retry vs. immediate halt/escalation?
+6. **Can it be tested 100% offline?** Can unit tests verify happy, traversal, oversized, and denied paths in milliseconds with zero live LLM or network?
+
+## Engineering Practice: Production-Grade Narrow Tool Template
+
+This Python 3.12+ read-only workspace reader enforces **trusted context injection + traversal containment + byte limits + stable `ToolResult` envelopes**:
+
+```python
+from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Generic, Literal, TypeVar
+
+T = TypeVar("T")
+ToolStatus = Literal["ok", "invalid_input", "temporary_failure", "denied"]
 
 
 @dataclass(frozen=True, slots=True)
-class ReadTextResult:
+class ToolResult(Generic[T]):
+    """Stable tool response envelope signaling clear next actions to the agent runtime."""
+    status: ToolStatus
+    operation_id: str
+    data: T | None = None
+    safe_message: str | None = None
+    retryable: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedToolContext:
+    """Injected by authenticated application runtime; NEVER exposed in the LLM tool schema."""
+    workspace: Path
+    caller_id: str
+    operation_id: str
+    max_read_bytes: int = 65_536
+
+
+@dataclass(frozen=True, slots=True)
+class ReadTextData:
     relative_path: str
     content: str
     size_bytes: int
 
 
-class ToolInputError(ValueError):
-    pass
-
-
 def read_workspace_text(
     relative_path: str,
     *,
-    workspace: Path,
-    max_bytes: int = 65_536,
-) -> ReadTextResult:
-    if max_bytes < 1:
-        raise ToolInputError("max_bytes must be at least 1")
-    if not relative_path or Path(relative_path).is_absolute():
-        raise ToolInputError("a workspace-relative path is required")
+    ctx: TrustedToolContext,
+) -> ToolResult[ReadTextData]:
+    """
+    Narrow read-only tool: reads one UTF-8 regular file inside the trusted workspace.
+    Model supplies relative_path only; workspace and max_read_bytes stay locked inside ctx.
+    """
+    if not isinstance(relative_path, str) or not relative_path.strip():
+        return ToolResult("invalid_input", ctx.operation_id, safe_message="relative_path must be a non-empty string")
+    if Path(relative_path).is_absolute():
+        return ToolResult("denied", ctx.operation_id, safe_message="Absolute paths are forbidden")
 
-    root = workspace.resolve(strict=True)
-    candidate = (root / relative_path).resolve(strict=True)
+    try:
+        root = ctx.workspace.resolve(strict=True)
+        candidate = (root / relative_path).resolve(strict=True)
+    except FileNotFoundError:
+        return ToolResult("invalid_input", ctx.operation_id, safe_message="Requested file does not exist")
+    except OSError:
+        return ToolResult("temporary_failure", ctx.operation_id, safe_message="Filesystem temporarily unavailable", retryable=True)
+
     try:
         candidate.relative_to(root)
-    except ValueError as exc:
-        raise ToolInputError("path escapes the workspace") from exc
+    except ValueError:
+        return ToolResult("denied", ctx.operation_id, safe_message="Path escapes allowed workspace")
 
     if not candidate.is_file():
-        raise ToolInputError("target must be a regular file")
+        return ToolResult("invalid_input", ctx.operation_id, safe_message="Target must be a regular file")
+
     size = candidate.stat().st_size
-    if size > max_bytes:
-        raise ToolInputError("file exceeds the read limit")
-    return ReadTextResult(
-        relative_path=candidate.relative_to(root).as_posix(),
-        content=candidate.read_text(encoding="utf-8"),
-        size_bytes=size,
+    if size > ctx.max_read_bytes:
+        return ToolResult(
+            "invalid_input",
+            ctx.operation_id,
+            safe_message=f"File size {size} bytes exceeds read limit of {ctx.max_read_bytes} bytes",
+        )
+
+    try:
+        content = candidate.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return ToolResult("invalid_input", ctx.operation_id, safe_message="File is not valid UTF-8 text")
+
+    return ToolResult(
+        status="ok",
+        operation_id=ctx.operation_id,
+        data=ReadTextData(
+            relative_path=candidate.relative_to(root).as_posix(),
+            content=content,
+            size_bytes=size,
+        ),
     )
 ```
 
-This example is still not a general security sandbox. Windows reparse points, permission changes, time-of-check/time-of-use replacement, and special files need stronger operating-system isolation. The key lesson is not to mistake a string-prefix comparison for reliable path authorization.
+> [!warning] User-Space Python Path Checks ≠ OS Security Sandbox
+> `resolve()` + `relative_to()` reliably stops routine path traversal and symlink escapes, but high-threat workloads still face **TOCTOU races**, device files, and Windows reparse points. Whenever an agent executes untrusted code or browsers, add container or microVM sandboxing (see [[environment-agents-and-sandboxes/00-index|Environment Agents, Sandboxes, and Computer Use]]).
 
-## Separate the pure core from execution adapters
+### Seven-Dimension Offline Tool Test Matrix
 
-A recommended data flow is:
-
-```text
-Model/workflow proposal
-  → schema validation
-  → business and authorization validation
-  → human approval when needed
-  → restricted Python adapter executes
-  → stable result envelope
-  → logs / metrics / trace
-```
-
-Keep parsing and decisions as pure functions where possible. Concentrate files, networks, databases, and command execution in small adapters. That lets policy be tested with fake adapters without allowing unit tests to touch the real system.
-
-## Use stable results, not arbitrary strings
-
-Tool output should let a caller distinguish success, correctable input, a temporary failure, and human intervention:
-
-```python
-from dataclasses import dataclass
-from typing import Generic, Literal, TypeVar
-
-T = TypeVar("T")
-
-
-@dataclass(frozen=True, slots=True)
-class ToolResult(Generic[T]):
-    status: Literal["ok", "invalid_input", "temporary_failure", "denied"]
-    data: T | None = None
-    message: str | None = None
-    retryable: bool = False
-```
-
-A real system can use an SDK-defined result shape rather than this class. Whatever the format, keep error categories stable and content minimal, excluding stacks, keys, and complete service responses. Retain detailed causes in controlled logs and correlate them with a non-personal operation ID.
-
-## Side effects, idempotency, and authorization
-
-Every tool should answer:
-
-- Is it read-only or does it write? Where does it write?
-- Does a repeated call produce the same result, overwrite, create duplicate records, or make an irreversible change?
-- Which parameters are proposed by the model, and which are injected by a trusted application?
-- Where are caller identity and resource ownership verified?
-- Does it need preview, confirmation, dual approval, or compensating actions?
-
-Do not let a model supply `workspace`, database connections, API keys, or maximum privilege. Configure and inject those through the application. For high-risk writes, use least privilege, allowlists, and approval; a prompt is not an enforceable control.
-
-## Test matrix
-
-Cover at least:
-
-| Dimension | Example |
+| Dimension | Required Unit Assertions |
 | --- | --- |
-| Valid input | Smallest file, Unicode, upper boundary |
-| Invalid input | Empty path, absolute path, escape path, oversized file |
-| Authorization | Unauthorized resource, revoked authorization, denied approval |
-| Fault | Missing file, timeout, transient dependency failure |
-| Repetition | Same idempotency key, repeated execution, retry after partial success |
-| Cancellation | Before execution, during execution, before a write |
-| Observability | Error category and `operation_id` exist; logs have no secret |
+| **Valid Bounds** | Minimal file, UTF-8 multilingual/emoji text, exact `max_read_bytes` boundary |
+| **Invalid Input** | Empty string, whitespace, missing file, directory target, non-UTF-8 binary |
+| **Traversal & AuthZ** | Absolute path, `../secret.txt`, symlink escaping root, missing caller scope |
+| **Resource Caps** | `max_read_bytes + 1` rejected cleanly before loading payload into RAM |
+| **Transient Faults** | Simulated I/O glitch yields `status="temporary_failure", retryable=True` |
+| **Idempotency** | Write tool invoked twice with the same `idempotency_key` creates one record |
+| **Safe Telemetry** | `safe_message` contains zero host paths, secrets, or Python tracebacks |
 
-The Tool Calling course covers how a protocol declares schemas, how a model proposes a call, and how an application returns results. This lesson builds only the Python execution boundary that such a protocol invokes.
+## Engineering Tradeoffs and Common Pitfalls
 
-## Exercises
+| Common Pitfall | Production Hazard | Better Engineering Practice |
+| --- | --- | --- |
+| "Put `user_id` in the tool schema so the LLM fills it from chat" | Prompt injection trivially flips `user_id=admin` for cross-user breach | Always inject identity and tenant inside `TrustedToolContext` outside the schema |
+| "Return `traceback.format_exc()` to the LLM so it can debug" | Leaks host paths, SQL queries, and secrets while burning context tokens | Route tracebacks to redacted logs tagged with `operation_id`; return concise `safe_message` |
+| "One generic `execute_action(op, args)` tool for everything" | High argument error rates and impossible fine-grained write approvals | Design small, narrow tools with clear enums and explicit read/write split |
+| "Strong typing + JSON Schema replaces runtime business checks" | Schemas check shape only—not ownership, file size, or duplicate writes | Chain Schema + ACL + Resource Caps + Business Invariants before executing |
 
-1. Implement `read_workspace_text` above, using a temporary directory to test a valid file, escape, oversize, and nonexistent file.
-2. Write the side-effect declaration, idempotency key, and human-approval condition for a “create ticket” tool without making a network call.
-3. Change a function that returns free-text errors into stable error categories; state which content goes to logs and which returns to the model.
-4. Draw trust boundaries from model proposal to real execution and identify who controls each layer.
+## Practice and Self-Check
 
-## Self-check
+Hands-on drill: (1) Write 6 temporary-directory unit tests for `read_workspace_text` (valid, empty, absolute path, `../` escape, oversized, non-UTF-8); (2) design the split between `TrustedToolContext` and model-supplied parameters for a `create_support_ticket` write tool, including idempotency and human approval triggers.
 
-- [ ] I can explain why Python type hints cannot replace runtime validation.
-- [ ] I can separate trusted dependencies such as paths, connections, and keys from model parameters.
-- [ ] I can make a tool's permission, side-effect, idempotency, timeout, and approval semantics explicit.
-- [ ] I can design stable success and failure results without leaking internals.
-- [ ] I can test the execution boundary without a model or a real external service.
+1. Why must `workspace`, `tenant_id`, and database connections live inside `TrustedToolContext` injected by host code rather than appearing in the LLM-facing tool schema?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-## Related concepts and next step
+- Every field exposed in the tool schema is an **untrusted attack surface** controllable by hallucinations or indirect prompt injections.
+- Binding environment roots and caller identity strictly inside host-injected `TrustedToolContext` ensures that even a completely hijacked model physically cannot pivot to another tenant or escape its workspace.
+</details>
 
-- Prerequisite: [[python-fundamentals/engineering-route/03-concurrency-and-delivery/09-project-layout-cli-and-reproducible-runs|Project Layout, CLI, and Reproducible Runs]].
-- Next, [[python-fundamentals/engineering-route/04-project-and-self-assessment/11-project-reliable-task-queue|Project: Reliable Task Queue]].
-- See the JSON course, [[tool-calling-function-calling/00-index|Tool Calling]], and MCP for protocols and schemas.
-- The Agent Core course covers planning, memory, stopping, and authorization loops.
+2. How does distinguishing `invalid_input`, `temporary_failure`, and `denied` inside `ToolResult` improve an agent runtime loop?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **`invalid_input`**: signals a fixable model argument mistake (bad filename or format), letting the model self-correct within its step budget;
+- **`temporary_failure` (`retryable=True`)**: signals a transient upstream outage that runtime middleware can retry with backoff without wasting an extra LLM call;
+- **`denied`**: signals an authorization or policy boundary violation—the runtime should log a security event and halt or escalate rather than letting the model probe repeatedly.
+</details>
+
+3. Why shouldn't raw Python tracebacks be handed directly back to an LLM as tool error output?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- Raw tracebacks leak internal directory paths, library versions, SQL snippets, and occasionally local secrets, while flooding the context window with noisy stack frames that degrade next-step reasoning. Log full traces securely keyed by `operation_id`, and return a short actionable `safe_message`.
+</details>
+
+4. Why is a narrow `read_workspace_text` (read-only, 64 KiB cap, workspace-relative) superior to a catch-all `file_manager(op, path, data)` for both models and security teams?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **For models (ACI clarity)**: fewer parameters and unambiguous intent slash malformed tool-call rates;
+- **For security & testing**: read and write capabilities stay physically decoupled—reads can execute freely while writes sit behind explicit approvals and idempotency checks, and offline boundary testing becomes straightforward.
+</details>
+
+## Next Steps and Related Courses
+
+- Master tool schemas, Agent-Computer Interfaces (ACI), and MCP in [[tool-calling/00-index|Tool Calling and ACI Tool Design]] and [[mcp/00-index|Model Context Protocol (MCP 2026)]].
+- Add OS/microVM isolation in [[environment-agents-and-sandboxes/00-index|Environment Agents, Sandboxes, and Computer Use]].
+- Integrate tools into full runtime loops in [[agent-core/00-index|Agent Core Runtime]].
+- Ready to put all 10 lessons together? Build [[python-fundamentals/engineering-route/04-project-and-self-assessment/11-project-reliable-task-queue|11 Project: Reliable Task Queue]]!
 
 ## References
 
-Retrieved on **2026-07-14**.
-
-- [Python: `typing`](https://docs.python.org/3.14/library/typing.html)
-- [Python: `pathlib`](https://docs.python.org/3.14/library/pathlib.html)
+- [Python `pathlib` Documentation](https://docs.python.org/3/library/pathlib.html)
 - [OWASP: Path Traversal](https://owasp.org/www-community/attacks/Path_Traversal)
-- [NIST AI RMF Generative AI Profile](https://doi.org/10.6028/NIST.AI.600-1)
+- [Anthropic: Writing Effective Tools for Agents](https://www.anthropic.com/engineering/writing-tools-for-agents)
+- [NIST: Generative AI Profile (NIST AI 600-1)](https://doi.org/10.6028/NIST.AI.600-1)

@@ -6,290 +6,78 @@ tags:
   - runtime
 lang: en
 translation_key: "examples/nanobot/02-运行与源码地图/01-使用DeepSeek完成第一次请求.md"
-translation_source_hash: c15ec2b8c4bdf3a0ece6041e3db444335fb67d35478e4de7f8fe0996cf461378
 translation_route: zh-CN/examples/nanobot/02-运行与源码地图/01-使用DeepSeek完成第一次请求
 translation_default_route: zh-CN/examples/nanobot/02-运行与源码地图/01-使用DeepSeek完成第一次请求
+
+
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: d7fbedbc04d63b6d301dbf83653daf45de15a601aaa3be3790bf8f8ed0785637
 ---
 
-# Complete your first request with DeepSeek
+# Optional online branch: observe a real DeepSeek request
 
-## Corresponding source
+Complete [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/02-runtime-and-source-map/00-index|offline setup]] first. This branch needs a valid DeepSeek API key, available credit, and network access, and incurs model charges. It verifies online integration and is not a prerequisite for the core path. No credentialed request was run during this maintenance.
 
-| Runtime step | Source |
-|---|---|
-| `nanobot` command entry | `[project.scripts]` in `pyproject.toml`; `nanobot/cli/commands.py::agent`, `onboard`, `status` |
-| Configuration path and loading | `nanobot/config/paths.py`, `nanobot/config/loader.py::load_config`, `nanobot/config/schema.py::ProvidersConfig` |
-| DeepSeek registration | The `ProviderSpec` named `deepseek` in `nanobot/providers/registry.py` |
-| Provider construction | `nanobot/providers/factory.py::load_provider_snapshot`, `make_provider` |
-| OpenAI-compatible request implementation | `nanobot/providers/openai_compat_provider.py::OpenAICompatProvider` |
-
-## Learning objectives
-
-After this lesson, you should be able to:
-
-- install nanobot from the current `code-CN` source;
-- use a separate configuration and workspace so the default instance remains untouched;
-- supply a DeepSeek key through an environment variable;
-- complete configuration validation, a one-shot request, and an interactive request;
-- classify a failure as installation, configuration, Provider, or Agent runtime.
-
-## Prerequisites
-
-- Run commands in PowerShell.
-- Know JSON object and comma syntax.
-- Have read [[examples/nanobot/01-prerequisites/02-llm-messages-streaming-and-tool-calling|LLM messages, streaming, and tool calling]].
-
-> [!warning] Never paste a real key into documentation
-> This lesson uses the `DEEPSEEK_API_KEY` environment variable. Do not put the key in Markdown, Git, screenshots, or shared logs.
-
-## 1. Change to the current source directory
+## Isolate configuration and workspace
 
 ```powershell
-Set-Location "example\nanobot\code-CN"
+$nbInstance = Join-Path $nbLab "instance"
+$nbConfig = Join-Path $nbInstance "config.json"
+$nbWorkspace = Join-Path $nbInstance "workspace"
+python -m nanobot onboard --refresh --config $nbConfig --workspace $nbWorkspace
+$env:DEEPSEEK_API_KEY = Read-Host "DeepSeek API key" -MaskInput
 ```
 
-The current `pyproject.toml` requires Python 3.11 or later:
-
-```powershell
-python --version
-```
-
-## 2. Install the current source and development dependencies
-
-Run this in your own Conda environment:
-
-```powershell
-conda create -n nanobot-learning -c conda-forge --override-channels python=3.11 pip -y
-conda activate nanobot-learning
-python -m pip install -e ".[dev]"
-nanobot --version
-```
-
-If the prompt shows both `(base)` and `(venv)`, run `deactivate` first so `python` does not continue pointing to the old venv.
-
-`-e` creates an editable install, so the command imports the source from the current workspace. You do not need to copy the package after reading it or changing an isolated example.
-
-Source evidence:
-
-- `pyproject.toml`
-  - `requires-python = ">=3.11"`
-  - `[project.scripts]`
-  - `nanobot = "nanobot.cli.commands:app"`
-
-## 3. Create an isolated learning instance
-
-Use a temporary directory so the default `~/.nanobot/config.json` and workspace remain untouched:
-
-```powershell
-$nanobotLab = Join-Path $env:TEMP "nanobot-learning"
-$nanobotConfig = Join-Path $nanobotLab "config.json"
-$nanobotWorkspace = Join-Path $nanobotLab "workspace"
-
-New-Item -ItemType Directory -Force -Path $nanobotLab | Out-Null
-nanobot onboard --config $nanobotConfig --workspace $nanobotWorkspace
-```
-
-This command:
-
-- creates a separate configuration;
-- writes the workspace location into that configuration;
-- initializes workspace templates;
-- does not modify this repository's `learning-EN` or `code-CN` content.
-
-Related source:
-
-- `nanobot/cli/commands.py::onboard`
-- `nanobot/config/loader.py`
-- `nanobot/config/paths.py`
-
-## 4. Set the DeepSeek key
-
-Set it only for the current PowerShell process and its child processes:
-
-```powershell
-$env:DEEPSEEK_API_KEY = "paste your real key locally"
-```
-
-Do not save that line with its real value in a note or script.
-
-## 5. Edit the learning configuration
-
-Open `$nanobotConfig` and merge these fields without deleting other configuration generated by `onboard`:
+PowerShell 7's `-MaskInput` avoids putting the key into command history. Do not commit keys or screenshots of full configuration. `onboard --refresh` initializes or refreshes non-interactively while preserving existing values. Open `$nbConfig` and merge these fields without removing other generated settings.
 
 ```json
 {
-  "providers": {
-    "deepseek": {
-      "apiKey": "${DEEPSEEK_API_KEY}"
-    }
-  },
+  "providers": {"deepseek": {"apiKey": "${DEEPSEEK_API_KEY}"}},
   "modelPresets": {
     "learning": {
-      "label": "DeepSeek Learning",
       "provider": "deepseek",
-      "model": "deepseek-v4-flash",
+      "model": "deepseek-flash",
       "reasoningEffort": "none"
     }
   },
-  "agents": {
-    "defaults": {
-      "modelPreset": "learning"
-    }
-  }
+  "agents": {"defaults": {"modelPreset": "learning"}},
+  "tools": {"restrictToWorkspace": true}
 }
 ```
 
-Why these fields are explicit:
+The loader resolves `${DEEPSEEK_API_KEY}` in memory and reports missing variables. This example does not persist the environment variable. Explicit provider and model selection separates routing from protocol adaptation. `restrictToWorkspace` defines a file boundary; it does not establish an operating-system shell sandbox.
 
-- `providers.deepseek` maps to `ProvidersConfig.deepseek`;
-- `config/loader.py` resolves `${DEEPSEEK_API_KEY}` during loading;
-- a named preset binds the Provider, model, and generation parameters together;
-- `provider: deepseek` is easier to debug on the first run than automatic inference;
-- `reasoningEffort: none` keeps the first request in non-reasoning mode and reduces the number of variables to observe.
+## Model names and nanobot releases have separate baselines
 
-The current DeepSeek Provider in nanobot has:
+The [DeepSeek first-call page](https://api-docs.deepseek.com/), checked on 2026-10-01, recommends `deepseek-flash`. It says the legacy `deepseek-v4-flash` name remains accepted but maps to the newer Flash service. A model catalog in pinned nanobot source does not establish the provider's current served model. This example uses the current official name; check official documentation and account access before choosing another model.
 
-- name: `deepseek`;
-- backend: `openai_compat`;
-- default API base: `https://api.deepseek.com`;
-- environment variable: `DEEPSEEK_API_KEY`;
-- registration: `nanobot/providers/registry.py`.
+nanobot v0.3.5 registers DeepSeek with the `openai_compat` backend and `https://api.deepseek.com`, including generic configuration and provider-specific parameter conversion. `reasoningEffort: none` selects non-thinking behavior for this example; that meaning is not universal across Providers. See the [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/05-runtime-surfaces/04-provider-resolution-and-fallback|Provider reference]] for protocol selection, reasoning, and Responses details.
 
-> [!note] Current model names
-> DeepSeek's current official models are `deepseek-v4-flash` and `deepseek-v4-pro`. The old `deepseek-chat` and `deepseek-reasoner` aliases are in a retirement phase, so this library does not use them.
-
-External evidence:
-
-- [DeepSeek first-call guide](https://api-docs.deepseek.com/guides/agent_integrations/openclaw)
-- [DeepSeek models and pricing](https://api-docs.deepseek.com/quick_start/pricing/)
-
-## 6. Validate the configuration with an explicit request
-
-`nanobot status` checks only the default instance and does not accept `--config`. For the learning instance, run a request with explicit paths:
+## Inspect, then request
 
 ```powershell
-nanobot agent `
-  --config $nanobotConfig `
-  --workspace $nanobotWorkspace `
-  --message "Reply only with: nanobot is connected to DeepSeek"
+python -m nanobot status --config $nbConfig --workspace $nbWorkspace
+python -m nanobot agent --config $nbConfig --workspace $nbWorkspace --logs --message "Reply with one short sentence."
 ```
 
-Expected outcome:
+In this version, `status` accepts instance paths and checks configuration/readiness **without calling the model**. A successful live check returns nonempty text without authentication or routing errors and produces an identifiable turn in the same instance's Session. Exact wording is not a success criterion; format, latency, and phrasing can vary.
 
-- configuration loads;
-- the Provider is created;
-- the model request succeeds;
-- one normal assistant response is printed;
-- Session and other runtime data appear under the workspace.
+Start interactive `agent` with the same paths. Ask it to remember 37, then ask for the number. This observes Session history, not long-term Memory. Create `$nbWorkspace/hello.txt` and ask it to read the file. Require an observed tool call and returned result; a coincidentally correct answer is insufficient evidence.
 
-The exact wording may differ. Do not treat a fixed sentence as the success condition.
+Diagnose failures in this order: imported version, instance paths, environment-variable presence, preset/provider/model, and HTTP error. 401/402 usually indicate authentication/credit. Distinguish rate-limit and quota semantics in 429 errors. Increasing retries cannot repair configuration. Refer to [DeepSeek error codes](https://api-docs.deepseek.com/quick_start/error_codes).
 
-## 7. Enable runtime logs
+**Completion evidence:** a redacted record of model selection, live response, tool invocation, and Session location. If only status succeeds, record “configuration checked; live request unverified.” Use `Remove-Item Env:DEEPSEEK_API_KEY` to clear the current process variable afterwards.
 
-If the request fails, add `--logs`:
+## Source check
 
-```powershell
-nanobot agent `
-  --config $nanobotConfig `
-  --workspace $nanobotWorkspace `
-  --logs `
-  --message "Confirm in one sentence that you are ready."
-```
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-Observe:
-
-- the active config path;
-- the workspace path;
-- the resolved Provider and model;
-- whether the request reached the Provider;
-- whether the failure is authentication, parameters, timeout, or Agent logic;
-- whether the Session was ultimately saved.
-
-## 8. Run the interactive CLI
-
-```powershell
-nanobot agent `
-  --config $nanobotConfig `
-  --workspace $nanobotWorkspace `
-  --logs
-```
-
-Send these messages in order:
-
-```text
-Remember the number 37.
-Which number did I ask you to remember?
-```
-
-This experiment proves only that one CLI session can reuse history. It does not prove that long-term Memory is working. Later lessons explain the differences among Session, Memory, and context.
-
-## 9. Observe a minimal Tool Call
-
-Create an ordinary text file inside the learning workspace, then ask nanobot to read it. Do not point it at a real project or sensitive directory.
-
-```powershell
-Set-Content -LiteralPath (Join-Path $nanobotWorkspace "hello.txt") `
-  -Value "nanobot-tool-check" `
-  -Encoding utf8
-```
-
-In the interactive CLI, ask:
-
-```text
-Read hello.txt from the workspace root and tell me its contents.
-```
-
-With logs enabled, observe:
-
-- whether the model produces a Tool Call;
-- whether ToolRegistry finds the filesystem tool;
-- whether the resolved path remains inside the workspace;
-- whether the tool result enters the next model request;
-- whether the final text reports the correct contents.
-
-> [!note] This is not a security test
-> The exercise observes only the normal path. Workspace escape, Shell, and SSRF receive separate treatment in the security section.
-
-## 10. Inspect the result
-
-List the experiment directory:
-
-```powershell
-Get-ChildItem -LiteralPath $nanobotLab -Recurse -Force
-```
-
-Identify:
-
-- `config.json`: instance configuration;
-- `workspace/`: Agent workspace;
-- `workspace/sessions/`: Session JSONL;
-- workspace templates and the memory directory;
-- cron data that may appear after a later Gateway run.
-
-## Common failures and first checks
-
-| Symptom | Check first |
-|---|---|
-| `nanobot` command not found | whether the Conda environment is activated, editable install, `python -m nanobot --version` |
-| `${DEEPSEEK_API_KEY}` cannot be resolved | whether the variable is set in the current PowerShell process |
-| 401 | key correctness and accidental whitespace |
-| 402 | DeepSeek account balance |
-| 422 | model name, Provider arguments, or generation parameters |
-| 429 | request rate |
-| 500/503 | Provider status and retry behavior |
-| Provider cannot be matched | whether the preset explicitly says `provider: deepseek` |
-| CLI responds but does not call a tool | whether the request requires a tool, whether the model answered directly, and whether the tool was registered |
-
-See the [official DeepSeek error codes](https://api-docs.deepseek.com/quick_start/error_codes).
-
-## You should be able to explain
-
-1. Why use a separate config and workspace?
-2. When is `${DEEPSEEK_API_KEY}` resolved?
-3. Why should a preset specify both Provider and model?
-4. Why does a normal response not prove that the Tool Call path works?
-5. Why is interactive history not the same as long-term Memory?
-
-## Next step
-
-Read [[examples/nanobot/02-runtime-and-source-map/02-five-entry-points-and-runtime-boundaries|Five entry points and their runtime boundaries]].
+- [nanobot/config/loader.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/config/loader.py)
+- [nanobot/config/schema.py::ModelPresetConfig](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/config/schema.py#L97)
+- [nanobot/providers/registry.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/registry.py)
+- [nanobot/providers/openai_compat_provider.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/openai_compat_provider.py)
+- [nanobot/cli/commands.py::status](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/cli/commands.py#L667)

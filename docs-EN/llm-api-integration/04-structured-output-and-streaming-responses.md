@@ -4,108 +4,274 @@ tags:
   - llm-api
   - streaming
   - structured-output
+  - sse
 aliases:
   - LLM Streaming Responses
-source_checked: 2026-07-21
-source_baseline:
-  - OpenAI Structured Outputs and streaming Responses documentation
-  - Anthropic Streaming Messages and API errors documentation
-  - Gemini Interactions v1 reference and streaming documentation
-  - WHATWG Server-sent events standard
+difficulty: intermediate
+estimated_minutes: 35
 content_origin: original
 content_status: dynamic
+source_checked: 2026-12-04
+source_baseline:
+  - OpenAI Structured Outputs and streaming Responses documentation
+  - Anthropic Structured outputs, Streaming Messages, and API errors documentation
+  - Gemini Interactions v1 reference, structured output, and streaming documentation
+  - vLLM / SGLang structured decoding documentation
+  - WHATWG Server-Sent Events standard
 lang: en
 translation_key: LLM API集成/04-结构化输出与流式响应.md
-translation_source_hash: f73448b0aa0530c52db49662bf0ddc346a89fdea979a102a85dcb8fdd0d78c11
+translation_source_hash: 487295f442a9ca40f96ef99e69fcb8671538222b168b2bd9f4cbf9cbb489e150
 translation_route: zh-CN/LLM-API集成/04-结构化输出与流式响应
 translation_default_route: zh-CN/LLM-API集成/04-结构化输出与流式响应
 ---
 
 # Structured Output and Streaming Responses
 
-## Objectives
+> [!abstract] Core Mental Model
+> - **"Valid JSON" is only gate two of five**: parseable syntax -> schema compliance -> completed (non-refused, non-truncated) terminal -> domain semantics -> authorization. Skipping any gate leaks bugs straight into production.
+> - **HTTP 200 and a first token never prove completion**: an SSE stream can return `200 OK`, emit fifty tokens, and then hit an in-stream `error`, `max_tokens` truncation, or silent disconnect. Never persist answers or execute tools before a valid provider terminal passes local validation.
+> - **Stream assembly must be resource-bounded**: enforce hard caps on event count, cumulative text/argument length, and JSON depth; otherwise a runaway stream or pathological chunk pattern will OOM your worker.
+> - **Never stitch a retry onto an aborted partial**: re-sending the request starts a fresh sample; concatenating half of attempt 1 with attempt 2 corrupts prose and JSON alike.
 
-Safely handle schema-constrained output and SSE incremental events, and understand the difference between “HTTP succeeded” and “the business result is complete.”
+## Problem & Intuition: Why "Streaming + JSON" Is a Magnet for Production Bugs
 
-## The structured-output pipeline
+Almost every team shipping a streaming agent UI runs into these two incidents:
 
-1. Select the schema subset currently supported by the provider.
-2. Validate the schema itself locally before sending a request.
-3. Handle normal completion, refusal, safety blocking, output truncation, and API errors.
-4. Parse and validate the schema of completed content again.
-5. Perform business-semantic validation and authorization decisions.
+1. **Half-streamed tool arguments blow up downstream services**: to cut perceived latency, a team turns on `stream=True` with fine-grained tool streaming. Their consumer tries calling `json.loads()` mid-stream—or executes whatever partial buffer was collected when an upstream overload kills the socket before `response.completed`—writing incomplete records into production.
+2. **Structured outputs crash on refusals and truncation**: a team turns on Structured Outputs assuming "the model always returns my Pydantic type." On week one, a policy-triggering prompt yields a `refusal` block instead of JSON, and an unusually long ticket hits `max_output_tokens`, crashing the parser with an unhandled `JSONDecodeError`.
 
-JSON that guarantees only “valid JSON” cannot replace a schema. Even schema-compliant content can contain an amount from the wrong row, a citation that does not exist, or an unauthorized action.
+## Architecture & Mechanism: Bounded SSE State Machine and Five-Gate Validation
 
-## Tool parameters and a final structured answer are two contracts
+Treat stream consumption and structured parsing as a **strict finite state machine**, never an unbounded string-append loop:
 
-| API family | Final structured answer | Tool/function parameters | Key difference |
-| --- | --- | --- | --- |
-| OpenAI Responses | `text.format` | a function tool's `parameters` plus `strict` | Omitting `strict` behaves differently for Responses and Chat Completions |
-| Anthropic Messages | The native request uses `output_config.format`; SDK `messages.parse(output_format=...)` is a convenience layer | `input_schema`; strict tools additionally set `strict: true` | An SDK helper can transform the original schema, so record both original and actually-sent versions |
-| Gemini Interactions v1 | `response_format`; JSON uses `type=text`, `mime_type=application/json`, and `schema` | a function's `parameters` | It has no OpenAI function-tool `strict` field |
-
-As of 2026-07-21, when an OpenAI Responses function tool omits `strict`, the server first attempts to normalize its schema to strict mode. Only if normalization cannot succeed does it fall back to non-strict mode and show `strict:false` on the response tool. Chat Completions still treat omission as non-strict. A production contract should not rely on this implicit branch: set `strict` explicitly. When it is `true`, follow the current requirement that an object sets `additionalProperties:false` and every property appears in `required`, then perform local schema and semantic validation.
-
-Anthropic's structured-output SDK helper can transform some SDK type/schema features into an API-accepted shape. During audit, do not save only the caller's original schema; also retain the adapter/SDK version and schema actually sent. With all three providers, a refusal, `max_tokens`/truncation, safety block, or API error can mean that there is no business answer satisfying the final schema. A parser must inspect terminal state before structure.
-
-## What a streaming response is
-
-Many LLM APIs use Server-Sent Events (SSE) to send typed events. A client does not keep concatenating arbitrary HTTP characters. First, an SSE decoder processes UTF-8, lines, and `event`/`data`/`id` framing; then provider protocol code processes start, content delta, tool-parameter delta, completion, and error events. Event types can expand, so record unknown types and handle them under a compatibility policy.
-
-A robust state machine has at least:
-
-```text
-INIT -> STARTED -> STREAMING -> COMPLETED
-                         \-> FAILED
+```mermaid
+stateDiagram-v2
+    [*] --> INIT
+    INIT --> STARTED : "start/created event received"
+    STARTED --> STREAMING : "first delta (count & size checked)"
+    STREAMING --> STREAMING : "accumulate deltas (enforce caps)"
+    STREAMING --> COMPLETED : "valid terminal + schema & semantic pass"
+    STREAMING --> REFUSED : "policy/safety refusal (distinct state)"
+    STREAMING --> TRUNCATED : "max_tokens hit (never treat as complete)"
+    STREAMING --> LIMIT_EXCEEDED : "event/char/depth cap hit (close stream)"
+    STREAMING --> FAILED : "in-stream error / EOF / unknown breaking event"
+    STARTED --> FAILED : "error or EOF before deltas"
+    COMPLETED --> [*]
+    REFUSED --> [*]
+    TRUNCATED --> [*]
+    LIMIT_EXCEEDED --> [*]
+    FAILED --> [*]
 ```
 
-Only a valid terminal event followed by validation is success. A broken connection, timeout, or in-stream error cannot turn partially displayed text into a complete answer. Tool-parameter JSON is often split across several deltas as well; wait for the corresponding content block to end before parsing it, and never execute a tool with partial JSON.
+### 1. The Five-Gate Structured Output Pipeline
 
-This course uses `response.started`, `response.text.delta`, `response.finished`, and `response.failed` as **canonical internal events**. They are not raw event names from OpenAI, Anthropic, or Google. A real adapter must map raw events according to the API version in use. When a new unknown event appears, log it explicitly and fail or handle it under a compatibility policy; do not guess its meaning.
+1. **Pre-flight schema verification**: stick to the JSON Schema subset supported by your target provider and validate the schema locally before sending.
+2. **Terminal-status gate**: inspect `completed` vs. `refused` vs. `truncated` vs. `error` first; refusals and truncations do not promise schema compliance.
+3. **Strict JSON decoding**: reject `NaN`/`Infinity`, duplicate object keys, excessive depth, and oversized payloads.
+4. **Local schema re-validation**: even with provider constrained decoding enabled, re-validate locally with Pydantic or JSON Schema (guarding against SDK schema rewrites or gateway downgrades).
+5. **Domain semantics & authorization**: a schema-valid payload can still cite a non-existent order, exceed a refund limit, or target another tenant's data.
 
-Do not merge three testing layers into one: raw SSE fixtures validate framing, SDK-object fixtures validate pinned-SDK decoding, and application projections validate the adapter and business state machine. The course's OpenAI/Gemini provider fixtures are hand-authored `typed-sse-projection` data, while the Anthropic fixture is a `wire-sse-envelope-projection`; neither is captured live network bytes.
+### 2. Final Structured Answer vs. Tool Arguments Across Providers
 
-## Bounded assembly and explicit termination
+Never conflate final structured output with tool-call parameter schemas—every API exposes them as separate contracts:
 
-A stream consumer must limit event count, one delta, cumulative text/parameters, JSON depth, and collection size. Otherwise, a stream that never terminates or keeps sending small fragments can grow memory without bound. Hitting a limit is an auditable protocol failure: retain request/operation ID, consumed count, and controlled partial metadata; close the stream; do not present it as success; and never execute any provisional tool call.
+| API Family / Engine | Final Structured Answer | Tool Argument Schema | Key Divergence & Pitfalls |
+| --- | --- | --- | --- |
+| **OpenAI Responses** | `text.format` (SDK helper `responses.parse(text_format=...)`) | Function tool `parameters` + `strict` | Omitting `strict` on Responses triggers best-effort server normalization with silent fallback to non-strict; always set `strict: true`, `additionalProperties: false`, and list every property in `required` |
+| **Anthropic Messages** | Native `output_config.format` (SDK `messages.parse` is a convenience wrapper) | `input_schema` + optional `strict: true` | SDK helpers may transform your schema; log both the caller schema and the wire schema actually transmitted |
+| **Gemini Interactions v1** | `response_format` (for JSON: `type: "text"`, `mime_type: "application/json"`, `schema`) | Function `parameters` | No OpenAI-style `strict` boolean flag; keep Interactions parameter names distinct from legacy GenerateContent |
+| **Self-Hosted Engines (vLLM / SGLang)** | OpenAI-compatible `response_format: {"type": "json_schema", ...}` or engine-specific decoding knobs | Depends on model chat template and grammar backend (e.g., XGrammar / Outlines) | First-time grammar compilation adds cold-start latency; parallel tool-call parsing reliability varies heavily by model template |
 
-Define terminal authority separately for each API family. HTTP 200, the first event, the end of a content block, or even “one function's parameters are assembled” does not mean a whole turn is complete. A call may enter the host execution ledger only after a valid provider terminal and local validation both pass. On consumer cancellation or deadline expiry, explicitly close the stream context as well; stopping reads does not guarantee that the socket or billing has stopped.
+## Concrete Engineering Practice: Bounded SSE Assembler and Strict JSON Parser
 
-Retrying after a broken stream usually begins a new generation with possibly different text. Do not concatenate “the old partial” and “the new-request partial” into one answer. Implement a provider's explicit recovery identifier and protocol only when current documentation supports it; otherwise discard or mark the old partial, and place external tool side effects after complete termination and validation.
+The Python 3.12+ implementation below drops cleanly into an adapter layer, defending against infinite streams, duplicate JSON keys, non-finite numbers, missing terminals, and premature partial execution:
 
-## UI and safety
+```python
+from __future__ import annotations
 
-Streaming can reduce perceived first-byte delay, but adds difficulty for content moderation, retraction, ordering, and disconnect recovery. Buffer and review high-risk output on the server first. If you display it in real time, the UI should clearly state “generating/incomplete,” and retain failure state rather than disguising an error as success.
+from dataclasses import dataclass, field
+import json
+from typing import Any, Iterable, Literal
 
-## Exercise and self-check
 
-Write an assembly state machine for `start, delta("hel"), delta("lo"), completed`, then test `start, delta, error` and a stream missing `completed`. Self-check: why does checking only the status code misclassify a stream that receives an in-stream error after HTTP 200?
+TerminalStatus = Literal["completed", "refused", "truncated"]
 
-## Mastery checklist
 
-- [ ] JSON syntax, schema, business semantics, and action authorization are validated in order; refusal and truncation are independent states.
-- [ ] I process streams through typed events and a state machine; I do not operate on raw bytes or partial tool parameters.
-- [ ] HTTP 200, the first delta, and text already rendered in the UI do not prove business completion.
-- [ ] A broken stream's partial is marked failed; regeneration never silently concatenates it with an old partial.
-- [ ] Canonical events remain separate from provider raw events, and unknown events are never treated as ignorable success by default.
-- [ ] Raw SSE, SDK typed objects, and application projections each have tests; fixture parity is not presented as live conformance.
-- [ ] Events, a single delta, cumulative buffers, and JSON resources all have bounds; a violation closes the stream and leaves failure evidence.
+class StreamProtocolError(RuntimeError):
+    """Stream failure carrying request_id and bounded partial stats for auditability."""
 
-## Next step
+    def __init__(self, message: str, *, request_id: str | None, partial_chars: int) -> None:
+        super().__init__(message)
+        self.request_id = request_id
+        self.partial_chars = partial_chars
 
-Continue to [[llm-api-integration/05-timeouts-errors-rate-limiting-and-retries|Timeouts, Errors, Rate Limits, and Retries]]. After completing the reliable-client core, use [[llm-api-integration/08-project-provider-contract-tests|Provider Contract Tests]] to compare the current Reference/SDK event projections, identity association, and terminal gates of the three providers. Do not treat this chapter's canonical events or offline projections as a provider wire protocol.
 
-## References
+class StreamLimitExceeded(StreamProtocolError):
+    """Non-retryable failure triggered when event or buffer bounds are exceeded."""
 
-- [OpenAI: Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) (accessed 2026-07-21)
-- [OpenAI: Function calling](https://developers.openai.com/api/docs/guides/function-calling) (the Responses/Chat Completions `strict` default difference; accessed 2026-07-21)
-- [OpenAI: Migrate to Responses—Update streaming consumers](https://developers.openai.com/api/docs/guides/migrate-to-responses#7-update-streaming-consumers) (accessed 2026-07-21)
-- [OpenAI: Streaming API responses](https://developers.openai.com/api/docs/guides/streaming-responses) (accessed 2026-07-21)
-- [Anthropic: Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) (accessed 2026-07-21)
-- [Anthropic: Streaming Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) (accessed 2026-07-21)
-- [Anthropic: API errors](https://platform.claude.com/docs/en/api/errors) (a stream can still fail after HTTP 200; accessed 2026-07-21)
-- [Google: Structured output](https://ai.google.dev/gemini-api/docs/structured-output) (accessed 2026-07-21)
-- [Google: Interactions API v1 reference](https://ai.google.dev/api/interactions-api-v1) (accessed 2026-07-21)
-- [Google: Interactions streaming](https://ai.google.dev/gemini-api/docs/streaming) (accessed 2026-07-21)
-- [WHATWG: Server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+
+def strict_json_loads(raw: str, *, max_bytes: int = 256_000) -> dict[str, Any]:
+    """Strictly parse a JSON object: bound byte size, reject duplicate keys and NaN/Infinity."""
+    if len(raw.encode("utf-8")) > max_bytes:
+        raise ValueError(f"JSON payload exceeds {max_bytes} bytes")
+
+    def no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj: dict[str, Any] = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError(f"Duplicate JSON key detected: {k!r}")
+            obj[k] = v
+        return obj
+
+    def reject_non_finite(token: str) -> Any:
+        raise ValueError(f"Non-finite JSON constant not allowed: {token!r}")
+
+    parsed = json.loads(
+        raw,
+        object_pairs_hook=no_duplicate_keys,
+        parse_constant=reject_non_finite,
+    )
+    if not isinstance(parsed, dict):
+        raise ValueError("Expected top-level JSON object")
+    return parsed
+
+
+@dataclass
+class BoundedStreamAssembler:
+    max_events: int = 4096
+    max_text_chars: int = 100_000
+    request_id: str | None = None
+    event_count: int = 0
+    _parts: list[str] = field(default_factory=list)
+    _total_chars: int = 0
+    _started: bool = False
+    _terminal: TerminalStatus | None = None
+
+    def consume(self, events: Iterable[dict[str, Any]]) -> tuple[TerminalStatus, str]:
+        for ev in events:
+            self.event_count += 1
+            if self.event_count > self.max_events:
+                raise StreamLimitExceeded(
+                    f"Exceeded max_events={self.max_events}",
+                    request_id=self.request_id,
+                    partial_chars=self._total_chars,
+                )
+
+            ev_type = ev.get("type")
+            if self._terminal is not None:
+                raise StreamProtocolError(
+                    f"Unexpected event after terminal state: {ev_type!r}",
+                    request_id=self.request_id,
+                    partial_chars=self._total_chars,
+                )
+
+            if ev_type == "response.started":
+                if self._started:
+                    raise StreamProtocolError(
+                        "Duplicate response.started event",
+                        request_id=self.request_id,
+                        partial_chars=self._total_chars,
+                    )
+                self._started = True
+                self.request_id = ev.get("request_id")
+            elif ev_type == "response.text.delta":
+                if not self._started:
+                    raise StreamProtocolError(
+                        "Delta arrived before response.started",
+                        request_id=self.request_id,
+                        partial_chars=self._total_chars,
+                    )
+                delta = ev.get("delta")
+                if not isinstance(delta, str):
+                    raise StreamProtocolError(
+                        "Non-string delta",
+                        request_id=self.request_id,
+                        partial_chars=self._total_chars,
+                    )
+                # Pre-append cumulative check catches both one giant delta and many tiny deltas
+                if self._total_chars + len(delta) > self.max_text_chars:
+                    raise StreamLimitExceeded(
+                        f"Exceeded max_text_chars={self.max_text_chars}",
+                        request_id=self.request_id,
+                        partial_chars=self._total_chars,
+                    )
+                self._parts.append(delta)
+                self._total_chars += len(delta)
+            elif ev_type == "response.finished":
+                status = ev.get("status")
+                if status not in ("completed", "refused", "truncated"):
+                    raise StreamProtocolError(
+                        f"Unknown terminal status: {status!r}",
+                        request_id=self.request_id,
+                        partial_chars=self._total_chars,
+                    )
+                self._terminal = status
+            elif ev_type == "response.failed":
+                raise StreamProtocolError(
+                    f"In-stream error: {ev.get('error_code', 'unknown')}",
+                    request_id=self.request_id,
+                    partial_chars=self._total_chars,
+                )
+            else:
+                raise StreamProtocolError(
+                    f"Unknown canonical event type: {ev_type!r}",
+                    request_id=self.request_id,
+                    partial_chars=self._total_chars,
+                )
+
+        if self._terminal is None:
+            raise StreamProtocolError(
+                "Stream reached EOF without a terminal event",
+                request_id=self.request_id,
+                partial_chars=self._total_chars,
+            )
+        return self._terminal, "".join(self._parts)
+```
+
+Notice that `response.started`, `response.text.delta`, `response.finished`, and `response.failed` are **application-level canonical events**, not vendor wire names. In Lesson 08's three-provider contract project, we build separate protocol parsers for OpenAI Responses, Anthropic Messages, and Gemini Interactions v1 that release executable calls only after each provider's authoritative terminal arrives.
+
+## Engineering Tradeoffs & Common Pitfalls
+
+| Dimension | Prompted JSON / Legacy JSON Mode | Native Strict Structured Outputs / Constrained Decoding | Buffered Moderation vs. Real-Time UI Streaming |
+| --- | --- | --- | --- |
+| **Syntax guarantee** | Only "valid-ish JSON"; keys and types drift frequently | Token-mask decoding enforces schema grammar | Streaming minimizes TTFT; buffering simplifies policy moderation and retraction |
+| **Latency & cold start** | Minimal extra overhead | First-time grammar compilation adds cold-start latency | High-risk outputs (finance, health, writes) favor server-side buffering |
+| **Semantic & authz guarantee** | None | **Still none** (does not prevent hallucinations, refusals, or unauthorized IDs) | Streaming UIs must visibly mark "Generating..." vs. "Interrupted" states |
+
+**Common Pitfalls**:
+- **Faking success in streaming UIs**: when a connection drops at 60% completion, leaving half a paragraph on screen without an error banner misleads users into thinking the answer is complete. Show an explicit interrupted state and a retry button.
+- **Confusing "one tool block stopped" with "the turn completed"**: even after `content_block_stop` or `function_call_arguments.done` arrives, the turn is not final until `message_stop` (`stop_reason=tool_use`) or `response.completed` arrives. A later `max_tokens` truncation or in-stream error invalidates the entire turn.
+- **Silently ignoring unknown events with `pass`**: providers introduce benign telemetry events (like Anthropic `ping`) as well as semantics-changing blocks (like `fallback` blocks or new hosted steps). Allowlist explicitly understood telemetry events and fail closed on unknown state-bearing types.
+
+## Self-Check Exercises
+
+1. **A streaming request receives HTTP `200 OK`, prints 50 characters, and then encounters an in-stream `error` event or early EOF. Why does checking only the HTTP status code cause severe production bugs?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   HTTP response headers (including `200 OK`) are flushed on the wire before the first SSE event is emitted. Once streaming begins, the server cannot retroactively change the HTTP status code if inference fails, hits overload, or trips a safety block—it can only emit an in-stream error event or close the socket. Checking only `status_code == 200` mistakes aborted partials or corrupted JSON for valid completions.
+   </details>
+
+2. **Suppose OpenAI Strict Structured Outputs (`strict: true`) is enabled and the response passes Pydantic validation. Name three failure modes that can still occur, proving why local domain validation remains mandatory.**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   First, **hallucinated values**: an `order_id` can match the string regex while referencing an order that does not exist, or a refund `amount` can be arithmetically wrong. Second, **cross-tenant unauthorized access**: the extracted `order_id` may exist in the database but belong to another customer. Third, **refusals and truncation**: policy refusals (`refusal` blocks) and `max_output_tokens` truncations do not guarantee adherence to your target schema—always gate on terminal status before running business and authorization checks.
+   </details>
+
+3. **Why must a bounded stream state machine enforce both `max_events` and cumulative `max_text_chars` instead of just one cap?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Capping only `max_text_chars` leaves the consumer vulnerable to a stream emitting millions of empty deltas (`""`) or heartbeat pings that pin CPU while keeping character count at zero. Capping only `max_events` allows a single 500 MB delta to exhaust memory on event #2. Checking both—and verifying `_total_chars + len(delta) <= max_text_chars` before every append—closes both amplification vectors simultaneously.
+   </details>
+
+4. **During parallel tool streaming, what goes wrong if the host immediately executes `function_call #1` as soon as its argument block finishes, before `function_call #2` hits `max_tokens` truncation at the end of the stream?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   It creates **partial-commit inconsistency**: tool #1's external side effect (such as charging a card or reserving inventory) has already fired, yet the turn never reached a valid terminal state, so you cannot submit a valid continuation covering both calls. Retrying the turn may trigger tool #1 a second time. Always buffer provisional calls until the provider's turn-level terminal arrives, then commit the batch into your host execution ledger.
+   </details>
+
+## Next Step
+
+Continue to [[llm-api-integration/05-timeouts-errors-rate-limiting-and-retries|Timeouts, Errors, Rate Limiting, and Retries]] to build a crisp error classification tree, RFC 9110 `Retry-After` parsing, jittered backoff, and side-effect idempotency boundaries.
+
+## Verified References
+
+- [OpenAI: Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) & [Streaming API responses](https://developers.openai.com/api/docs/guides/streaming-responses)
+- [Anthropic: Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) & [Streaming Messages](https://platform.claude.com/docs/en/build-with-claude/streaming)
+- [Google: Gemini Structured output](https://ai.google.dev/gemini-api/docs/structured-output) & [Interactions streaming](https://ai.google.dev/gemini-api/docs/streaming)
+- [WHATWG: Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html)

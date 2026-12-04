@@ -3,87 +3,100 @@ title: "Incident Response and Continuous Improvement"
 tags:
   - llmops
   - incident-response
+  - postmortem
 aliases:
   - LLM Application Incident Response
-source_checked: 2026-07-21
+difficulty: advanced
+estimated_minutes: 30
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: en
 translation_key: LLMOps/02-生产工程/07-事故响应与持续改进.md
-translation_source_hash: f6f4a3f5a5f8464c3e634c4c623bc3213ef71705c3192c690fe6dc1a82fbf8f2
+translation_source_hash: 1c69be74f344266ecc2f060349a4fa374d00fb9fb6888159cca9227412932b89
 translation_route: zh-CN/LLMOps/02-生产工程/07-事故响应与持续改进
 translation_default_route: zh-CN/LLMOps/02-生产工程/07-事故响应与持续改进
 ---
 
 # Incident Response and Continuous Improvement
 
-## Goal
+> [!abstract] Core Mental Model
+> - **LLMOps incidents go far beyond HTTP 5xx**: hallucination surges, valid-schema unauthorized/duplicate tool writes, prompt-injection leaks, retry-storm spend blowouts, stale RAG indexes, and dropped OTel traces are all high-severity incidents.
+> - **Split triage cleanly on one first question—"single release or all releases?"**: single-release regressions point to Manifest Diff, cache isolation, or routing; cross-release failures point to providers, shared gateways, RAG snapshots, or shared tools—**where rolling back app code won't stop the bleeding**.
+> - **Two absolute taboos in the first 30 minutes**: never purge logs/overwrite snapshots before preserving forensic evidence, and never turn on unredacted global prompt logging in production (creating a second privacy incident).
+> - **Close the loop in code, not slide decks**: turn redacted incident reproductions into offline regression gates, idempotency contract tests, and Game Day drills.
 
-When an LLM application has a quality, safety, cost, or provider failure, protect users and preserve evidence first, then locate the concrete change in prompt, context, retrieval, model, tool, or policy.
+## Problem & Intuition: Why Rolling Back Only the Model Snapshot Didn't Stop Duplicate Tickets
 
-## An LLM incident is not only a 5xx
+Twenty minutes after a deployment, request volume stayed flat while token spend doubled and duplicate ticket creation spiked alongside retried spans. On-call blamed the newly upgraded LLM ("it's too eager to call tools!") and rolled back the model snapshot—yet duplicate tickets kept flooding in! Checking the full Manifest Diff exposed the real bug: the release also tightened the tool-gateway timeout from 5s to 1s and dropped the idempotency key on retries.
 
-All of the following can be incidents:
+## First-30-Minute LLMOps Triage & Remediation Flow
 
-- The service returns 200 while producing many factual errors or unsupported answers.
-- Tool parameters are well formed, but a tool queries beyond its authority or writes repeatedly.
-- Prompt injection makes the system reveal context that should not be shown.
-- Provider or gateway retries make costs or queues explode.
-- A retrieval snapshot is not updated, so the system reliably returns an obsolete policy.
-- The observability pipeline drops crucial spans, so impact cannot be determined.
+```mermaid
+flowchart TD
+    INC["Non-5xx / Cost / Safety / Side-Effect Incident"] --> C1["0-5 min: Declare Severity & Contain\nHalt Canary / Disable write tools / Pin full SHA-256 lineage"]
+    C1 --> SPLIT{"5-15 min: Limited to one new Release?"}
+    SPLIT -->|"Single new Release"| NEW["Audit Release Manifest Diff\nPrompt / Tool Schema / Timeouts / Cache Keys -> Roll Back Full Manifest"]
+    SPLIT -->|"All Releases impacted"| SHR["Inspect Shared Infra & External Deps\nProvider drift / AI Gateway / RAG Snapshot / Shared Tools -> Validated Fallback or Kill Switch"]
+    NEW & SHR --> VER["15-30 min: Verify Recovery + Reconcile Side Effects\nCheck SLIs + Collector health + Clean up dirty writes/emails"]
+    VER --> LOOP["Blameless Postmortem & Flywheel\nHuman triage & redaction -> Regression Gate + Idempotency Test + Drill"]
+```
 
-Classify severity from user impact, data and safety consequences, reversibility, scope, and duration—not HTTP error rate alone.
+## Component-Level LLMOps Triage Matrix
 
-## Principles for the first 30 minutes
-
-1. **Declare the incident and an owner.** Record start time, known impact, incident commander, and communication channel.
-2. **Contain it.** Stop Canary expansion; disable high-risk tools; move to a read-only or human workflow; or roll back the complete manifest.
-3. **Preserve evidence.** Freeze the release, release manifest, and candidate-gate full SHA-256 digest; gateway routing; policy; retrieval snapshot; evaluation report; redacted Trace references; and provider request IDs. A short fingerprint helps a human read records but cannot bind incident evidence by itself.
-4. **Assess scope.** Group controlled metadata by time, release, task, tenant, or region. Do not broaden access to sensitive data merely for statistical convenience.
-5. **Communicate known facts.** Separate confirmed impact, hypotheses under investigation, and scope that is still unknown.
-
-Do not bulk-clean logs or overwrite snapshots before preserving evidence. Do not turn on full sensitive-prompt logging ad hoc just to investigate: that can create a second incident.
-
-## Triage by component
-
-| Evidence | Check first | Do not conclude immediately |
+| Live Symptom | Inspect First (0–5 min) | Misleading Reflex to Avoid |
 | --- | --- | --- |
-| A regression appears only in a new release | Manifest difference, cache isolation, routing | The model must have become worse |
-| Every release fails | Provider, shared gateway, data source, shared tool | Rolling back the application will fix it |
-| Only retrieval-backed requests fail | Index snapshot, authorization filtering, chunking, reranker | The prompt must be rewritten |
-| Tool writes repeat | Retry, timeout, idempotency key, tool implementation | The model is “too eager” |
-| Cost spikes | Agent loop, retry, cache hit, output length, pricing version | There are simply more users |
+| **Only new release regressed** | Full `manifest_sha256` diff, per-release cache isolation, routing | Blaming "the model got dumber" |
+| **Every release failed simultaneously** | Upstream provider probes, AI gateway quotas/breakers, shared RAG/MCP tools | Assuming app rollback fixes it |
+| **Only RAG-backed requests erred** | Vector snapshot ID, ACL filters, chunking/reranker version | Blindly rewriting the system prompt |
+| **Duplicate tool writes** | Tool timeout threshold, retry policy, `idempotency_key` propagation | Blaming "an over-eager LLM" |
+| **Spend doubled at flat QPS** | Mean agent steps, loop stops, KV cache hit rate, retry multiplier, pricing snapshot | Assuming organic user surge |
+| **Error/safety charts drop flat to `0`** | OTel Collector drops, business-event age, guardrail `fail-open` count | Celebrating a "clean deploy" |
 
-A metric change is a clue. Root cause needs a timeline, version differences, and testable hypotheses.
+## Five Non-Negotiable Rules for the First 30 Minutes
 
-## Recovery and verification
+1. **Declare Incident Commander & freeze canary expansion immediately.**
+2. **Contain via the narrowest safe lever**: kill-switch write tools for side-effect bugs, or roll back the **entire** immutable Release Manifest for single-release regressions.
+3. **Freeze complete forensic lineage**: capture `release_id`, full 64-hex `manifest_sha256` & `candidate_gate_evidence_sha256`, routing policy, RAG snapshot ID, redacted OTel `trace_id`s, and provider request IDs.
+4. **Never trigger a secondary privacy breach while debugging**: refuse to flip on full plaintext prompt logging across production traffic; scope forensics to metadata and isolated sandboxes.
+5. **Verify three recovery axes before standing down**: ① live SLIs & safety spot checks, ② telemetry pipeline completeness, and ③ reconciliation/cleanup of external side effects already committed during the outage.
 
-Before repairing, define evidence that the service has recovered: key-path smoke tests, user SLIs, audit of tool side effects, quality and safety samples, and observability completeness. A successful control-plane rollback does not prove user impact stopped. External effects already written still need to be found, reversed, or communicated.
+## Blameless Postmortems That Actually Change Next Quarter's Reliability
 
-Restore traffic progressively, verify that monitoring itself works, and avoid jumping from total degradation directly to full load.
+Every LLMOps postmortem answers three sharp questions:
+1. **Why did offline gates miss it?** -> Admit a human-triaged, redacted minimal repro into the next versioned regression suite ([[evaluation-framework/methods-and-quality/08-offline-to-online-evidence-handoff-and-regression-loop|Evidence Handoff Loop]]) plus deterministic contract tests.
+2. **Why didn't canaries or alerts catch it in 5 minutes?** -> Tighten dual-window burn, safety-coverage, or cost-per-request rules and test them in sandbox drills.
+3. **Why did containment take 30 minutes instead of 3?** -> Automate one-click full-manifest rollback and write-tool kill switches in runbooks.
 
-## Turning a postmortem into an engineering loop
+## Self-Check
 
-A blameless postmortem focuses on how the system allowed a failure to happen and expand, while still making responsibility boundaries and action-item owners explicit. Useful outputs include:
+1. **Scenario: Post-deploy QPS is flat, token cost doubled, duplicate tool writes spiked, and traces show retries. Why will rolling back *only* the model snapshot fail to stop duplicate writes?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-- an evidence-based timeline plus root cause and contributing factors;
-- why an offline gate, Canary, or alert did not intercept it earlier;
-- new regression samples accepted only after human triage, redaction, deduplication, permission, and minimal reproduction, together with new assertions, runbooks, or automated containment;
-- verifiable action items such as “add an idempotency-key contract test for the write tool,” not “be more careful next time”;
-- when and how the improvement will be rehearsed.
+   Duplicate writes usually originate in **aggressive timeout budgets, non-idempotent client retry loops, or missing `idempotency_key` checks in the tool backend**—not the LLM's phrasing. Reverting only the model leaves the broken retry/timeout code active, so transient latency continues spawning duplicate mutations. Roll back the **entire immutable Release Manifest** (or kill-switch write tools).
+   </details>
 
-## Exercise and self-check
+2. **From that same incident, write three verifiable postmortem action items (avoiding vague promises like "test more carefully").**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-Scenario: after a new release deploys, cost doubles while total request count is unchanged. Repeated tool writes increase, and some Traces show retries around model calls. Write the first 30 minutes of containment, evidence preservation, scope assessment, and recovery verification. Then answer:
+   ① **Tool contracts**: require `idempotency_key` on every write tool and add a CI contract test asserting 3 retries after timeout write exactly 1 DB row; ② **Offline release gate**: add the redacted timeout-retry failure to the regression suite plus a hard cap on mean retries and cost-increase ratio; ③ **Monitoring**: add `cost_per_request` and `retry_ratio` alerts plus a rehearsed runbook for one-click write-tool kill switches.
+   </details>
 
-1. Which evidence supports rollback, and which items remain only correlating clues?
-2. Why might rolling back only the model fail to stop repeated writes?
-3. Which new regression samples and contract tests should this incident create?
+3. **During a suspected prompt-injection leak investigation, why must you reject a proposal to temporarily log 100% of raw user prompts and system prompts in production?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Summary and next step
+   Enabling unredacted global prompt logging floods shared telemetry storage with PII, session tokens, and proprietary records from thousands of unaffected customers—escalating a localized security probe into a company-wide data-retention compliance breach. Use low-sensitivity metadata to bound scope and perform redacted forensics strictly inside an isolated RBAC vault.
+   </details>
 
-Incident response succeeds not when “errors disappear,” but when user risk is controlled, evidence is complete, recovery is verified, and lessons enter the regression suite and release policy through controlled acceptance. Respect the role boundaries in the Evaluation Framework's offline-to-online evidence handoff, then integrate the course through [[llmops/project-and-self-check/08-offline-release-gate-project-and-self-check|Offline Release Gate Project and Self-Check]].
+## Summary & Next Step
 
-## References
+Now run the full zero-dependency offline LLMOps release gate and 74-test verification suite in Python: [[llmops/project-and-self-check/08-offline-release-gate-project-and-self-check|Project: Offline Release Gate and Self-Check]].
 
-- [NIST SP 800-61 Rev. 3](https://csrc.nist.gov/pubs/sp/800/61/r3/final) — published 2025-04; accessed 2026-07-21.
-- [NIST AI RMF: Generative AI Profile](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf) — accessed 2026-07-21.
-- [Google SRE: Postmortem Culture](https://sre.google/sre-book/postmortem-culture/) — accessed 2026-07-21.
+## Verified References
+
+- [NIST SP 800-61 Rev. 3: Incident Response Recommendations](https://csrc.nist.gov/pubs/sp/800/61/r3/final) (verified 2026-12-04)
+- [NIST AI 600-1: Generative AI Profile](https://doi.org/10.6028/NIST.AI.600-1) (verified 2026-12-04)
+- [Google SRE Book: Postmortem Culture](https://sre.google/sre-book/postmortem-culture/) (verified 2026-12-04)

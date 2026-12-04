@@ -9,160 +9,35 @@ lang: zh-CN
 translation_key: examples/nanobot/08-源码实践/05-实现一个只读Tool插件.md
 translation_route: en/examples/nanobot/08-source-practice/05-build-a-read-only-tool-plugin
 translation_default_route: zh-CN/examples/nanobot/08-源码实践/05-实现一个只读Tool插件
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
 ---
 
-# 实现一个只读 Tool 插件
+# 练习5：安装、发现并修改一个完整 Tool
 
-## 实践目标
-
-理解并运行一个独立的 `text_stats` Tool plugin：先测 Tool 契约，再验证 entry point 发现，最后用 DeepSeek 完成一次真实 Tool Call。全程不修改 nanobot core。
-
-## 前置知识
-
-- 已完成 Workspace Skill 实践；
-- 能创建/使用独立 Python 虚拟环境；
-- 已读 ToolLoader 和 ToolRegistry；
-- 使用实验 workspace 和 config。
-
-## 示例位置
-
-本学习库提供可运行示例：
-
-```text
-example/nanobot/learning-CN/examples/text-stats-tool-plugin/
-├── pyproject.toml
-├── nanobot_text_stats/
-│   ├── __init__.py
-│   └── tool.py
-└── tests/
-    └── test_tool.py
-```
-
-## 需要阅读的代码
-
-先读示例，再对照：
-
-- `nanobot/agent/tools/base.py::Tool`
-- `nanobot/agent/tools/schema.py`
-- `nanobot/agent/tools/loader.py::ToolLoader`
-- `nanobot/agent/tools/registry.py::ToolRegistry`
-- `tests/agent/test_tool_loader_entrypoints.py`
-
-## 先写下预测
-
-- entry point key 与 `Tool.name` 是否必须相同？
-- `read_only=True` 会影响什么？
-- 缺少 `text` 参数时，是 `execute()` 还是 Registry 返回错误？
-- plugin 与内置 Tool 同名时谁优先？
-
-## 实践步骤
-
-### 1. 阅读 Tool
-
-`TextStatsTool`：
-
-- 名称为 `text_stats`；
-- 参数 `text` 必填，长度 1–20000；
-- 返回 JSON 字符串；
-- 不读取文件或网络；
-- `read_only=True`，因此在非 exclusive 情况下可并发。
-
-先用你自己的话解释每个设计选择。
-
-### 2. 安装源码 checkout
-
-在专用虚拟环境中：
+沿用独立学习环境，先确认 nanobot-ai=0.3.5。资源包路径在 examples 下，安装只修改学习虚拟环境。
 
 ```powershell
-Set-Location "example\nanobot\code-EN"
-python -m pip install -e .
+$nbPlugin = Join-Path $nbExamples "text-stats-tool-plugin"
+python -m pip install -e "$nbPlugin[test]"
+python -m pytest -q (Join-Path $nbPlugin "tests")
+python (Join-Path $nbExamples "plugin_roundtrip.py")
 ```
 
-### 3. 安装 plugin
+六项测试分别检查 schema、只读/并发声明、确定统计、字符串边界、Registry 在无效参数时不执行、安装 entry point 经真实 Loader 注册。roundtrip 用 fake Provider 请求 text_stats，真实 Runner 执行并把 stats-1 的 tool result 回填到第二份请求。应得到 characters=3、lines=2、non_whitespace_characters=2，requests=2。无真实 API；仅安装依赖需要联网。
 
-```powershell
-python -m pip install -e "..\learning-CN\examples\text-stats-tool-plugin" --no-deps
-```
+**必须完成一次修改：**新增 words 字段，先定义语义为 `len(text.split())`（按空白切分，不是中文分词），再补带连续空白和中文无空白的测试，调整 description，运行全部六项与新增测试、roundtrip。roundtrip 的精确结果断言也必须同步。解释为什么增加输出字段不需要改输入 schema；若换成输入选项则必须改 schema、拒绝分支和测试。
 
-`--no-deps` 是因为上一步已经安装当前源码 checkout，避免又从 PyPI 安装另一份 nanobot。
+再设计负面输入：缺 text、空串、20001字符、多余字段均应拒绝且执行计数0；“刚好20000”应成功。read_only 只是承诺，这个统计实现没有文件/网络；以后若加入缓存写入，要重新评估 concurrency_safe 与错误处理。entry-point 名与 tool name 差异见扩展页。
 
-### 4. 运行 Tool 单元测试
+**完成依据：**六项原契约通过、自己的统计变更及有意义的边界测试通过、实际发现与完整 Runner 回路通过。截图或“代码可以导入”不够。真实模型选择行为可选；明确配置不会让模型必然调用。结束可用 `python -m pip uninstall nanobot-text-stats-tool` 撤销学习环境安装，不删除知识库文件。
 
-从 `example/nanobot/learning-CN/examples/text-stats-tool-plugin`：
+## 源码核对
 
-```powershell
-python -m pytest tests -q
-```
+以下链接固定到 v0.3.5 的 commit；测试链接是进一步验证入口，是否实际运行见版本记录。
 
-### 5. 验证 entry point
-
-```powershell
-python -c "from nanobot.agent.tools.loader import ToolLoader; print(sorted(ToolLoader()._discover_plugins()))"
-```
-
-预期包含：
-
-```text
-text-stats
-```
-
-注意：这是 entry point key；模型调用的函数名是 `text_stats`。
-
-### 6. 验证 Registry
-
-可在调试器或短暂 Python REPL 中：
-
-1. 创建 `ToolContext`；
-2. 创建 `ToolRegistry`；
-3. `ToolLoader().load(ctx, registry)`；
-4. 检查 `registry.has("text_stats")`；
-5. 执行合法与非法参数。
-
-### 7. 真实 DeepSeek smoke test
-
-重新启动 nanobot 进程，让 entry point 重新发现。发送：
-
-```text
-必须使用 text_stats 工具统计这段文本，并告诉我 characters、non_whitespace_characters、lines：
-第一行
-second line
-```
-
-在 Runner 断点确认 Tool Call name 与 arguments。不要只凭最终自然语言判断工具确实被调用。
-
-## 预期观察
-
-- ToolLoader 能发现独立 package；
-- Provider tool schema 中出现 `text_stats`；
-- 缺失/超长参数在 Registry 层失败；
-- 合法结果先作为 tool message 回给模型；
-- Plugin 未修改 `AgentLoop`；
-- `read_only` 使基类 `concurrency_safe` 为真。
-
-## 完成条件
-
-- 示例 tests 通过；
-- entry point 可发现；
-- Registry 能执行；
-- 至少一次真实模型 Tool Call；
-- 能解释 entry point key、class name 和 Tool name 三者；
-- `example/nanobot/code-EN` 无源码 diff。
-
-## 验证方法
-
-额外增加一个测试：
-
-- 空字符串必须失败；
-- 或 20001 字符必须失败；
-- 或验证换行计数。
-
-这是允许修改的示例区域。修改后重新运行 plugin tests，并检查 diff 只落在示例目录。
-
-## 复盘问题
-
-1. 为什么示例选择纯函数只读 Tool？
-2. `read_only=True` 是否由框架自动证明？
-3. 为什么要在真实请求前先测 Registry？
-4. 如果将来加入 URL 参数，需要补哪些安全机制？
-
-下一篇：[[examples/nanobot/08-源码实践/06-综合扩展设计评审|综合扩展设计评审]]
+- [nanobot/agent/tools/loader.py::ToolLoader.load](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/loader.py#L92)
+- [nanobot/agent/tools/registry.py::ToolRegistry.execute](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/registry.py#L187)
+- [nanobot/agent/runner.py::AgentRunner](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/runner.py#L141)

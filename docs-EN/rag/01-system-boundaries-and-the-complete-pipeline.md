@@ -7,17 +7,24 @@ tags:
 aliases:
   - RAG Pipeline
   - RAG System Boundaries
-source_checked: 2026-07-22
+difficulty: intermediate
+estimated_minutes: 30
+source_checked: 2026-12-04
 content_origin: original
 content_status: validated
 lang: en
 translation_key: RAG/01-系统边界与完整管线.md
-translation_source_hash: 766398953a4682ed6f13ae9ac115163886444eb84e3756157f8d8dd8a7c041e2
+translation_source_hash: 1881c4092f25478d6b6f04c361f4001dca92fa227a36521ffd572475cd887e2b
 translation_route: zh-CN/RAG/01-系统边界与完整管线
 translation_default_route: zh-CN/RAG/01-系统边界与完整管线
 ---
 
 # System Boundaries and the Complete Pipeline
+
+> [!abstract] Core Mental Model
+> - **RAG is two pipelines plus a control plane**: the offline pipeline governs which admitted, versioned knowledge enters searchable indexes; the online pipeline enforces routing, hard filtering, recall, reranking, context assembly, and citation verification; the control plane makes every answer reproducible and rollback-safe.
+> - **Enforce authorization at two points**: constrain the searchable set at query time using trusted identity, then re-verify current ACLs and tombstones before context inclusion and citation click-through. Caches must bind identity, auth revision, and knowledge generation.
+> - **Iterate one variable at a time**: start from a measurable BM25 + extractive baseline with qrels, then add dense recall, RRF, reranking, citation checks, and routing sequentially so every gain and failure stays attributable.
 
 ## Learning objectives
 
@@ -189,12 +196,35 @@ When finished, compare your design with the trace fields in the [[rag/examples/o
 
 ## Self-check
 
-1. What does the offline pipeline decide, and what does the online pipeline decide?
-2. Why must chunk ID, source revision, and index revision all be retained?
-3. What experimental results did the original RAG paper establish, and why can they not prove that your business answers are necessarily more reliable?
-4. If a gold chunk entered the candidates but not the prompt, which layer should you inspect?
-5. How does a missing control plane affect rollback and incident reproduction?
-6. Why cannot an answer cache be keyed only by a normalized query? Which authorization and knowledge states must it also bind?
+1. **What does the offline pipeline decide, and what does the online pipeline decide?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   The offline knowledge pipeline governs which admitted, parsed, chunked, and versioned documents become searchable—and propagates updates, ACL metadata, and tombstones. The online answer pipeline governs routing, query-time hard filtering, multi-channel recall, reranking, budgeted context assembly, grounded generation, and citation verification for each live request.
+   </details>
+
+2. **Why must chunk ID, source revision, and index revision all be retained?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Each pinpoints a different failure plane: `source_revision` identifies the exact source document edition, `chunk_id` maps to the verifiable text span, and `index_revision` binds the chunker, embedding model, and index generation. Missing any one makes it impossible to tell whether an outdated answer came from stale source text, broken chunking, or index drift.
+   </details>
+
+3. **What experimental results did the original RAG paper establish, and why can they not prove that your business answers are necessarily more reliable?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Lewis et al. (2020) showed that pairing parametric models with non-parametric retrieval improves factuality and updatability on open-domain Wikipedia benchmarks. Enterprise systems introduce PDF/table parsing errors, multi-tenant ACL isolation, conflicting policy versions, indirect prompt injection, and dependency timeouts—all of which must be validated against your own offline suite and online monitoring.
+   </details>
+
+4. **If a gold chunk entered the candidates but not the prompt, which layer should you inspect?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Inspect **reranking** and **context selection** first: check whether the reranker pushed the gold chunk down due to truncation or hard negatives, or whether context budgeting, canonical deduplication, or a `document_cap` trimmed it before prompt assembly.
+   </details>
+
+5. **How does a missing control plane affect rollback and incident reproduction?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Without a control plane pinning index aliases, reranker revisions, prompt versions, timeouts, and routing thresholds, live configs drift behind "latest" tags. When a wrong answer occurs, you cannot replay the exact component stack or roll back a single bad component cleanly.
+   </details>
+
+6. **Why cannot an answer cache be keyed only by a normalized query? Which authorization and knowledge states must it also bind?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   A cache is a live knowledge replica. Keying solely by normalized query risks serving a privileged user's answer to an unauthorized user or returning stale text after a revocation. Cache keys must bind `tenant_id` / trusted principal scope, `authorization_revision`, `index_generation` (or equivalent snapshot), route, and output mode, and invalidate immediately on revocations or tombstones.
+   </details>
 
 ## Summary and next step
 

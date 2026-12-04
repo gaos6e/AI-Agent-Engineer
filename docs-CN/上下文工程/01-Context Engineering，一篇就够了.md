@@ -3,21 +3,16 @@ title: "Context Engineering，一篇就够了"
 tags:
   - context-engineering
   - ai-agent
+  - gssc-pipeline
   - agentic-system
 aliases:
   - Context Engineering 一篇就够了
   - 上下文工程全景导读
-content_origin: curated
+difficulty: intermediate
+estimated_minutes: 35
+content_origin: original
 content_status: dynamic
-source_checked: 2026-07-21
-source_url: https://zhuanlan.zhihu.com/p/1938967453951571269
-source_author: Duo Huang
-original_url: https://huangduo.me/2025/08/15/context-engineering/
-original_published: 2025-08-15
-retrieved: 2026-07-21
-source_baseline:
-  - 知乎文章《Context Engineering，一篇就够了。》
-  - 作者个人站同名原文
+source_checked: 2026-12-04
 lang: zh-CN
 translation_key: 上下文工程/01-Context Engineering，一篇就够了.md
 translation_route: en/context-engineering/01-context-engineering-in-one-guide
@@ -26,388 +21,296 @@ translation_default_route: zh-CN/上下文工程/01-Context-Engineering，一篇
 
 # Context Engineering，一篇就够了
 
-> [!source] 来源与改写边界
-> 本文按 Duo Huang 的[知乎文章](https://zhuanlan.zhihu.com/p/1938967453951571269)及[作者个人站原文](https://huangduo.me/2025/08/15/context-engineering/)的 What—Why—How 主线进行结构化整理与改写，保留核心概念、案例关系、四类实践和参考资料，但不逐字转载。正文图示依据文中概念重新设计为可编辑的 Mermaid 图，不复制第三方图像。个人站原文发表于 2025-08-15，并标注 CC BY-NC-SA 4.0；产品行为和工程判断会随模型与工具变化，实践时请结合本知识库其他章节及最新官方资料复核。
+> [!abstract] 核心心智模型
+> - **LLM 是 CPU，上下文窗口是有限 RAM，上下文工程是操作系统内存管理器**：模型每一步能做出什么决策，完全取决于你在调用前放进它工作内存里的信号密度，而不是你私下藏在数据库里的全部知识。
+> - **单步看 GSSC，多轮看“写选压隔”**：每一次模型调用前，系统应执行 **GSSC 流水线（Gather 采集 → Select 筛选 → Structure 排布 → Compress 压缩）**；跨多轮长程任务，则通过 **Write（写入/卸载）、Select（按需选取）、Compress（压缩/遮蔽）、Isolate（子 Agent 隔离）** 控制上下文熵增。
+> - **短了会盲猜，长了会腐烂（Context Rot）**：把上下文塞满并不会让 Agent 更聪明，反而会同时触发污染、干扰、混淆与冲突四种退化，并把 TTFT 延迟与 Token 账单推向不可控区间。
 
-> “多数 AI Agent 的失败，并非模型能力的失败，而是上下文工程的失败。”
+## 1. 为什么“写好一句 Prompt”撑不起生产 Agent？
 
-## 导读：从一句好 Prompt 转向一套信息供给系统
+很多工程师刚从单轮问答转向多步 Agent 开发时，会习惯性地把所有问题都归因于“Prompt 不够好”或者“模型不够强”。但真实线上故障复盘反复揭示一个反直觉的事实：**在基础模型已具备强推理能力的 2026 年，绝大多数生产 Agent 失效都是上下文供给失效，而非模型智商不足。**
 
-Context Engineering（上下文工程）之所以受到关注，不只是因为出现了一个新术语，而是因为 Agentic System 从演示走向生产后，工程师面对的问题已经改变：单次提示写得漂亮，并不能保证长程任务中的每一步都拥有足够、相关、可信且不过载的信息。
+把两个极端事故放在一起看，你立刻就能建立直觉：
 
-这篇文章围绕三个问题展开：
+- **极端 A：上下文饥饿（Context Starvation）**。假设你的邮件助手收到一句“明天方便碰一下吗？”。如果调用模型时只塞进这封邮件正文，哪怕用最顶级的推理模型，它也只能礼貌地反问“您几点方便？”。反过来，如果在调用前动态装配进四样东西——日历空档（明天已排满，周四下午空闲）、联系人档案（核心合作方，高优先级）、历史往来风格（简洁非正式）、工具 Schema（`propose_meeting_slot`）——一个中等尺寸模型就能直接给出专业回复并创建待确认日程。差距不在智力，在**信息供给**。
+- **极端 B：上下文肥胖与腐烂（Context Obesity & Rot）**。假设一个 Coding Agent 连续排查一个跨 15 个文件的并发 Bug，系统采用最朴素的 `messages.append()` 策略，把每次 `pytest` 全量 400 行日志、每次 `grep` 返回、三次走弯路的错误假设和废弃补丁原封不动保留在对话里。到了第 18 轮，上下文膨胀到 95K Token：已修复的旧报错持续抢占注意力，模型反复去改一个三轮前就已经撤销的接口；单步调用延迟翻了 5 倍；最后在第 22 轮因为工具输出触发窗口上限直接报错崩溃。
 
-- **What**：上下文工程是什么？它与 Prompt Engineering、RAG 有何关系？
-- **Why**：为什么仅靠更强模型或更多上下文仍不够？
-- **How**：如何用写入、选取、压缩与隔离管理上下文？
+这两种失败共同指向一个工程结论：**上下文不是免费的垃圾桶，而是一种稀缺、易腐烂、带有成本与安全属性的运行时工作内存。** 上下文工程（Context Engineering）就是专门负责调度这份工作内存的系统工程。
 
-文章的核心立场是：上下文工程不是“更复杂的 Prompt Engineering”，也不是“把 RAG 结果尽量塞入窗口”，而是一套面向动态系统的工程准则。系统需要在 Agent 的每一步重新判断：此刻应给模型什么、从哪里取、以什么结构提供、哪些内容应移出或隔离。
+## 2. 全景架构：三类上下文、GSSC 流水线与四原语
 
-## 1. What：什么是 Context Engineering
+### 2.1 Context 远不止聊天记录
 
-### 1.1 Context 的范围远大于聊天记录
+进入模型的完整 Payload（我们称之为 **Context Pack**）通常由三类异构信息汇聚而成：
 
-在这里，Context 指模型为了完成**下一步推理或生成**所能看到的全部信息，而不只是历史消息。原文把它分为三类：
-
-| 上下文类型 | 要回答的问题 | 典型组成 |
-| --- | --- | --- |
-| 指导性上下文（Guiding Context） | 要做什么、怎样做 | System Prompt、任务说明、Few-shot 示例、输出 Schema |
-| 信息性上下文（Informational Context） | 为完成任务需要知道什么 | RAG 证据、短期与长期记忆、结构化状态、Scratchpad |
-| 行动性上下文（Actionable Context） | 能做什么、行动后发生了什么 | Tool Definition、Tool Call、Tool Result、执行轨迹 |
-
-三类信息共同决定模型下一步的行为。[[提示词工程/00-目录|Prompt Engineering]]主要优化指导性上下文；RAG 主要提供动态的信息性上下文；工具和 MCP 则连接行动性上下文与部分信息性上下文。
+| 上下文类别 | 回答的核心问题 | 典型构成 | 变化频率 |
+| --- | --- | --- | --- |
+| 指导性上下文（Guiding） | 目标是什么、边界在哪里、输出长什么样 | System Prompt、安全红线、输出 JSON Schema、极少量精炼示例 | 极低（应固定在前缀吃 KV-Cache） |
+| 信息性上下文（Informational） | 做决策必须依赖哪些事实与当前状态 | 结构化任务状态、RAG 证据片段、外部文件摘要、受控召回的长期记忆 | 中高（随步骤动态变化） |
+| 行动性上下文（Actionable） | 手头有哪些工具、刚才执行了什么结果 | Tool / MCP Schema、历史 Tool Calls、工具返回值与执行轨迹 | 高（最容易把窗口撑爆的头号元凶） |
 
 ```mermaid
 flowchart LR
-    G["指导性上下文<br/>System Prompt · Task · Examples · Schema"] --> P["动态 Context Pack<br/>相关 · 可信 · 及时 · 可执行"]
-    I["信息性上下文<br/>RAG · Memory · State · Scratchpad"] --> P
-    A["行动性上下文<br/>Tool Definition · Calls · Results · Traces"] --> P
-    P --> L["LLM 下一步推理"]
-    L --> O["回答 / 决策 / 工具行动"]
-    classDef guiding fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef info fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    classDef action fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:2px
-    classDef core fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    classDef output fill:#fce7f3,stroke:#db2777,color:#172033,stroke-width:2px
-    class G guiding
-    class I info
-    class A action
-    class P,L core
-    class O output
+    G["指导性上下文: 策略 / Schema / 示例"] --> P1["Gather 采集多源候选"]
+    I["信息性上下文: 状态 / RAG / 记忆"] --> P1
+    A["行动性上下文: 工具定义 / 调用轨迹"] --> P1
+    P1 --> P2["Select 权限与时效门禁筛选"]
+    P2 --> P3["Structure 稳定前缀 + 信任分区"]
+    P3 --> P4["Compress 卸载 / 遮蔽 / 摘要"]
+    P4 --> M["LLM 下一步推理"]
+    M --> O["回答 / 结构化决策 / 工具调用"]
 ```
 
-*图 1：三类上下文汇入动态 Context Pack，并驱动下一步推理与行动（Mermaid 重绘）。*
+### 2.2 统一两种主流框架：GSSC 流水线 × 写选压隔
 
-### 1.2 上下文工程是一套动态组装机制
+2025—2026 年的社区与工业界形成了两套高频出现的上下文工程方法论，很多同学容易把它们当成互相替代的概念，其实它们正好描述了**时间轴上的两个正交切面**：
 
-可把上下文工程理解为：**设计、构建并维护一个动态系统，使它能在 Agent 执行任务的每一步，为下一次模型调用组装恰当的上下文组合。**“恰当”至少包含相关性、可信度、时效性、权限、结构、Token 预算和当前任务阶段。
+1. **单步装配切面 —— GSSC 流水线**（见开源项目 [`hello-agents`](https://github.com/datawhalechina/hello-agents)）：站在“即将发起下一次 LLM 调用”这一瞬间，把上下文构造拆成四个确定性阶段：
+   - **Gather（采集）**：从规则配置、任务状态、混合检索、工具观察与记忆层收集候选素材（或仅收集轻量句柄指针）。
+   - **Select（筛选）**：先过安全门禁（权限 ACL、信任等级、生效日期），再做去重、相关性重排与 Token 预算截断。
+   - **Structure（组织）**：按“稳定前缀在前、动态后缀在后”的原则分区排布，最大化 KV-Cache 命中率并用清晰边界隔离不可信数据。
+   - **Compress（压缩）**：对仍然超预算或信噪比偏低的片段执行工具结果卸载、观测遮蔽、结构化抽取或供应商 Compaction。
+2. **多轮生命周期切面 —— Write / Select / Compress / Isolate**（Anthropic & LangChain 总结）：站在“持续几十步甚至数小时的长程 Agent”维度，描述信息如何跨越窗口生命周期流动：
+   - **Write（写入与卸载）**：把阶段性计划、结构化状态、大体积工具输出（如 10MB 日志或完整 SQL 结果集）写到窗口外的 Scratchpad、文件系统或长期记忆库，窗口里只留摘要与引用指针。
+   - **Select（按需选取）**：支持两类模式——确定性/检索式预加载（RAG），以及现代 Coding Agent 偏爱的 **JIT（Just-in-Time）按需读取**（只给文件路径和索引，模型需要哪段再用工具读哪段）。
+   - **Compress（压缩）**：对单条轨迹去重、遮蔽陈旧工具输出或触发有保真约束的阶段总结。
+   - **Isolate（隔离）**：当子任务需要大量试错探索（如翻查 30 个源码文件或检索 20 篇网页）时，派发一个**全新干净窗口的子 Agent** 去吸收全部探索噪音，只把浓缩后的“结论 + 证据 ID + 遗留风险”交回给主控 Agent。
 
-一个有用的类比是把 LLM 看作 CPU，把上下文窗口看作容量有限的 RAM。上下文工程扮演内存管理器：它不追求把窗口填满，而是决定什么信息应加载、保留、换出、压缩或提高优先级。目标不是“更多”，而是让下一步决策所需的信号足够清晰。
+### 2.3 四种上下文退化病理（Context Pathologies）
 
-```mermaid
-flowchart LR
-    S["外部信息源<br/>文档 · 记忆 · 状态 · 工具"] --> M["上下文管理器<br/>写入 · 选取 · 压缩 · 隔离"]
-    M --> R["上下文窗口<br/>RAM：容量有限"]
-    R <--> C["LLM<br/>CPU：推理与生成"]
-    C --> N["下一步任务"]
-    N -. "新状态与结果" .-> M
-    classDef source fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef manager fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    classDef memory fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef cpu fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:3px
-    classDef next fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    class S source
-    class M manager
-    class R memory
-    class C cpu
-    class N next
-```
-
-*图 2：LLM as OS 类比——上下文工程承担有限窗口的调度与管理（Mermaid 重绘）。*
-
-### 1.3 与 Prompt Engineering、RAG 的关系
-
-三者不是相互替代的竞争概念，而是不同层级的组成关系：
-
-- **Prompt Engineering** 面向指令、角色、示例和输出契约，通常聚焦一次或一类交互。
-- **RAG** 从外部知识源检索证据，是构造信息性上下文的重要手段。
-- **Context Engineering** 负责整个信息供给系统：检索什么、何时检索、怎样与指令和状态组合、如何控制预算，以及检索失败时改用什么路径。
-
-因此，Prompt Engineering 可以视为上下文工程的子集，RAG 是其动态选取信息的一种关键技术。成熟系统也可能在某一步不调用 RAG，而使用内存、文件、数据库、搜索工具或确定性规则取得信息。
-
-## 2. Why：为什么需要上下文工程
-
-### 2.1 先区分模型能力问题与上下文问题
-
-当结果不符合预期时，可以先从两个方向诊断：
-
-1. **模型能力不足**：即使提供了完整、清晰、可信的输入，模型仍无法完成任务。
-2. **上下文供给失败**：模型缺少关键事实、规则、状态、权限或可用工具，只能猜测。
-
-在基础模型能力已经达到可用阈值的场景中，许多失败更接近第二类。直接换模型可能掩盖问题，却无法修复错误检索、过期记忆、工具结果丢失或状态传递不完整。
-
-```mermaid
-flowchart LR
-    A["输出不及预期"] --> B{"上下文是否完整、相关、可信？"}
-    B -- "否" --> C["上下文供给失败"]
-    C --> C1["补事实 / 状态 / 规则 / 工具"]
-    C1 --> T["重新评测"]
-    B -- "是" --> D{"任务是否超过模型能力？"}
-    D -- "是" --> E["升级模型 / 拆解任务 / 专项训练"]
-    D -- "否" --> F["检查提示、解码与评测设计"]
-    E --> T
-    F --> T
-    classDef start fill:#fce7f3,stroke:#db2777,color:#172033,stroke-width:2px
-    classDef decision fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:3px
-    classDef context fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef model fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:2px
-    classDef test fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    class A start
-    class B,D decision
-    class C,C1 context
-    class E,F model
-    class T test
-```
-
-*图 3：输出异常时，先排查上下文供给，再判断是否触及模型能力边界（Mermaid 重绘）。*
-
-### 2.2 示例一：上下文缺失让 Agent 无法推进任务
-
-假设助手收到一封“明天能否见面”的简短邮件。若它只有邮件正文，最多只能反问时间；如果系统还能获得日历、联系人关系、历史沟通风格，并知道如何创建邀请，它就能识别明天没有空档，提出替代时间并生成待确认邀请。
-
-两次回应的差异未必来自模型智力，而是来自调用前组装的上下文：
-
-- 日历数据提供可用时间；
-- 联系人信息决定优先级；
-- 邮件历史决定语气；
-- 工具定义提供下一步行动能力。
-
-这说明“回答一句话”和“真正推进任务”之间的鸿沟，往往由上下文系统填补。
-
-```mermaid
-flowchart LR
-    U["邮件<br/>明天有空聚一下吗？"]
-    subgraph Poor["上下文贫乏"]
-        P1["只看到邮件正文"] --> P2["机械反问时间"]
-    end
-    subgraph Rich["上下文充足"]
-        C1["日历<br/>明天已满"] --> B["动态组装"]
-        C2["联系人<br/>重要伙伴"] --> B
-        C3["邮件历史<br/>非正式语气"] --> B
-        C4["工具定义<br/>发送邀请"] --> B
-        B --> R["提出周四时间<br/>并创建暂定邀请"]
-    end
-    U --> P1
-    U --> C1
-    U --> C2
-    U --> C3
-    U --> C4
-    classDef input fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef poor fill:#fee2e2,stroke:#dc2626,color:#172033,stroke-width:2px
-    classDef rich fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    classDef build fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    class U input
-    class P1,P2 poor
-    class C1,C2,C3,C4,R rich
-    class B build
-```
-
-*图 4：同一封邮件在贫乏上下文与充足上下文下产生不同的行动能力（Mermaid 重绘）。*
-
-### 2.3 示例二：上下文过多同样会失败
-
-另一个极端是把所有内容不断累加。设想一个持续数天、跨多个文件的大型编码任务：系统在每轮都附上全部用户指令、文件读取、编译错误、失败重试和工具结果。初期这似乎能避免遗忘，随后却会形成失败级联：
-
-1. 已解决的错误和旧路径持续干扰当前步骤，信噪比下降；
-2. 输入 Token 随历史线性增长，成本与延迟上升；
-3. 上下文最终溢出，被硬截断或直接触发 API 失败；
-4. 旧结论与新状态并存时，模型更容易选择错误依据。
-
-所以，上下文是一种必须主动管理的有限资源。“缺少”与“过量”都可能破坏任务，单纯追求更长窗口不能代替管理。
-
-```mermaid
-flowchart LR
-    E["持续产生事件<br/>指令 · 文件 · 错误 · 工具结果"]
-    subgraph Raw["朴素累加"]
-        H["完整历史不断增长"] --> D["干扰加重"]
-        D --> C["成本与延迟上升"]
-        C --> O["溢出 / 截断 / 失败"]
-    end
-    subgraph Managed["主动管理"]
-        W["写入阶段状态"] --> S["选取当前相关信息"]
-        S --> K["压缩已完成过程"]
-        K --> P["紧凑 Context Pack"]
-        P --> R["稳定推进下一步"]
-    end
-    E --> H
-    E --> W
-    classDef event fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef bad fill:#fee2e2,stroke:#dc2626,color:#172033,stroke-width:2px
-    classDef good fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    classDef pack fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    class E event
-    class H,D,C,O bad
-    class W,S,K,R good
-    class P pack
-```
-
-*图 5：无限累加会走向干扰、成本和溢出；主动管理则保留高价值工作状态（Mermaid 重绘）。*
-
-## 3. How：问题模式与四类实践
-
-### 3.1 四种上下文退化
-
-除 RAG 漏检带来的信息缺失外，长程 Agent 还要面对四种常见退化：
-
-| 失效模式 | 含义 | 典型后果 |
-| --- | --- | --- |
-| 上下文污染（Context Poisoning） | 幻觉、错误结论或不可信内容进入后续上下文 | 错误被反复引用并扩散 |
-| 上下文干扰（Context Distraction） | 大量历史细节遮蔽当前任务信号 | 模型偏离当前目标或忽略自身已有能力 |
-| 上下文混淆（Context Confusion） | 冗余或无关信息与任务混在一起 | 选择错误工具、证据或执行路径 |
-| 上下文冲突（Context Clash） | 新旧状态、不同来源或早期错误答案互相矛盾 | 输出不稳定，难以判断应信任哪一项 |
-
-这些模式经常同时出现。更系统的测试方法见 [[上下文工程/07-长上下文失效模式与评测|长上下文失效模式与评测]]。
+如果放任上下文无限累加，系统几乎必然滑向 Drew Breunig 总结的四种耦合退化：
 
 ```mermaid
 flowchart TB
-    C["长程 Agent Context"]
-    P["上下文污染<br/>错误结论进入后续状态"]
-    D["上下文干扰<br/>旧细节遮蔽当前信号"]
-    F["上下文混淆<br/>冗余信息诱发误选"]
-    X["上下文冲突<br/>新旧事实互相矛盾"]
-    C --> P
-    C --> D
-    C --> F
-    C --> X
-    P -. "错误扩散" .-> X
-    D -. "信号稀释" .-> F
-    classDef core fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    classDef poison fill:#fee2e2,stroke:#dc2626,color:#172033,stroke-width:2px
-    classDef distract fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:2px
-    classDef confuse fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef clash fill:#fce7f3,stroke:#db2777,color:#172033,stroke-width:2px
-    class C core
-    class P poison
-    class D distract
-    class F confuse
-    class X clash
+    W["未治理的长程上下文"] --> P["上下文污染 Poisoning: 幻觉或注入进入历史"]
+    W --> D["上下文干扰 Distraction: 陈旧轨迹遮蔽当前目标"]
+    W --> F["上下文混淆 Confusion: 冗余工具与无关文档诱发误选"]
+    W --> X["上下文冲突 Clash: 新旧版本或早晚结论自相矛盾"]
+    P -. "错误结论被后续反复引用" .-> X
+    D -. "信噪比持续跌落" .-> F
 ```
 
-*图 6：污染、干扰、混淆和冲突会相互耦合（Mermaid 重绘）。*
+- **污染（Poisoning）**：第 3 轮模型产生的一个轻微幻觉（例如把 API 字段名记错）或外部网页夹带的提示注入被写进对话历史或长期记忆，后续 20 轮模型会把它当成“已确认事实”不断放大。
+- **干扰（Distraction）**：历史中塞满已解决的旧报错、长段闲聊和无关代码，模型注意力被稀释，开始机械复读历史模式而不是遵守 System Prompt 里的约束。
+- **混淆（Confusion）**：一次性往窗口里挂载 80 个高度相似的 MCP 工具或 30 段近重复文档，模型在语义相近的选项之间频繁挑错工具或遗漏关键例外条款。
+- **冲突（Clash）**：2025 年旧版退款政策与 2026 年新版政策同时存在，或者用户在第 2 轮说“预算 3000”、第 9 轮改成“预算 5000”，未加版本治理的上下文会让模型在冲突信号间随机摇摆。
 
-### 3.2 写入（Write）
+### 2.4 子 Agent 隔离与外部卸载架构
 
-写入是把当前窗口中的有价值信息保存到窗口之外，以便未来按需取回：
-
-- **会话内写入**：把计划、阶段结果、临时数据和未决问题保存到 Scratchpad 或工作文件中；任务结束后可丢弃。
-- **持久化写入**：把跨会话仍有价值的事实、用户偏好和稳定结论写入 Memory、数据库、向量库或知识图谱。
-
-关键不是保存全部轨迹，而是定义写入条件、结构、来源、有效期和更新方式。把子流程结果写入文件也能减少多次口头转述造成的信息损失，但文件内容仍需在重新加载时接受信任、权限和时效检查。
-
-### 3.3 选取（Select）
-
-选取是在每次模型调用前，从所有可用信息源中提取与当前子任务最相关的部分。常见方式有：
-
-- **确定性选取**：按预设规则固定加载项目说明、策略文件或当前状态；可预测且易测试。
-- **模型驱动选取**：让模型在大量工具、记忆或候选资料中做语义筛选；灵活但需要防止误选。
-- **检索式选取**：通过关键词、向量相似度、混合检索或重排，从知识库、记忆和工作文件中取得候选证据。
-
-选取不应只看相关性，还应同时处理来源可信度、时效、权限、去重和 Token 预算。对应的确定性实现可参考 [[上下文工程/08-Context Pack项目与自测|Context Pack 项目与自测]]。
-
-### 3.4 压缩（Compress）
-
-压缩是在信息进入窗口前，用更少 Token 保留核心信号。它可以是抽取关键字段、结构化摘要、阶段总结、去重、裁剪工具输出，也可以在接近窗口上限时进行 compaction。
-
-压缩必然涉及取舍：摘要可能漏掉约束，硬截断会丢失语境，自动 compaction 可能错误判断“什么最重要”。因此应保留可追溯的原始来源、明确摘要覆盖范围，并通过回归测试检查承诺、错误、未决事项、引用和状态是否被遗漏。详见 [[上下文工程/06-裁剪、摘要、压缩与缓存|裁剪、摘要、压缩与缓存]]。
+应对上述退化，2026 年最经得起生产检验的组合拳是 **External Offloading（外部卸载）+ Subagent Isolation（子 Agent 隔离）**：
 
 ```mermaid
 flowchart TB
-    subgraph R1["信息持久化与选取"]
-        direction LR
-        S["原始信息流<br/>对话 · 文档 · 工具 · 状态"] --> W["Write 写入<br/>保存阶段状态"]
-        W --> L["外部存储<br/>Scratchpad · Memory · Files"]
-        L --> E["Select 选取<br/>规则 · 模型 · 检索"]
+    L["主控 Agent: 持有全局目标 / 状态机 / 稳定策略"]
+    FS["外部工作区: Scratchpad / Artifact Store / 长期记忆"]
+    subgraph Sub1["隔离上下文 A: 代码探索子 Agent"]
+        A1["读取 20 个源文件与 grep 日志"] --> A2["返回 300 Token 定位结论 + 文件行号"]
     end
-    subgraph R2["信息密度与执行边界"]
-        direction LR
-        C["Compress 压缩<br/>摘要 · 去重 · 裁剪"] --> I["Isolate 隔离<br/>子任务 · 工具 · 沙盒"]
-        I --> P["Context Pack<br/>来源 · 权限 · 时效 · 预算"]
-        P --> M["LLM 下一步决策"]
+    subgraph Sub2["隔离上下文 B: 资料核查子 Agent"]
+        B1["抓取网页并交叉比对版本"] --> B2["返回结构化摘要 + 来源 URI + 冲突标注"]
     end
-    E --> C
-    M -. "结果与新状态" .-> W
-    classDef source fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef write fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef select fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    classDef compress fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:2px
-    classDef isolate fill:#fce7f3,stroke:#db2777,color:#172033,stroke-width:2px
-    classDef pack fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    class S source
-    class W,L write
-    class E select
-    class C compress
-    class I isolate
-    class P,M pack
+    L -- "下发精简任务契约" --> A1
+    L -- "下发精简任务契约" --> B1
+    A2 -- "仅交付高密度证据包" --> L
+    B2 -- "仅交付高密度证据包" --> L
+    L <--> FS
 ```
 
-*图 7：Write、Select、Compress 与 Isolate 共同生成可验证的 Context Pack（Mermaid 重绘）。*
+## 3. 代码实战：从“朴素全量拼接”到“GSSC + 工具结果卸载”
 
-### 3.5 隔离（Isolate）
+下面的 Python 3.12+ 对比展示了两种截然不同的上下文装配方式。左边（Before）是大量原型代码在线上翻车的写法；右边（After）引入了最核心的 **GSSC 装配 + 大体积工具输出卸载（Offloading）** 机制：超过阈值的工具输出不再直接塞进 Prompt，而是写入外部存储并替换为“可追溯句柄 + 首尾预览”。
 
-隔离是在系统架构层面对信息流设置边界。子流程在自己的上下文中读取和处理大量原始资料，只把经过筛选和压缩的结论交给主流程。典型形式包括子 Agent、工具调用边界、沙盒、按任务拆分的工作区以及独立的检索—总结链路。
+### Before：朴素追加，窗口迟早被工具日志撑爆
 
-隔离能降低主 Agent 的认知负担，减少不同任务之间的污染与冲突，但它并不自动保证正确：子流程可能压缩掉关键证据，也可能产生相互不一致的结论。交接内容应带上来源、置信边界、未决问题和可验证产物。
-
-可这样区分压缩与隔离：
-
-- **压缩**主要作用于单条信息流，提高其内部信息密度；
-- **隔离**主要管理多条信息流之间的边界，并通过只传递关键结果实现广义压缩。
-
-```mermaid
-flowchart TB
-    L["Lead Agent<br/>维护全局目标与最终决策"]
-    subgraph A["隔离上下文 A"]
-        S1["Research Agent"] --> D1["文档与搜索结果"]
-        D1 --> R1["摘要 + 来源 + 未决问题"]
-    end
-    subgraph B["隔离上下文 B"]
-        S2["Coding Agent"] --> D2["代码 · 测试 · 日志"]
-        D2 --> R2["补丁 + 测试证据 + 风险"]
-    end
-    subgraph C["隔离上下文 C"]
-        S3["Review Agent"] --> D3["规范 · 约束 · 差异"]
-        D3 --> R3["审查结论 + 证据定位"]
-    end
-    L --> S1
-    L --> S2
-    L --> S3
-    R1 --> L
-    R2 --> L
-    R3 --> L
-    classDef lead fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    classDef agent fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef data fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef result fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    class L lead
-    class S1,S2,S3 agent
-    class D1,D2,D3 data
-    class R1,R2,R3 result
+```python
+# 反例：把所有工具输出和检索片段无差别追加进消息列表
+def naive_append_step(
+    messages: list[dict[str, str]],
+    tool_output: str,
+    retrieved_docs: list[str],
+) -> list[dict[str, str]]:
+    # 隐患 1：没有权限/时效/预算检查，retrieved_docs 越多越容易触发 Context Rot
+    # 隐患 2：若 tool_output 是一段 40KB 的构建日志，直接吃掉上万 Token 并污染后续轮次
+    combined = "\n\n".join(retrieved_docs) + "\n\nTool output:\n" + tool_output
+    messages.append({"role": "user", "content": combined})
+    return messages
 ```
 
-*图 8：子流程在隔离上下文中工作，只向 Lead Agent 交付带证据的压缩结论（Mermaid 重绘）。*
+### After：GSSC 确定性装配器 + 大工具输出外部卸载
 
-### 3.6 Prompt Engineering 在四步框架中的位置
+```python
+from __future__ import annotations
 
-“写、选、压、隔”主要描述动态信息的流动；System Prompt、任务契约和输出 Schema 则更像相对稳定的核心配置。它们仍属于上下文，只是在运行时通常通过“选取”被固定加载，再与动态证据、状态和工具结果组合。因而，四步框架没有排除 Prompt Engineering，而是把它放进更大的上下文生命周期中。
+from dataclasses import dataclass
+from datetime import date
+import hashlib
+import json
 
-## 4. 结论：上下文工程是 Agent 的系统工程
 
-上下文工程代表工作重心的一次迁移：从寻找一句“完美 Prompt”，转向设计一个能为模型每一步可靠供给信息的系统。这个系统必须同时处理内容来源、信任边界、权限、时效、状态、工具、预算和退化测试。
+@dataclass(frozen=True)
+class CandidateChunk:
+    chunk_id: str
+    section: str  # "policy" | "state" | "evidence" | "tool_result"
+    content: str
+    estimated_tokens: int
+    priority: int
+    required_permission: str
+    effective_from: date
+    expires_on: date | None = None
 
-MCP 在其中承担基础设施角色：它把外部工具和数据源通过标准接口暴露给 Agent，从而帮助系统构造行动性上下文与部分信息性上下文。但 MCP 本身不会决定哪些信息应进入窗口，也不会替代选取、压缩和验证。
 
-最终，无论使用 Prompt、RAG、Memory、MCP 还是多 Agent，目标都相同：**让模型在做出下一步决策前，看到一份足够、相关、可信且可操作的上下文。**
+class ArtifactStore:
+    """将巨型工具输出卸载到窗口外，只向模型暴露紧凑指针与摘要预览。"""
 
-## 原文参考资料
+    def __init__(self, max_inline_chars: int = 800) -> None:
+        self._max_inline_chars = max_inline_chars
+        self._objects: dict[str, str] = {}
 
-以下列表保留原文的资料路径，未在本次整理中逐条复核其当前内容：
+    def offload_if_large(self, tool_name: str, raw_output: str) -> str:
+        if len(raw_output) <= self._max_inline_chars:
+            return raw_output
+        digest = hashlib.sha256(raw_output.encode("utf-8")).hexdigest()[:12]
+        uri = f"artifact://{tool_name}/{digest}"
+        self._objects[uri] = raw_output
+        lines = raw_output.splitlines()
+        head = "\n".join(lines[:5])
+        tail = "\n".join(lines[-5:]) if len(lines) > 5 else ""
+        return (
+            f"[OFFLOADED uri={uri} chars={len(raw_output)} lines={len(lines)}]\n"
+            f"Head preview:\n{head}\n...\nTail preview:\n{tail}\n"
+            f"Hint: call read_artifact(uri='{uri}', start_line=..., end_line=...) if needed."
+        )
 
-- [Tobi Lütke：关于 Context Engineering 的推文](https://x.com/tobi/status/1935533422589399127)
-- [Andrej Karpathy：关于 Context Engineering 的推文](https://x.com/karpathy/status/1937902205765607626)
-- [Context Engineering 101 cheat sheet](https://x.com/lenadroid/status/1943685060785524824)
-- [Philipp Schmid：The New Skill in AI is Not Prompting, It's Context Engineering](https://www.philschmid.de/context-engineering)
-- [LlamaIndex：Context Engineering - What it is, and techniques to consider](https://www.llamaindex.ai/blog/context-engineering-what-it-is-and-techniques-to-consider)
-- [LangChain：The rise of “context engineering”](https://blog.langchain.com/the-rise-of-context-engineering/)
-- [Andrej Karpathy：Software Is Changing (Again)](https://www.youtube.com/watch?v=LCEmiRjPEtQ&t=620s)
-- [12-factor-agents：Own your context window](https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-03-own-your-context-window.md)
-- [Lance Martin：Context Engineering for Agents](https://rlancemartin.github.io/2025/06/23/context_engineering/)
-- [Cognition：Don’t Build Multi-Agents](https://cognition.ai/blog/dont-build-multi-agents#principles-of-context-engineering)
-- [Drew Breunig：How Long Contexts Fail](https://www.dbreunig.com/2025/06/22/how-contexts-fail-and-how-to-fix-them.html)
+    def read_slice(self, uri: str, start_line: int, end_line: int) -> str:
+        text = self._objects[uri]
+        lines = text.splitlines()
+        return "\n".join(lines[max(0, start_line - 1) : end_line])
 
-## 延伸到本知识库
 
-- [[上下文工程/03-选择、相关性与来源|选择、相关性与来源]]
-- [[上下文工程/05-对话历史、状态与记忆|对话历史、状态与记忆]]
-- [[上下文工程/06-裁剪、摘要、压缩与缓存|裁剪、摘要、压缩与缓存]]
-- [[上下文工程/07-长上下文失效模式与评测|长上下文失效模式与评测]]
-- [[上下文工程/08-Context Pack项目与自测|Context Pack 项目与自测]]
+def assemble_gssc_context(
+    *,
+    system_policy: str,
+    task_state: dict[str, object],
+    candidates: list[CandidateChunk],
+    granted_permissions: set[str],
+    as_of: date,
+    evidence_token_budget: int,
+) -> dict[str, object]:
+    """执行精简版 GSSC：Gather(入参) -> Select -> Structure -> Compress。"""
+    # 1. Select：安全与时效门禁优先于相关性优先级
+    eligible = [
+        c
+        for c in candidates
+        if c.required_permission in granted_permissions
+        and c.effective_from <= as_of
+        and (c.expires_on is None or as_of < c.expires_on)
+    ]
+    eligible.sort(key=lambda c: (-c.priority, c.chunk_id))
+
+    selected: list[CandidateChunk] = []
+    excluded_ids: list[str] = []
+    used = 0
+    for chunk in eligible:
+        if used + chunk.estimated_tokens <= evidence_token_budget:
+            selected.append(chunk)
+            used += chunk.estimated_tokens
+        else:
+            excluded_ids.append(chunk.chunk_id)
+
+    # 2. Structure：稳定策略放前缀，动态状态与带 ID 证据放后缀（保护 KV-Cache）
+    return {
+        "cacheable_prefix": system_policy,
+        "dynamic_suffix": {
+            "task_state": json.dumps(task_state, ensure_ascii=False, sort_keys=True),
+            "evidence": [
+                {"id": c.chunk_id, "section": c.section, "content": c.content}
+                for c in selected
+            ],
+            "budget_used_est": used,
+            "budget_excluded": excluded_ids,
+        },
+    }
+```
+
+> [!tip] 为什么 Offloading 往往优于直接用 LLM 做摘要？
+> 用小模型摘要一段 600 行堆栈日志不仅增加额外延迟和成本，还经常把最关键的一行根因报错“概括没了”。先把原文无损写到 `ArtifactStore`、把 10 行首尾预览和 `uri` 放进窗口，既立刻省下 90% Token，又保留了模型按行号 **JIT 回查原文** 的零失真逃生通道。
+
+## 4. 概念辨析与工程权衡：Prompt、RAG、Context 与 Memory
+
+工程团队最容易踩的坑之一，就是把四个相邻层级混为一谈，导致架构职责错位：
+
+| 工程层级 | 核心职责 | 典型失效信号 | 在本知识库中的深入课程 |
+| --- | --- | --- | --- |
+| Prompt Engineering | 定义任务目标、约束红线、输出 Schema 与评分口径 | 目标含糊、输出格式漂移、推理模型被僵硬 CoT 束缚 | [[提示词工程/00-目录\|提示词工程]] |
+| RAG（检索增强生成） | 离线文档切分、混合检索与相关性重排 | 召回漏掉关键段落、表格结构断裂、多跳查不全 | [[知识库与向量检索/00-目录\|知识库与向量检索]]、[[RAG/00-目录\|RAG]] |
+| Context Engineering | 单步 GSSC 装配、KV-Cache 前缀稳态、预算分配、卸载与子 Agent 隔离 | 窗口溢出、缓存命中率骤降、工具日志挤占证据、新旧冲突 | 本课程（第 02–08 课） |
+| Agent Memory Systems | 跨会话的情景/语义/程序性记忆抽取、冲突合并、衰减与遗忘 | 一次偶发闲聊污染永久画像、过期记忆误导新会话 | [[Agent记忆系统/00-目录\|Agent 记忆系统]] |
+
+**常见误区速览**：
+
+1. **“窗口都 1M / 2M 了，还需要上下文工程吗？”** 需要，而且更需要。长窗口解决的是“能不能装下”，解决不了“TTFT 延迟翻倍、每轮按总输入重复计费、以及信息淹没导致的有效召回下降”。
+2. **“MCP 协议是不是会自动帮我管好上下文？”** 不会。[[MCP/00-目录|MCP]] 解决的是工具与数据源的标准化接入（让 Gather 更方便），但如果把 100 个 MCP 工具的完整 JSON Schema 全量塞进系统前缀，反而会立刻诱发上下文混淆和巨额固定 Token 税。
+3. **“多拆子 Agent 就一定比单 Agent 好？”** 并非如此。Cognition 在《Don't Build Multi-Agents》中尖锐指出：如果子任务之间强耦合、需要共享隐式上下文，盲目拆成多个彼此看不见全局的并行子 Agent，反而会产生自相矛盾的决策。**隔离适合“重读取、低耦合、可验证交付”的探索任务**，而不适合把强一致写入硬拆成信息孤岛。
+
+## 5. 自测题
+
+1. 你的客服 Agent 在接入 60 个新工具后，原本 94% 的准确率跌到 78%，日志显示模型频繁调用参数相似但语义错误的工具，而且单次请求输入增加了 18,000 Token。这属于四种上下文退化中的哪一种？从 GSSC 的哪个环节入手修复最有效？
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+这主要是**上下文混淆（Context Confusion）**叠加高固定 Token 税：60 个语义接近的工具 Schema 常驻行动性上下文，分散了模型对真正相关工具的注意力。
+
+最有效的修复在 **Gather / Select 阶段引入按需工具发现（Tool Search / 分层路由）**，只向当前步骤暴露核心元工具与与当前意图相关的少量工具子集，同时注意**不要在单次会话中频繁改写已缓存的工具前缀**（参见第 04 课关于 KV-Cache 前缀稳定性与工具遮蔽的权衡）。
+
+</details>
+
+2. 对比“把 500 行测试失败日志交给小模型总结成 100 字”与“将原文写入 ArtifactStore 并仅向主窗口返回指针 + 首尾关键片段”，二者在信息保真度、延迟和可恢复性上各有什么优劣？
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+- **LLM 摘要**：优点是可读性好、无需额外工具轮次；缺点是有额外模型调用延迟和费用，且属于**有损压缩**，一旦摘要器漏掉具体报错行号或堆栈变量，后续步骤无法凭空恢复。
+- **外部卸载（Offloading）**：优点是零额外 LLM 调用、无损留存原文、天然可追溯；缺点是若首尾预览不足以定位根因，模型需要多发起一次 `read_artifact` 工具调用。
+
+生产最佳实践通常是**先卸载留指针 + 规则抽取关键错误行**，让模型仅在必要时按行号 JIT 回读，把有损 LLM 摘要留作长程阶段收束的最后手段。
+
+</details>
+
+3. 同样是解决“主 Agent 窗口太长”的问题，**压缩（Compress）** 与 **隔离（Isolate）** 的本质区别是什么？什么时候优先用隔离，什么时候不该用隔离？
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+- **压缩**作用于**单条信息流内部**，通过裁剪、遮蔽或摘要提高单位 Token 的信息密度。
+- **隔离**作用于**多条信息流之间**，通过给子任务分配独立上下文窗口，让探索期的海量中间轨迹留在子窗口里“就地消化”，只把结构化结论和证据 ID 传回主窗口。
+
+**优先用隔离**：调研多个文档源、大仓库代码检索、独立代码审查等“高读取噪音、交付物边界清晰、结果可独立验证”的子任务。**避免盲目隔离**：多个子步骤需要共享细粒度实时状态或协同修改同一组强耦合文件时，过度隔离会导致子 Agent 做出互相冲突的局部决策。
+
+</details>
+
+4. 为什么说 GSSC 流水线（Gather → Select → Structure → Compress）和 Anthropic 提出的 Write / Select / Compress / Isolate 并不冲突？请说明它们在一次 20 轮 Coding Agent 任务中如何协同工作。
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+两者分别对应**微观单步**与**宏观多轮**两个维度：
+
+- 在宏观 20 轮生命周期中，Agent 不断把阶段计划与大日志 **Write** 到外部状态/文件，必要时派生子 Agent **Isolate** 探索分支，跨越阈值时对历史执行 **Compress**。
+- 而在 20 轮里的**每一次 LLM 调用前**，运行时都要执行一遍 **GSSC**：从状态、文件、工具结果和记忆里 **Gather** 候选，按权限/时效/预算 **Select**，按稳定前缀与信任边界 **Structure**，并在送入模型前对超长片段 **Compress**。
+
+</details>
+
+## 6. 参考资料
+
+- [Anthropic Engineering: Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)（核验于 2026-12-04）
+- [Datawhale `hello-agents`: Context Engineering 与 GSSC 流水线](https://github.com/datawhalechina/hello-agents)（核验于 2026-12-04）
+- [Drew Breunig: How Contexts Fail and How to Fix Them](https://www.dbreunig.com/2025/06/22/how-contexts-fail-and-how-to-fix-them.html)（核验于 2026-12-04）
+- [Cognition: Don't Build Multi-Agents](https://cognition.ai/blog/dont-build-multi-agents#principles-of-context-engineering)（核验于 2026-12-04）
+- [Lance Martin: Context Engineering for Agents](https://rlancemartin.github.io/2025/06/23/context_engineering/)（核验于 2026-12-04）
+- [12-Factor Agents: Factor 3 — Own Your Context Window](https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-03-own-your-context-window.md)（核验于 2026-12-04）
+- [Duo Huang: Context Engineering，一篇就够了](https://huangduo.me/2025/08/15/context-engineering/)（背景参考，核验于 2026-12-04）
+
+## 下一步
+
+进入 [[上下文工程/02-Token、上下文窗口与预算|Token、上下文窗口与预算]]，把宏观架构落到精确的容量规划、隐性 Token 税核算与失败关闭预算机制上。

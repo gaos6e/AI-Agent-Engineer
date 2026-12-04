@@ -128,6 +128,17 @@ export function createPreviewServer({
 
     const resolved = resolvePreviewPath(root, base, url.pathname)
     if (resolved) {
+      // Directory indexes use relative assets calculated for the trailing
+      // slash. Match static hosting before serving an extensionless index.
+      if (path.basename(resolved) === "index.html" &&
+          !url.pathname.endsWith("/") && !url.pathname.endsWith("/index.html")) {
+        response.writeHead(301, {
+          Location: `${url.pathname}/${url.search}`,
+          "Cache-Control": "no-store",
+        })
+        response.end()
+        return
+      }
       sendFile(response, resolved, method)
       return
     }

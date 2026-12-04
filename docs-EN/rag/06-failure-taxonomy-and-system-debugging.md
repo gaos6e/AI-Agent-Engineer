@@ -7,15 +7,24 @@ tags:
 aliases:
   - RAG Failure Taxonomy
   - RAG Debugging
-source_checked: 2026-07-22
+difficulty: advanced
+estimated_minutes: 30
+content_origin: original
+content_status: validated
+source_checked: 2026-12-04
 lang: en
 translation_key: RAG/06-失败分类与系统排查.md
-translation_source_hash: 88265679e10b83da1dce26a78b250bbc4b96d0ffb107c185a8b8f41cb650ea4c
+translation_source_hash: dc2fe6c7ab7c6cd2ef5768822f93727647da8af9eb472a22597423ba29f54e59
 translation_route: zh-CN/RAG/06-失败分类与系统排查
 translation_default_route: zh-CN/RAG/06-失败分类与系统排查
 ---
 
 # Failure Taxonomy and System Debugging
+
+> [!abstract] Core Mental Model
+> - **Tune the prompt last, not first**: freeze the exact version stack first, then walk backward through authorization & freshness -> source admission & tombstones -> corpus & parsing -> recall window -> reranking & context trimming -> and only then generation & citations.
+> - **Without intermediate traces, debugging is guesswork**: retain per-channel candidates, before/after rerank positions, drop reasons, and component revisions in protected audit logs while keeping public responses leak-free.
+> - **Turn every confirmed incident into a regression test**: distinguish `corpus no-answer` (fix content) from `retrieval miss` (fix indexing/recall), and lock redacted minimal repros into your test suite.
 
 ## Learning objectives
 
@@ -164,14 +173,28 @@ For each hypothesis, write the required trace/file evidence, not just a repair p
 
 Then run failure simulation:
 
-```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # Prevent the debugging exercise from producing __pycache__ and keep the directory clean.
-$script = '.\docs-EN\rag\examples\offline_cited_qa.py'  # Store a reusable offline RAG script path.
-$fixture = '.\docs-EN\rag\examples\rag-fixture.json'  # Keep the same auditable fixture so changed inputs do not hide failure differences.
+**Bash (macOS / Linux):**
 
-python -B $script --fixture $fixture inspect --query-id Q-refund --failure retrieval_error --operator-view  # Simulate a recall dependency failure; inspect abstention and the diagnostic reason.
-python -B $script --fixture $fixture inspect --query-id Q-refund --failure reranker_error --operator-view  # Simulate reranker failure; inspect fallback to the same safe candidate window.
-python -B $script --fixture $fixture inspect --query-id Q-refund --failure generation_error --operator-view  # Simulate generation failure; inspect the absence of an unvalidated draft.
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+SCRIPT="content/example-resources/en/rag/examples/offline_cited_qa.py"
+FIXTURE="content/example-resources/en/rag/examples/rag-fixture.json"
+
+python3 -B "$SCRIPT" --fixture "$FIXTURE" inspect --query-id Q-refund --failure retrieval_error --operator-view
+python3 -B "$SCRIPT" --fixture "$FIXTURE" inspect --query-id Q-refund --failure reranker_error --operator-view
+python3 -B "$SCRIPT" --fixture "$FIXTURE" inspect --query-id Q-refund --failure generation_error --operator-view
+```
+
+**PowerShell (Windows):**
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$script = '.\content\example-resources\en\rag\examples\offline_cited_qa.py'
+$fixture = '.\content\example-resources\en\rag\examples\rag-fixture.json'
+
+python -B $script --fixture $fixture inspect --query-id Q-refund --failure retrieval_error --operator-view
+python -B $script --fixture $fixture inspect --query-id Q-refund --failure reranker_error --operator-view
+python -B $script --fixture $fixture inspect --query-id Q-refund --failure generation_error --operator-view
 ```
 
 Explain why the three results differ at the public `response` and protected `audit_trace` layers. `--operator-view` is only a local teaching confirmation, not identity authentication; a production diagnostic entry point must complete operator authorization first.
@@ -187,12 +210,35 @@ Explain why the three results differ at the public `response` and protected `aud
 
 ## Self-check
 
-1. How do you distinguish gold absent from candidates from gold trimmed by context?
-2. Why inspect source and authorization before prompts?
-3. If the same query was correct yesterday and wrong today, which revisions must you compare at minimum?
-4. What should be repaired for corpus no-answer and for retrieval miss respectively?
-5. Why can one negative user rating not become a training label directly?
-6. How should “source was not admitted/was revoked” and “admitted sources contain no gold” be treated differently?
+1. **How do you distinguish gold absent from candidates from gold trimmed by context?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Inspect the staged lists in the protected `audit_trace`: if the gold `chunk_id` never appears in `retrieved`, the bug lies in recall, filtering, chunking, or parsing. If it ranks well in `retrieved`/`reranked` yet is absent from `selected` with a `dropped` reason like `budget_exceeded`, `canonical_dedup`, or `document_cap`, the bug is in context assembly.
+   </details>
+
+2. **Why inspect source and authorization before prompts?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   First, unauthorized exposure or stale-policy answers are immediate security/compliance incidents requiring containment. Second, if the required evidence is missing, corrupted during parsing, or filtered out, no amount of prompt engineering can produce reliably grounded answers.
+   </details>
+
+3. **If the same query was correct yesterday and wrong today, which revisions must you compare at minimum?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Compare at least seven revisions: `source_revision` / tombstone state, `parser/chunker_revision`, `index_generation` (including embedding model), `authorization_revision`, `router/reranker_revision`, `prompt_version`, and the actual serving `model` snapshot returned by the provider.
+   </details>
+
+4. **What should be repaired for corpus no-answer and for retrieval miss respectively?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   For a **corpus no-answer**, abstaining is actually correct—fix the gap through content governance by authoring and publishing the missing authoritative document. For a **retrieval miss**, the fact already exists in authorized sources, so fix parsing, chunk boundaries, hybrid BM25/dense recall, query rewriting, or index sync lag.
+   </details>
+
+5. **Why can one negative user rating not become a training label directly?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Users often downvote accurate answers they dislike (e.g., strict refund cutoffs), legitimate permission refusals, or adversarial probes—and raw logs may contain PII. Every feedback sample must be redacted and verified by domain owners against authoritative sources before entering frozen eval or training sets.
+   </details>
+
+6. **How should “source was not admitted/was revoked” and “admitted sources contain no gold” be treated differently?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   An unadmitted or revoked source appearing in search is a governance/security incident requiring immediate quarantine, tombstone propagation, cache invalidation, and rollback. Admitted sources lacking gold is a benign coverage gap handled by explicit `insufficient_evidence` abstention and backlog routing to content owners.
+   </details>
 
 ## Summary and next step
 

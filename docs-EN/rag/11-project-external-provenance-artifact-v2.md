@@ -10,18 +10,25 @@ tags:
 aliases:
   - External Provenance Artifact v2
   - RAG External Evidence Artifact v2
-source_checked: 2026-07-22
-execution_verified: 2026-07-22
+difficulty: advanced
+estimated_minutes: 55
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 content_origin: original
 content_status: validated
 lang: en
 translation_key: RAG/11-项目-External-Provenance-Artifact-v2.md
-translation_source_hash: 57fdb08b6f657b5c9120c0040d497051d24a62459914741f945d426fdf003c9b
+translation_source_hash: 4c65de8e88eb8a27bc887d397f9b367d5127766da6f39c08ac2f1db44de148cc
 translation_route: zh-CN/RAG/11-项目-External-Provenance-Artifact-v2
 translation_default_route: zh-CN/RAG/11-项目-External-Provenance-Artifact-v2
 ---
 
 # Project: External Provenance Artifact v2
+
+> [!abstract] Core Mental Model
+> - **A producer's `published` flag never authorizes a consumer automatically**: any protected bundle crossing a JSON boundary must pass strict JSON validation, out-of-band trusted policy pinning (digest/generation/pipeline/auth), `staged` semantic rebuilding, and live auth/tombstone/deny checks before local cutover.
+> - **Keep four distinct proof strengths separated**: JSON Schema checks shape, a self-hash checks internal consistency, out-of-band trusted policy anchors the expected digest, and a live auth/deny plane governs real-time serving—none substitutes for another.
+> - **Keep authority out of the query body**: `tenant`, `groups`, and `auth` must come from a host-owned snapshot-bound request context derived from verified live state, while raw source locators flow strictly to a protected audit sink.
 
 ## Project goal
 
@@ -30,15 +37,15 @@ Lesson 9 establishes an independent source-to-citation reference model, and Less
 ```mermaid
 flowchart LR
     P["producer published generation"] --> F["fresh local rebuild"]
-    F --> B["protected bundle v2<br/>raw / parser / crosswalk / chunk / entry"]
+    F --> B["protected bundle v2 (raw/parser/crosswalk/chunk/entry)"]
     B --> J["strict JSON boundary"]
-    J --> T["trusted policy<br/>pin canonical bundle-value digest + generation + pipeline + auth"]
+    J --> T["trusted policy (pin digest + generation + pipeline + auth)"]
     T --> S["consumer staged import"]
-    S --> V["semantic rebuild<br/>route / identity / coordinate / coverage"]
+    S --> V["semantic rebuild (route/identity/coord/coverage)"]
     V --> L["live auth + tombstone + deny check"]
     L --> C["consumer local publish"]
-    H["host-owned live state<br/>verified principal → tenant/groups"] --> R["snapshot-bound request context"]
-    C --> Q["request context + live deny<br/>before score"]
+    H["host-owned live state (verified principal -> tenant/groups)"] --> R["snapshot-bound request context"]
+    C --> Q["request context + live deny before score"]
     R --> Q
     Q --> U["public quote projection"]
     Q --> A["host-owned protected audit sink"]
@@ -227,17 +234,32 @@ Lesson 9 can migrate as `canonical-span-verified` because it derives character s
 
 ## Run the project
 
-Run from the project root that contains `docs-EN/` and `.website/`:
+Run from the repository root:
+
+**Bash (macOS / Linux):**
+
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONIOENCODING=utf-8
+TESTS="content/example-resources/en/rag/examples/provenance"
+
+python3 -B -m unittest discover -s "$TESTS" -p 'test_external_provenance_v2.py' -v
+python3 -O -B -m unittest discover -s "$TESTS" -p 'test_external_provenance_v2.py'
+python3 -B -W error -m unittest discover -s "$TESTS" -p 'test_external_provenance_v2.py'
+python3 -O -B -W error -m unittest discover -s "$TESTS" -p 'test_external_provenance_v2.py'
+```
+
+**PowerShell (Windows):**
 
 ```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # Do not leave bytecode caches during cross-JSON-boundary tests.
-$env:PYTHONIOENCODING = 'utf-8'  # Preserve UTF-8 diagnostic text for consumer and producer on Windows.
-$tests = '.\docs-EN\rag\examples\provenance'  # The external-bundle consumer and tests live in provenance.
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$tests = '.\content\example-resources\en\rag\examples\provenance'
 
-python -B -m unittest discover -s $tests -p 'test_external_provenance_v2.py' -v  # Run all 42 producer/consumer-boundary tests verbosely in normal mode.
-python -O -B -m unittest discover -s $tests -p 'test_external_provenance_v2.py'  # Verify the validator does not depend on bare assert under optimization.
-python -B -W error -m unittest discover -s $tests -p 'test_external_provenance_v2.py'  # Escalate warnings to errors so resources/compatibility issues are not ignored.
-python -O -B -W error -m unittest discover -s $tests -p 'test_external_provenance_v2.py'  # Cover optimized + warnings-as-errors together.
+python -B -m unittest discover -s $tests -p 'test_external_provenance_v2.py' -v
+python -O -B -m unittest discover -s $tests -p 'test_external_provenance_v2.py'
+python -B -W error -m unittest discover -s $tests -p 'test_external_provenance_v2.py'
+python -O -B -W error -m unittest discover -s $tests -p 'test_external_provenance_v2.py'
 ```
 
 The project has no network, credentials, embeddings, ANN, or LLM dependencies. Its 42 tests first make the real Lesson 10 engine generate a bundle, serialize it to JSON text, and have a consumer without the engine object rebuild it; shared Python object identity cannot masquerade as cross-process transport. Tests cover normal, `-O`, warnings-as-errors, and the combined mode.
@@ -265,6 +287,28 @@ This project therefore proves only: “under explicit algorithms and trusted pol
 5. Add cross-implementation test vectors for parser/chunker/index; use dual-read/dual-write and shadow comparison for version upgrades.
 6. Define a locator union and evidence level for every medium; do not collapse proof strengths into one Boolean `verified`.
 7. Connect bundle, evaluation artifact, trace, release verdict, and rollback pointer to one operation/release identity while retaining public/protected projection separation.
+
+## Self-check questions & reference answers
+
+1. **Why can the consumer not immediately promote a producer bundle that declares `status: "published"` and passes JSON Schema validation?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   A cross-process JSON boundary is an untrusted transport channel. JSON Schema verifies only field structure, and `published` is merely a producer self-claim. The consumer must first match out-of-band trusted policy (`bundle-value digest`, generation, pipeline, and auth pins), perform a fresh `staged` semantic rebuild, and clear live local auth/tombstone/deny gates before moving its local publication pointer.
+   </details>
+
+2. **Why do the 42 tests serialize Lesson 10's bundle to JSON text first and hand it to a separate consumer without the producer engine object?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Passing in-memory Python objects inside one process can accidentally rely on shared references or hidden object state, masking serialization loss, ordering bugs, or replay attacks. Forcing a full JSON-text boundary proves the bundle is genuinely self-contained and independently rebuildable across services.
+   </details>
+
+3. **Why must `tenant_id` and `subject_groups` be excluded from the query body and supplied instead by a host-owned snapshot-bound request context?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Query payloads originate on the caller input plane and can be forged, replayed, or altered in transit—and permissions may have been revoked moments before the query. Minting an immutable, snapshot-bound request context directly from verified host live state ensures every retrieval enforces current authorization before scoring.
+   </details>
+
+4. **After completing Lessons 08–11, why is single-shot provenance RAG still insufficient for multi-hop reasoning or corpus-wide thematic synthesis, and where should you go next?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Lessons 08–11 establish rock-solid security, grounding, and provenance invariants for single-shot retrieval, yet one top-k lookup still cannot chain bridge evidence across multiple hops or synthesize macro themes across thousands of documents. Continue to [[rag/12-agentic-rag-and-graphrag-evolution|Agentic RAG and GraphRAG / LightRAG Evolution]] to master bounded iterative retrieval and entity-community graphs.
+   </details>
 
 ## Main references
 

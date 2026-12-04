@@ -9,33 +9,40 @@ tags:
 aliases:
   - Cross-layer Provenance Adapter Project
   - RAG Cross-Layer Adaptation Project
-source_checked: 2026-07-22
-execution_verified: 2026-07-22
+difficulty: advanced
+estimated_minutes: 50
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 content_origin: original
 content_status: validated
 lang: en
 translation_key: RAG/10-项目-跨模块来源适配与发布.md
-translation_source_hash: bad5f839cb6a6248880410af6a830d927f0071928e423b1883de3a7d68cf8c2d
+translation_source_hash: 0367ec9038d1cd2deb040dfd6acb8af4aa0fba8040a9765b15d2d6dc04ab4a9e
 translation_route: zh-CN/RAG/10-项目-跨模块来源适配与发布
 translation_default_route: zh-CN/RAG/10-项目-跨模块来源适配与发布
 ---
 
 # Project: Cross-Layer Provenance Adaptation and Atomic Publication
 
+> [!abstract] Core Mental Model
+> - **Cross-layer integration is never a simple field rename**: parsers, knowledge stores, and chunkers legitimately use different identity schemes (content-addressed vs. tenant-namespaced) and coordinate spaces (lines vs. lexical spans). Adapters must maintain an explicit crosswalk and honestly mark unverified conversions `unavailable`.
+> - **Byte-identical files across tenants may share a native content hash, never an authorization namespace**: two tenants uploading the exact same PDF can share a native `elm_...`, but downstream indexing must derive distinct `xel_...` identities so deletions and ACL changes never collide across tenants.
+> - **Validate freshly before moving the published pointer**: never trust self-consistent cached parser records or stale sidecars—reparse trusted inputs before cutover so rejected releases leave the live pointer intact.
+
 ## Project goal
 
-Lesson 9 uses an independent reference model to establish invariants for source-to-citation provenance, but explicitly does not concatenate the four existing projects. This lesson takes the next step: freshly call the existing [[document-parsing/00-index|Document Parsing]], [[knowledge-base-construction/00-index|Knowledge Base Construction]], and [[chunking-strategies/00-index|Chunking Strategies]] modules; use a versioned adapter to supply logical identity, coordinate crosswalk, release generation, and query gates; and then generate an honest extractive citation.
+Lesson 9 uses an independent reference model to establish invariants for source-to-citation provenance, but explicitly does not concatenate the four existing projects. This lesson takes the next step: freshly call the upstream modules from [[data-and-document-engineering/00-index|Data Engineering and Document Parsing]] and [[knowledge-base-and-retrieval/00-index|Knowledge Bases, Chunking, and Vector Retrieval]]; use a versioned adapter to supply logical identity, coordinate crosswalk, release generation, and query gates; and then generate an honest extractive citation.
 
 ```mermaid
 flowchart LR
-    C["trusted control binding<br/>tenant / document / sequence / ACL"] --> F["UTF-8 Markdown bytes"]
-    F --> P["existing Parser<br/>fresh scan + native element ID"]
-    P --> X["protected crosswalk<br/>native scheme + namespaced scheme"]
-    X --> K["existing SQLite KB<br/>revision + outbox + published pointer"]
-    X --> H["existing Chunking<br/>lexical span + content/retrieval hash"]
+    C["trusted control binding (tenant / doc / seq / ACL)"] --> F["UTF-8 Markdown bytes"]
+    F --> P["existing Parser (fresh scan + native element ID)"]
+    P --> X["protected crosswalk (native + namespaced scheme)"]
+    X --> K["existing SQLite KB (revision + outbox + pointer)"]
+    X --> H["existing Chunking (lexical span + dual hash)"]
     K --> R["adapter release manifest"]
     H --> R
-    R -->|"published pointer"| Q["tenant/ACL/live gate → score"]
+    R -->|"published pointer"| Q["tenant/ACL/live gate -> score"]
     Q --> O["public exact quote"]
     Q --> A["protected generation audit"]
 ```
@@ -91,10 +98,10 @@ Headings remain in the crosswalk with relationship `context_only`; paragraphs, l
 
 ```mermaid
 flowchart TD
-    N["same native elm_...<br/>content address"] --> A["tenant-a / refund-policy"]
+    N["same native elm_... (content address)"] --> A["tenant-a / refund-policy"]
     N --> B["tenant-b / refund-policy-copy"]
-    A --> XA["different xel_...<br/>authorization namespace A"]
-    B --> XB["different xel_...<br/>authorization namespace B"]
+    A --> XA["different xel_... (authorization namespace A)"]
+    B --> XB["different xel_... (authorization namespace B)"]
     XA --> IA["different chunk / index entry"]
     XB --> IB["different chunk / index entry"]
 ```
@@ -169,32 +176,60 @@ After fresh generation validation, `export_external_provenance_bundle()` exports
 
 ## Run the project
 
-Run from the project root:
+Run from the repository root:
+
+**Bash (macOS / Linux):**
+
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONIOENCODING=utf-8
+SCRIPT="content/example-resources/en/rag/examples/integration/cross_layer_adapter.py"
+
+python3 -B -W error "$SCRIPT" demo
+python3 -B -W error "$SCRIPT" ask --query-id q-tenant-a-refund
+python3 -B -W error "$SCRIPT" inspect --query-id q-tenant-a-refund --operator-view
+python3 -B -W error "$SCRIPT" manifest --operator-view
+python3 -B -W error "$SCRIPT" evaluate --operator-view
+python3 -B -W error "$SCRIPT" evaluate --operator-view --failure retrieval_unavailable
+```
+
+**PowerShell (Windows):**
 
 ```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # Prevent cross-layer adapter runs from leaving __pycache__.
-$env:PYTHONIOENCODING = 'utf-8'  # Pin CLI UTF-8 output for inspection.
-$script = '.\docs-EN\rag\examples\integration\cross_layer_adapter.py'  # Store the real three-module adapter script path.
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$script = '.\content\example-resources\en\rag\examples\integration\cross_layer_adapter.py'
 
-python -B -W error $script demo  # Run built-in cross-layer cases and output a public aggregate summary.
-python -B -W error $script ask --query-id q-tenant-a-refund  # Execute tenant-a's public answering path.
-python -B -W error $script inspect --query-id q-tenant-a-refund --operator-view  # View protected crosswalk/trace in local teaching.
-python -B -W error $script manifest --operator-view  # View protected manifests for pending and published generations.
-python -B -W error $script evaluate --operator-view  # Run fresh rebuild and trusted pre-publication evaluation.
-python -B -W error $script evaluate --operator-view --failure retrieval_unavailable  # Simulate unavailable retrieval and confirm the release gate returns BLOCK.
+python -B -W error $script demo
+python -B -W error $script ask --query-id q-tenant-a-refund
+python -B -W error $script inspect --query-id q-tenant-a-refund --operator-view
+python -B -W error $script manifest --operator-view
+python -B -W error $script evaluate --operator-view
+python -B -W error $script evaluate --operator-view --failure retrieval_unavailable
 ```
 
 Normal `evaluate` outputs `PASS` and returns `0`. Fault injection outputs `BLOCK` and returns `1`; that is expected release blocking, not a script crash. `ask` and `demo` output only a public projection/aggregate summary. `inspect`, `manifest`, and `evaluate` must explicitly receive `--operator-view` because the latter two contain release or offline-oracle diagnostics. The flag only prevents teaching misuse; it is not AuthN/AuthZ.
 
 Run regression in four interpreter modes:
 
-```powershell
-$tests = '.\docs-EN\rag\examples\integration'  # Point to the adapter's adjacent unittest directory.
+**Bash (macOS / Linux):**
 
-python -B -m unittest discover -s $tests -p 'test_cross_layer_adapter.py' -v  # Run all 37 cross-layer-adapter regressions verbosely in normal mode.
-python -O -B -m unittest discover -s $tests -p 'test_cross_layer_adapter.py'  # Check optimized mode does not rely on bare assert.
-python -B -W error -m unittest discover -s $tests -p 'test_cross_layer_adapter.py'  # Find hidden runtime problems under strict warnings.
-python -O -B -W error -m unittest discover -s $tests -p 'test_cross_layer_adapter.py'  # Cover the strictest interpreter combination.
+```bash
+TESTS="content/example-resources/en/rag/examples/integration"
+python3 -B -m unittest discover -s "$TESTS" -p 'test_cross_layer_adapter.py' -v
+python3 -O -B -m unittest discover -s "$TESTS" -p 'test_cross_layer_adapter.py'
+python3 -B -W error -m unittest discover -s "$TESTS" -p 'test_cross_layer_adapter.py'
+python3 -O -B -W error -m unittest discover -s "$TESTS" -p 'test_cross_layer_adapter.py'
+```
+
+**PowerShell (Windows):**
+
+```powershell
+$tests = '.\content\example-resources\en\rag\examples\integration'
+python -B -m unittest discover -s $tests -p 'test_cross_layer_adapter.py' -v
+python -O -B -m unittest discover -s $tests -p 'test_cross_layer_adapter.py'
+python -B -W error -m unittest discover -s $tests -p 'test_cross_layer_adapter.py'
+python -O -B -W error -m unittest discover -s $tests -p 'test_cross_layer_adapter.py'
 ```
 
 The acceptance baseline is 37/37. A forged but internally self-consistent parser record must be rejected by fresh reparse, and the old pointer, old generation state, and generation set must remain unchanged. `revision_inputs` locates a KB revision by sequence/URI/version/content/ACL/run binding; checkpoint/noop/stale candidates must not overwrite or delete a protected sidecar of the old published revision.
@@ -236,6 +271,28 @@ Key acceptance questions include:
 5. Use transactional outbox + isolated builder + CAS pointer for concurrency-safe cutover; ACL/delete use an independent live-deny plane.
 6. Put entry set, deletion confirmation, rollback, and sampled reconciliation for sparse/dense/graph/cache into the release gate separately.
 7. Sign manifests across trust boundaries and manage keys; pin canonicalization protocol versions and test vectors.
+
+## Self-check questions & reference answers
+
+1. **When tenant A and tenant B upload byte-identical Markdown files, why may the parser emit the same native content ID `elm_...`, while the adapter must derive distinct `xel_...` IDs?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Native `elm_...` is pure content addressing with zero tenant or ACL context. Reusing it directly as a chunk or index key causes deletions, revocations, or caches for tenant A to bleed into tenant B. Deriving tenant-namespaced `xel_...` preserves content lineage while strictly isolating authorization lifecycles.
+   </details>
+
+2. **Why does the adapter mark canonical character spans `unavailable` when only parser line numbers and lexical spans are available, rather than estimating approximate character offsets?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Approximate offsets silently drift across multi-byte Unicode, line-ending normalization, or text cleanup, misleading downstream verifiers into believing an exact character anchor was proved. Honestly declaring `unavailable` alongside exact quotes and native line locators preserves audit integrity.
+   </details>
+
+3. **Why can a SQLite knowledge store's autoincrement integer `revision_id` not serve as a cross-system content identity?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Autoincrement keys reflect insertion order inside one local database file—rebuilds, migrations, or replicas produce completely different integers, and an integer cannot detect silent payload tampering. Release manifests must carry a cross-database recomputable KB revision fingerprint binding content and control metadata.
+   </details>
+
+4. **Why must the adapter run a fresh reparse before advancing the published pointer instead of accepting a self-consistent parser record from upstream?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   A forged record can carry a recomputed self-hash that matches its altered payload. Re-reading and reparsing trusted inputs cleanly rejects tampered intermediate records while leaving the live published pointer and prior sidecars untouched on failure.
+   </details>
 
 ## Main references
 

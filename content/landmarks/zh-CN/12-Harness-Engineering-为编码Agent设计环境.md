@@ -13,7 +13,7 @@ source_title: "Harness engineering: leveraging Codex in an agent-first world"
 source_url: https://openai.com/index/harness-engineering/
 source_version: web article
 source_date: 2026-02-11
-source_checked: 2026-08-09
+source_checked: 2026-12-04
 lang: zh-CN
 translation_key: landmarks/12-Harness-Engineering-为编码Agent设计环境.md
 translation_route: en/landmarks/12-harness-engineering-designing-the-agent-environment
@@ -366,4 +366,4 @@ Agent 会从仓库现有模式中学习。如果仓库里有两个临时绕过�
 > 5. 至少要限定为预批准的低风险类别，并具备稳定 CI、真实验收、明确权限、监控、审计和快速回滚；安全、数据迁移或不可逆操作仍需人工门。
 > 6. Agent 会快速复制仓库里的既有模式，产出增加也加速重复、漂移和过期资料。小而持续的清理能把重复纠错升级为共享规则，维持环境可读性。
 
-上一篇：[[11-Effective-Context-Engineering-管理有限注意力|Effective Context Engineering]] · 返回 [[index|里程碑原典目录]]
+上一篇：[[11-Effective-Context-Engineering-管理有限注意力|Effective Context Engineering]] · 下一篇：[[13-MemGPT-操作系统式长上下文与分层记忆|MemGPT]] · 返回 [[index|里程碑原典目录]]

@@ -6,266 +6,35 @@ tags:
   - extension-development
 lang: en
 translation_key: "examples/nanobot/07-扩展开发/01-新增Tool.md"
-translation_source_hash: d22768a0d86dafda31c51dbd4863f321fce6c0e0c3f6e644f9d1f20ffea98a26
 translation_route: zh-CN/examples/nanobot/07-扩展开发/01-新增Tool
 translation_default_route: zh-CN/examples/nanobot/07-扩展开发/01-新增Tool
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 0643965a6e7f727af4a2dcaaeaf06f361013bf7dc3252e8bf1ea8801310bbce3
 ---
 
-# Add a Tool
+# Tools: from contract to registration
 
-## Corresponding source
+A tool has three layers: the model-facing `name/description/parameters`, Registry argument processing, and the business behavior of `execute`. Descriptions guide selection, schemas constrain input, and implementations must still enforce resource permissions and business rules. A schema cannot contain shell, network, or file side effects.
 
-| Extension step | Source |
-|---|---|
-| Tool base contract | `nanobot/agent/tools/base.py::Tool` |
-| Discovery, scopes, and entry points | `nanobot/agent/tools/loader.py::ToolLoader.discover`, `load` |
-| Registration and schema | `nanobot/agent/tools/registry.py::ToolRegistry` |
-| Configuration and context integration | `nanobot/config/schema.py`, `nanobot/agent/tools/context.py` |
-| Runner execution boundary | `nanobot/agent/runner.py::_run_tool`, `_execute_tools` |
-| Example and tests | `example/nanobot/learning-EN/examples/text-stats-tool-plugin/`, `tests/agent/test_tool_loader_entrypoints.py`, `tests/tools/` |
+The independently written teaching package is `examples/text-stats-tool-plugin`. `TextStatsTool` measures the supplied string: characters use Python `len`, rather than tokens or display width; whitespace uses `str.isspace`; lines use `splitlines`. Read `pyproject.toml`, `nanobot_text_stats/__init__.py`, `tool.py`, and `tests/test_tool.py` first.
 
-## Learning objectives
+The installed Python distribution exposes a `nanobot.tools` entry point. Its key, `text-stats`, identifies the discovered plugin; the class's `text_stats` is the callable model-facing name. ToolLoader also scans built-ins, checks scope, `enabled(ctx)`, and `create(ctx)`, then registers tools. A plugin cannot replace a built-in name loaded in that pass; other collisions warn and may overwrite. Direct `registry.register()` behavior does not stand in for Loader collision rules.
 
-After this lesson, you should be able to:
+`read_only=True` declares the author's intended behavior. Default `concurrency_safe` depends on read_only and exclusive; it does not prove thread safety. Avoid this declaration for hidden writes, shared mutable state, or unsafe clients. Dependency-bearing tools can override `create(ctx)` to obtain capabilities from ToolContext. Request identity belongs in RequestContext rather than an arbitrarily mutated field on an instance shared across sessions.
 
-- implement the minimum Tool contract;
-- explain built-in scanning and external entry-point discovery;
-- choose Tool scope, configuration, and concurrency properties;
-- design tests for argument validation, side effects, and security boundaries.
+Registry processes and validates arguments before executing. Prove that invalid input never reaches the implementation. Ordinary exceptions become tool errors; cancellation propagates. New tools can return `ToolResult.error(...)` explicitly. The external-plugin compatibility wrapper also recognizes legacy `Error:` strings as failures, so normal output should avoid that prefix.
 
-## Prerequisites
+**Implementation order:** business tests → positive and negative Registry cases → installed entry point through the real Loader → complete tool_call round trip with a scripted Provider. The [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/08-source-practice/05-build-a-read-only-tool-plugin|lab]] supplies commands and acceptance checks. Live model selection is an additional experiment and cannot replace those four steps.
 
-- Understand [[examples/nanobot/03-one-turn/05-tool-registration-validation-and-execution|Tool registration, validation, and execution]].
-- Write a Python class and asynchronous function.
-- If the Tool accesses a file or URL, first complete [[examples/nanobot/06-engineering-and-security/04-workspace-shell-and-ssrf-security-boundaries|Security boundaries]].
+## Source check
 
-## 1. Minimum Tool contract
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-`nanobot/agent/tools/base.py::Tool` requires:
-
-- `name`;
-- `description`;
-- `parameters`;
-- `async execute(**kwargs)`.
-
-A minimal pure-text word counter looks like:
-
-```python
-from typing import Any
-
-from nanobot.agent.tools.base import Tool, tool_parameters
-from nanobot.agent.tools.schema import StringSchema, tool_parameters_schema
-
-
-@tool_parameters(
-    tool_parameters_schema(
-        required=["text"],
-        text=StringSchema("Text whose words should be counted"),
-    )
-)
-class WordCountTool(Tool):
-    @property
-    def name(self) -> str:
-        return "word_count"
-
-    @property
-    def description(self) -> str:
-        return "Count whitespace-separated words in text."
-
-    @property
-    def read_only(self) -> bool:
-        return True
-
-    async def execute(self, text: str, **_: Any) -> str:
-        return str(len(text.split()))
-```
-
-This demonstrates the contract. It does not need to be added to nanobot source.
-
-## 2. Why `description` is runtime logic
-
-The Provider sees the function schema generated by `Tool.to_schema()`. The model mainly uses:
-
-- name to identify the broad capability;
-- description to decide when to use it;
-- parameter descriptions to understand each field.
-
-An ambiguous schema produces bad arguments even when the Python implementation is perfect. Describe purpose and boundaries rather than internal implementation.
-
-## 3. Argument conversion and validation order
-
-`ToolRegistry.execute()`:
-
-1. locates the Tool by name;
-2. converts safely coercible strings to integer, number, or boolean;
-3. calls `validate_params()`;
-4. returns an explicit error after validation failure;
-5. calls `execute()` only after validation succeeds.
-
-Tool's JSON Schema validator supports common types, required fields, enums, min/max, string lengths, arrays, and nested objects. A Tool can still override `validate_params()` for business rules.
-
-> [!note] Schema validation is not business authorization
-> Proving that `"path"` is a string says nothing about whether the caller may access that path. Filesystem access still requires workspace policy.
-
-## 4. Built-in Tool discovery
-
-`ToolLoader.discover()` scans `nanobot.agent.tools` with `pkgutil.iter_modules()`:
-
-- skips infrastructure modules such as `base`, `schema`, `registry`, `loader`, and `mcp`;
-- imports other public modules;
-- finds concrete, nonabstract, nonprivate `Tool` subclasses;
-- skips `_plugin_discoverable=False`;
-- sorts by class name.
-
-A normal built-in Tool can therefore live in a scanned module without a manual import/register call in `AgentLoop`. A special Tool referenced directly by AgentLoop can disable discovery like `MyTool` and register manually, but that is not the default extension path.
-
-## 5. External Tool plugin
-
-An independent Python package can expose an entry point without modifying nanobot:
-
-```toml
-[project.entry-points."nanobot.tools"]
-word-count = "my_nanobot_tools:WordCountTool"
-```
-
-`ToolLoader._discover_plugins()` loads classes from the `nanobot.tools` group.
-
-Name-conflict rules:
-
-- built-in Tools load first;
-- a plugin whose `tool.name` conflicts with a built-in Tool is skipped;
-- other collisions log a warning, and a later registration may replace an earlier one.
-
-Do not use replacement behavior as monkey-patching. Choose a unique, stable Tool name.
-
-## 6. ToolContext and lifecycle
-
-A Tool can integrate through class methods:
-
-```python
-@classmethod
-def enabled(cls, ctx: ToolContext) -> bool:
-    ...
-
-@classmethod
-def create(cls, ctx: ToolContext) -> Tool:
-    ...
-```
-
-`ToolContext` can provide:
-
-- Tools configuration;
-- workspace;
-- MessageBus;
-- Subagent manager;
-- Cron service;
-- file-state store;
-- Provider snapshot loader;
-- image-generation Provider configuration;
-- timezone;
-- RuntimeEventBus and other extension context.
-
-Read only the fields the Tool needs. A pure-function Tool should not depend on the entire runtime.
-
-## 7. Scope
-
-`_scopes` determines which registries contain the Tool:
-
-- `core`
-- `subagent`
-- `memory`
-
-The base default is only `{"core"}`. A Tool available to the parent Agent may be inappropriate for a Dream/Memory runner or Subagent.
-
-Before adding Subagent scope, check:
-
-- whether it changes the parent Session;
-- whether it needs the parent MessageBus;
-- whether it depends on state available only in the main loop;
-- whether workspace permissions remain correct.
-
-Implementation and test:
-
-- `nanobot/agent/tools/loader.py::ToolLoader.load`
-- `tests/agent/test_tool_loader_scopes.py`
-
-## 8. Configuration integration
-
-Built-in Tools commonly use:
-
-- `config_key`;
-- `config_cls()`;
-- `enabled(ctx)`;
-- `create(ctx)`.
-
-For example, ExecTool uses `config_key="exec"`, defines its configuration type in `shell.py`, and lets `ToolsConfig` resolve the type through a delayed import.
-
-> [!warning] Entry-point discovery does not complete configuration integration
-> ToolLoader discovers and instantiates; it does not design a WebUI form, configuration migration, or documentation. An external plugin with custom configuration must verify the actual shape of `ToolsConfig` extra fields and parse them explicitly in `enabled/create`. A built-in Tool may also need a matching field under `ToolsConfig` in `nanobot/config/schema.py`.
-
-## 9. Concurrency properties
-
-Base values:
-
-- `read_only=False`
-- `exclusive=False`
-- `concurrency_safe = read_only and not exclusive`
-
-Set `read_only=True` or override concurrency only when concurrent execution cannot compete for shared state. A read-only network request may still share a rate limit, non-thread-safe client, or global cursor.
-
-## 10. Security and result contract
-
-At minimum, consider:
-
-- paths: reuse `resolve_workspace_path()`;
-- URLs: reuse `validate_url_target()`;
-- secrets: never put keys in schemas, results, or logs;
-- timeout: bound external I/O;
-- cancellation: release files, clients, and processes;
-- output: bound size so one result cannot fill context;
-- errors: give the model actionable information without suggesting policy bypass;
-- side effects: describe behavior clearly and require explicit confirmation when appropriate.
-
-## 11. Minimum test set
-
-1. Correct schema.
-2. Expected result for valid arguments.
-3. Missing, wrong-type, and boundary values.
-4. `enabled/create` with a real configuration object.
-5. ToolLoader discovery and correct scope.
-6. Filesystem/network security boundaries.
-7. Cancellation, timeout, and resource cleanup.
-8. Oversized result or external failure.
-
-Test references:
-
-- `tests/tools/test_tool_loader.py`
-- `tests/agent/test_tool_loader_entrypoints.py`
-- `tests/agent/test_tool_loader_scopes.py`
-- `tests/tools/test_tool_registry.py`
-- matching `tests/tools/test_*.py` for a similar Tool
-
-## 12. Minimum modification scope
-
-### Built-in Tool
-
-- `nanobot/agent/tools/<name>.py`
-- `nanobot/config/schema.py` only for first-class configuration
-- `tests/tools/test_<name>.py`
-- user configuration documentation only when user-configurable
-
-### External plugin
-
-- independent package;
-- entry point;
-- plugin-owned tests/readme;
-- no AgentLoop change.
-
-## Self-check
-
-1. Does `async def` mean a Tool can run concurrently?
-2. Why can a parameter schema not replace path authorization?
-3. How do built-in and entry-point registration paths differ?
-4. If a Skill already solves the workflow, why should you not add a Tool immediately?
-
-Next: [[examples/nanobot/07-extension-development/02-add-a-skill|Add a Skill]]
+- [nanobot/agent/tools/base.py::Tool](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/base.py#L159)
+- [nanobot/agent/tools/loader.py::ToolLoader.load](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/loader.py#L92)
+- [nanobot/agent/tools/registry.py::ToolRegistry](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/registry.py#L19)
+- [tests/agent/test_tool_loader_entrypoints.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/agent/test_tool_loader_entrypoints.py)

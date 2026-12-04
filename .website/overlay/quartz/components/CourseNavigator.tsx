@@ -115,8 +115,12 @@ function renderTreeEntries(
   return entries.map((entry) => {
     if (entry.kind === "file") {
       return (
-        <li class="aae-course-nav__page">
-          <a href={resolveRelative(sourceSlug, entry.file.slug!)} aria-current={entry.file.slug === currentSlug ? "page" : undefined}>
+        <li class="aae-course-nav__page" data-nav-searchable>
+          <a
+            href={resolveRelative(sourceSlug, entry.file.slug!)}
+            aria-current={entry.file.slug === currentSlug ? "page" : undefined}
+            data-aae-lesson-link={entry.file.slug}
+          >
             <span aria-hidden="true" class="aae-course-nav__page-mark" />
             <span>{courseIndexName(entry.file) ? sectionIndex : displayTitle(entry.file)}</span>
           </a>
@@ -148,6 +152,7 @@ const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzCom
   const directory = currentSegments[0] === "examples" && currentSegments.length >= 3
     ? {
         root: currentSegments.slice(0, 2).join("/"),
+        projectId: currentSegments[1],
         kind: "example",
         aria: copy.navigator.exampleAria,
         heading: copy.navigator.exampleHeading,
@@ -159,6 +164,7 @@ const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzCom
     : currentSegments[0] === "landmarks"
       ? {
           root: "landmarks",
+          projectId: undefined,
           kind: "landmark",
           aria: copy.navigator.landmarkAria,
           heading: copy.navigator.landmarkHeading,
@@ -177,14 +183,35 @@ const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzCom
       "{pages}",
       String(tree.count + (directory.includeOverviewInCount ? 1 : 0)),
     )
+    const siblingProjects = directory.kind === "example"
+      ? copy.projects
+          .map((proj) => {
+            const match = allFiles.find((f) => normalizedRelativePath(f) === `examples/${proj.id}/index.md`)
+            return match?.slug ? { id: proj.id, title: proj.id === "agentforge" ? "AgentForge" : proj.id === "hello-agents" ? "Hello-Agents" : "nanobot", slug: match.slug } : null
+          })
+          .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      : []
+
     return (
-      <nav id="aae-course-nav" class="aae-course-nav" aria-label={directory.aria} data-nav-kind={directory.kind} data-nav-project={directory.kind === "example" ? directory.root.split("/").at(-1) : undefined}>
+      <nav id="aae-course-nav" class="aae-course-nav" aria-label={directory.aria} data-nav-kind={directory.kind} data-nav-project={directory.projectId}>
         <button class="aae-course-nav__scrim" type="button" data-aae-action="close-courses" aria-label={directory.close} tabIndex={-1} />
         <div class="aae-course-nav__panel" data-aae-course-panel tabIndex={-1}>
           <div class="aae-course-nav__heading">
             <div><span>{directory.heading}</span><strong>{summary}</strong></div>
             <button type="button" data-aae-action="close-courses" aria-label={directory.close}><span aria-hidden="true">×</span></button>
           </div>
+          {siblingProjects.length > 1 && (
+            <div class="aae-course-nav__switcher" aria-label={copy.navigator.exampleSwitch}>
+              {siblingProjects.map((proj) => (
+                <a
+                  href={resolveRelative(fileData.slug!, proj.slug)}
+                  class={proj.id === directory.projectId ? "is-active" : undefined}
+                >
+                  {proj.title}
+                </a>
+              ))}
+            </div>
+          )}
           <div class="aae-course-nav__stages">
             <h2 class="aae-course-nav__catalog-label">{displayTitle(overview)}</h2>
             <div class="aae-course-nav__project">
@@ -242,6 +269,15 @@ const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzCom
           <div><span>{copy.navigator.heading}</span><strong>{headingSummary}</strong></div>
           <button type="button" data-aae-action="close-courses" aria-label={copy.navigator.close}><span aria-hidden="true">×</span></button>
         </div>
+        <div class="aae-course-nav__filter">
+          <input
+            type="search"
+            data-aae-nav-filter
+            placeholder={copy.navigator.filterPlaceholder}
+            aria-label={copy.navigator.filterAria}
+            autoComplete="off"
+          />
+        </div>
         <div class="aae-course-nav__stages">
           <section class="aae-course-nav__tracks" aria-labelledby="aae-course-nav-tracks">
             <h2 id="aae-course-nav-tracks">{copy.navigator.tracks}</h2>
@@ -257,7 +293,11 @@ const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzCom
                       const courseTrack = course.tracks[track.id]!
                       return (
                         <li>
-                          <a href={resolveRelative(fileData.slug!, course.file.slug!)} aria-current={course.name === activeCourse ? "page" : undefined}>
+                          <a
+                            href={resolveRelative(fileData.slug!, course.file.slug!)}
+                            aria-current={course.name === activeCourse ? "page" : undefined}
+                            data-aae-course-link={course.id}
+                          >
                             <strong>{course.title}</strong><span data-track-kind={courseTrack.kind}>{copy.trackKinds[courseTrack.kind]}</span>
                           </a>
                         </li>
@@ -278,9 +318,13 @@ const CourseNavigator: QuartzComponent = ({ cfg, fileData, allFiles }: QuartzCom
                   {domainCourses.map((course) => {
                     const active = course.name === activeCourse
                     return (
-                      <li class={active ? "is-active" : undefined}>
+                      <li class={active ? "is-active" : undefined} data-nav-course-item={course.id}>
                         <details class="aae-course-nav__course" open={active} data-nav-course={course.name}>
-                          <summary><span class="aae-course-nav__chevron" aria-hidden="true" /><span class="aae-course-nav__course-number">{formatCatalogOrder(course.catalogOrder)}</span><strong>{course.title}</strong></summary>
+                          <summary>
+                            <span class="aae-course-nav__chevron" aria-hidden="true" />
+                            <span class="aae-course-nav__course-number">{formatCatalogOrder(course.catalogOrder)}</span>
+                            <strong data-aae-course-title={course.id}>{course.title}</strong>
+                          </summary>
                           <div class="aae-course-nav__course-content">
                             <a class="aae-course-nav__overview" href={resolveRelative(fileData.slug!, course.file.slug!)} aria-current={course.file.slug === fileData.slug ? "page" : undefined}>
                               <span aria-hidden="true">↳</span><strong>{copy.navigator.overview}</strong>

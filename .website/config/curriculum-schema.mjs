@@ -1,0 +1,122 @@
+export const V3_DOMAINS = Object.freeze([
+  {
+    id: "foundations",
+    zh: "工程与模型底座",
+    zhDesc: "面向软件工程师补齐 Python 异步工程、数据契约、系统工具链、数学直觉与 Transformer 推理物理底座。",
+    en: "Engineering & Model Foundations",
+    enDesc: "Build production Python async fluency, data contracts, systems tooling, quantitative intuition, and Transformer inference physics.",
+  },
+  {
+    id: "llm-and-context",
+    zh: "模型、提示、上下文与记忆",
+    zhDesc: "掌握推理模型与选型、结构化提示、GSSC 与 KV-Cache 上下文工程、多供应商 API 集成及分层 Agent 记忆系统。",
+    en: "Models, Prompting, Context & Memory",
+    enDesc: "Master reasoning models, structured prompting, GSSC and KV-cache context engineering, multi-provider APIs, and tiered agent memory.",
+  },
+  {
+    id: "rag-and-knowledge",
+    zh: "数据工程与现代 RAG",
+    zhDesc: "打通多模态文档解析、上下文切分与混合向量检索、重排引用、Agentic RAG 与 GraphRAG 完整闭环。",
+    en: "Data Engineering & Modern RAG",
+    enDesc: "Build layout-aware document pipelines, contextual chunking, hybrid retrieval, reranking, grounded citations, Agentic RAG, and GraphRAG.",
+  },
+  {
+    id: "agent-architecture",
+    zh: "Agent 运行时与开放协议",
+    zhDesc: "深入 ACI 工具设计、确定性 Harness 状态机、工作流编排，以及 MCP 2026、Agent Skills、A2A 与 AG-UI 协议栈。",
+    en: "Agent Runtime & Open Protocols",
+    enDesc: "Engineer ACI tool contracts, deterministic agent harnesses, durable workflows, and the MCP 2026, Agent Skills, A2A, and AG-UI protocol stack.",
+  },
+  {
+    id: "embodied-and-coding-agents",
+    zh: "编码、沙箱与多模态 Agent",
+    zhDesc: "构建 Coding Agent 仓库感知与测试闭环、浏览器与桌面 Computer Use 沙箱，以及低延迟实时语音多模态 Agent。",
+    en: "Coding, Sandboxes & Multimodal Agents",
+    enDesc: "Ship coding-agent harnesses with test loops, browser and desktop sandboxes, and interruptible real-time multimodal voice agents.",
+  },
+  {
+    id: "evaluation-and-ops",
+    zh: "评测、数据飞轮与 LLMOps",
+    zhDesc: "建立 Pass@k/Pass^k 评测、防污染 Benchmark、合成数据飞轮、OTel GenAI 追踪与可回滚发布治理。",
+    en: "Evaluation, Data Flywheels & LLMOps",
+    enDesc: "Establish Pass@k/Pass^k evals, contamination-resistant benchmarks, synthetic data flywheels, OTel GenAI tracing, and rollback-safe LLMOps.",
+  },
+  {
+    id: "frameworks-and-adaptation",
+    zh: "框架选型、微调与推理引擎",
+    zhDesc: "横向对比主流 2026 Agent SDK、掌握 SFT/DPO/GRPO Agentic RL 微调，以及 vLLM/SGLang 推理与受约束解码。",
+    en: "Frameworks, Post-Training & Inference",
+    enDesc: "Compare 2026 agent SDKs objectively, train agents with SFT/DPO/GRPO RLVR, and run vLLM/SGLang serving with constrained decoding.",
+  },
+  {
+    id: "safety-and-governance",
+    zh: "安全、隐私与工程治理",
+    zhDesc: "以 OWASP Agentic Top 10 为蓝本落实纵深防御、红队演练、隐私最小化与企业级 AI 治理合规。",
+    en: "Safety, Privacy & Governance",
+    enDesc: "Implement defense-in-depth for OWASP Agentic Top 10, red-teaming, privacy engineering, and enterprise AI governance.",
+  },
+])
+
+export const V3_ROLES = Object.freeze([
+  {
+    id: "agent_app",
+    zh: "Agent 应用与编码工程师",
+    zhDesc: "端到端交付有状态、可审批、可恢复的工具型与编码 Agent。",
+    en: "Agent Application & Coding Engineer",
+    enDesc: "Deliver stateful, approvable, recoverable tool-using and coding agents end to end.",
+  },
+  {
+    id: "rag",
+    zh: "RAG 与知识工程专家",
+    zhDesc: "构建具备多模态解析、权限隔离、精准引用与分层评测的现代 RAG 系统。",
+    en: "RAG & Knowledge Engineer",
+    enDesc: "Build multimodal, ACL-enforced, citation-grounded hybrid and agentic RAG systems.",
+  },
+  {
+    id: "agent_platform",
+    zh: "Agent 平台、安全与可靠性工程师",
+    zhDesc: "打造具备 OTel 追踪、发布门禁、评测闭环、安全沙箱与推理底座的运行平台。",
+    en: "Agent Platform, Safety & Reliability Engineer",
+    enDesc: "Build runtime platforms with OTel tracing, eval gates, sandboxes, inference serving, and security controls.",
+  },
+  {
+    id: "multimodal_realtime",
+    zh: "多模态与实时交互 Agent 工程师",
+    zhDesc: "构建可自然打断、低延迟、能调用工具的实时语音与视觉多模态 Agent。",
+    en: "Multimodal & Real-Time Agent Engineer",
+    enDesc: "Deliver low-latency, interruptible real-time voice and vision agents with tool execution.",
+  },
+])
+
+export const V3_EXAMPLE_PROJECTS = Object.freeze([
+  {
+    id: "agentforge",
+    badge: "FLAGSHIP · BUILD",
+    zhTitle: "AgentForge 端到端双模旗舰项目",
+    zhDesc: "6 大里程碑从零贯通：双模 LLM 客户端、HITL 审批与检查点、ACL 混合 RAG 与分层记忆、MCP 2026 服务、Coding Harness 与 OTel 评测。",
+    zhMeta: "6 里程碑 · 双模可运行 · 中英双语",
+    enTitle: "AgentForge End-to-End Dual-Mode Capstone",
+    enDesc: "Six progressive milestones from scratch: dual-mode LLM client, HITL checkpoints, ACL hybrid RAG & memory, MCP 2026 server, coding harness, and OTel evals.",
+    enMeta: "6 milestones · mock + live · bilingual",
+  },
+  {
+    id: "hello-agents",
+    badge: "STUDY · FRAMEWORK",
+    zhTitle: "Hello-Agents 架构剖析与伴学实验",
+    zhDesc: "围绕 Datawhale 开源经典《从零开始构建智能体》的原创工程导读：16 章路线映射、自建轻量框架、GSSC 上下文管道、Agentic-RL 与双模伴学实验。",
+    zhMeta: "6 篇导读 · 双模 GSSC 实验 · 中英双语",
+    enTitle: "Hello-Agents Architecture & Companion Lab",
+    enDesc: "Original architectural study guide to Datawhale's Hello-Agents: 16-chapter map, DIY framework anatomy, GSSC context pipeline, Agentic-RL, and dual-mode lab.",
+    enMeta: "6 guides · dual-mode GSSC lab · bilingual",
+  },
+  {
+    id: "nanobot",
+    badge: "SOURCE · RUNTIME",
+    zhTitle: "nanobot v0.3.5 源码学习库",
+    zhDesc: "基于真实开源 Agent 运行时源码：零密钥离线实验追踪一次 Turn、剖析 Session/Compaction/并发取消，并开发可安装的只读 Tool 插件。",
+    zhMeta: "6 步主线 · 60 篇源码解析 · 中英双语",
+    enTitle: "nanobot v0.3.5 Source-Learning Library",
+    enDesc: "Dissect a real open-source agent runtime: trace turns offline, analyze sessions, compaction, and async cancellation, and build a real tool plugin.",
+    enMeta: "6-step path · 60 source guides · bilingual",
+  },
+])

@@ -9,218 +9,79 @@ tags:
   - source-code-study
 lang: en
 translation_key: "examples/nanobot/index.md"
-translation_source_hash: 2072a23421faff5b26a6b42baefab6bfb1b77476cdc880b6a1d29cada2a8c01a
 translation_route: zh-CN/examples/nanobot
 translation_default_route: zh-CN/examples/nanobot
 site_page: example-library
+
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 5144d76b1687451166738653d3665a9d07886a23496bbed89061c4ebe246a307
 ---
 
-# nanobot source learning roadmap
+# Learn nanobot source: from one message to a maintainable extension
 
-This library is not meant to make you memorize the classes in nanobot. It is designed to help you build three practical abilities:
+Basic Python is enough to start. Run an experiment without credentials, observe how messages change, explain what happened using the real source, and finish an extension that nanobot can discover and invoke. React, MCP, deployment, and long-running work can wait.
 
-1. Trace a message from an entry point and explain how it becomes the final response.
-2. Observe sessions, context, tool calls, and runtime state well enough to diagnose common problems.
-3. Decide whether a new capability belongs in a Tool, Skill, MCP integration, Provider, Channel, or an external service, then implement the smallest appropriate extension.
+This library targets **nanobot v0.3.5**. Chinese is the authoritative edition; English follows the same scope, sequence, and completion criteria. The [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/00-version-and-verification|version and verification record]] stores release, commit, download checksums, and the limits of the checks actually performed. This supplemental project is outside formal course progress.
 
-> [!info] Source baseline
-> Every claim about nanobot's implementation is based on the v0.2.2 snapshot at `example/nanobot/code-EN`. The public website does not copy that source tree; implementation references point to the fixed upstream v0.2.2 revision. The repository's official documentation establishes public usage, while source code and tests establish actual behavior.
+## Start here
 
-> [!important] Translation authority
-> `learning-CN` is the authoritative edition. This English library mirrors its structure, facts, diagrams, and exercises instead of developing a separate curriculum.
+Read [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/01-prerequisites/01-python-and-asyncio-minimum|just enough asyncio]] and [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/01-prerequisites/02-llm-messages-streaming-and-tool-calling|messages and tool calling]], then install the pinned version using [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/02-runtime-and-source-map/00-index|environment setup]]. You can complete the entire core path without an API key.
 
-## Documentation-to-source convention
+1. **[[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/01-prerequisites/00-index|Learn the minimum prerequisites]].** Run the cancellation cleanup example. Move on when you can explain coroutine, Task, await, and cleanup after cancellation.
+2. **[[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/02-runtime-and-source-map/03-source-tree-and-reading-order|Build a source map]].** Run plain. Move on when you can identify the responsibilities of the entry point, Loop, Runner, Provider, Tool, and Session.
+3. **[[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/03-one-turn/00-index|Trace one turn]].** Run tool and invalid. Move on when you can diagram two model requests and the intervening tool result, and explain the call ID.
+4. **[[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/01-session-files-and-replay-boundaries|Separate history, context, and memory]].** Run session. Move on when you can compare disk records, replay history, and the actual model request, and explain their differences.
+5. **[[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/06-engineering-and-security/01-asyncio-concurrency-cancellation-and-cleanup|Debug cancellation and retries]].** Run cancel, retry, and stream. Move on when you can identify task ownership, cancellation propagation, cleanup points, and retry layers.
+6. **[[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/07-extension-development/01-add-a-tool|Build a read-only Tool]] and complete the [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/08-source-practice/05-build-a-read-only-tool-plugin|plugin lab]].** Finish the main path with passing evidence for schema, invalid inputs, discovery/registration, and real Runner execution.
 
-Except for prerequisites, pure navigation, and learning-method notes, every implementation-facing lesson identifies its “Corresponding source” near the beginning:
+Predict, run, then explain discrepancies. Reading a page is not a completion criterion. Use the [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/01-prerequisites/03-source-reading-and-debugging-minimum|source reading and debugging guide]] when you need debugger instructions.
 
-- nanobot implementation paths are relative to the current `example/nanobot/code-EN` source baseline; editable learning exercises under `example/nanobot/learning-EN/examples/` are marked from the vault root;
-- `file.py::Class.method` identifies the class or function to open directly;
-- a directory means that the subject spans a family of implementations sharing one contract;
-- source excerpts in the body are snapshots selected for explanation, so use the original file when studying every branch;
-- “Corresponding tests” verify implementation facts but do not imply that those tests are the only coverage.
-
-> [!warning] An excerpt is not a replacement implementation
-> Excerpts may omit branches, types, or logging unrelated to the concept being taught. Any omission is identified, and the excerpt must not replace the original file as the basis for a modification.
-
-## What this library is not
-
-It does not repeat the complete installation guide, Provider configuration tables, Channel integration catalog, SDK/API reference, or deployment manual. When those subjects matter, a lesson explains only what is needed to understand the source and links to nanobot's own documentation:
-
-- [nanobot documentation](<https://github.com/HKUDS/nanobot/blob/v0.2.2/docs/README.md>)
-- [Quick Start](<https://github.com/HKUDS/nanobot/blob/v0.2.2/docs/quick-start.md>)
-- [Concepts](<https://github.com/HKUDS/nanobot/blob/v0.2.2/docs/concepts.md>)
-- [Architecture](<https://github.com/HKUDS/nanobot/blob/v0.2.2/docs/architecture.md>)
-- [Troubleshooting](<https://github.com/HKUDS/nanobot/blob/v0.2.2/docs/troubleshooting.md>)
-
-## Recommended learning path
+## Architecture at a glance
 
 ```mermaid
-flowchart TD
-    A["Prerequisites: Python, asyncio, LLM messages, and tool calling"] --> B["Minimal runtime: connect DeepSeek and complete one request"]
-    B --> C["Project overview: entry points, core modules, and source map"]
-    C --> D["One turn: the AgentLoop state machine"]
-    D --> E["Model-tool loop: AgentRunner"]
-    E --> F["State and persistence: Session, Context, and Memory"]
-    F --> G["Runtime surfaces: CLI, Gateway, API, SDK, and WebUI"]
-    G --> H["Engineering and security: concurrency, cancellation, retries, Workspace, and SSRF"]
-    H --> I["Extensions: Tool, Skill, MCP, Provider, and Channel"]
-    I --> J["Progressive source exercises and review"]
+flowchart LR
+    Entry[CLI / SDK / API / Channel] --> Loop[AgentLoop: one turn]
+    Loop --> Context[ContextBuilder: assemble context]
+    Loop --> Runner[AgentRunner: model-tool loop]
+    Runner --> Provider[Provider: model protocol adapter]
+    Provider --> Runner
+    Runner --> Tools[ToolRegistry: validate and execute]
+    Tools --> Runner
+    Loop --> Session[Session: persist and replay]
+    Loop --> Output[Responses and runtime events]
 ```
 
-## Library navigation
+The diagram shows responsibilities. Gateway channels usually enter through MessageBus; `process_direct()` enters turn processing directly. Do not assume every entry uses a queue. One turn can make several model requests, or end early through a command.
 
-| Stage | Entry | Core question |
-|---|---|---|
-| 1 | [[examples/nanobot/01-prerequisites/00-index\|Prerequisites]] | How much Python, asyncio, LLM messaging, and debugging do you need? |
-| 2 | [[examples/nanobot/02-runtime-and-source-map/00-index\|Runtime and source map]] | How do you complete a first request with isolated configuration, and where does the project begin? |
-| 3 | [[examples/nanobot/03-one-turn/00-index\|One turn (main Agent architecture)]] | How does a message pass through the Loop, Runner, Provider, Tool, persistence, and response stages? |
-| 4 | [[examples/nanobot/04-state-and-long-running-work/00-index\|State and long-running work]] | How do Session, compaction, Memory, Dream, Goal, Cron, and Subagent cooperate? |
-| 5 | [[examples/nanobot/05-runtime-surfaces/00-index\|Runtime surfaces]] | How do Channel, Gateway, API, SDK, WebSocket, and WebUI reuse the core? |
-| 6 | [[examples/nanobot/06-engineering-and-security/00-index\|Engineering and security]] | Where are the concurrency, cancellation, error, consistency, observability, and security boundaries? |
-| 7 | [[examples/nanobot/07-extension-development/00-index\|Extension development]] | Should a capability be a Tool, Skill, MCP integration, Provider, Channel, or runtime-surface feature? |
-| 8 | [[examples/nanobot/08-source-practice/00-index\|Source practice]] | How do observation, breakpoints, tests, and isolated examples turn understanding into working skill? |
-| As needed | [[examples/nanobot/90-quick-reference/00-index\|Quick reference]] | How do you quickly locate terminology, source, tests, configuration, events, and troubleshooting entry points? |
+## Choose deeper material when you need it
 
-Editable examples live under `example/nanobot/learning-EN/examples/`. They are kept separate from the reading path so that learning exercises never modify the `code-EN` source snapshot directly.
+- Explain remembering and forgetting: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/00-index|state, compaction, Memory, and Dream]].
+- Run background work or delegate: Goal, Cron, Heartbeat, and Subagent in the same section; first understand their separate triggers and lifecycles.
+- Connect a chat platform, HTTP client, or browser: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/05-runtime-surfaces/00-index|runtime surfaces]]. Frontend development is not a prerequisite for understanding the core.
+- Change source reliably: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/06-engineering-and-security/00-index|engineering, security, and packaging]] and [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/07-extension-development/00-index|extension choices]].
+- Look up a field or failure: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/90-quick-reference/00-index|quick reference]].
+- Check your understanding: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/08-source-practice/00-index|progressive exercises]], including offline work, optional live API observations, and a capstone design review.
 
-> [!note] Bilingual boundary
-> Chinese is completed and confirmed first, then English mirrors it lesson by lesson. Website publishing verifies the one-to-one mapping and Chinese-source hash, and stops when an English page is missing or stale.
+## Evidence and conventions
 
-### Stage 1: Run and observe first
+Implementation claims follow the pinned commit. Each technical page links to relevant definitions and tests. General principles are identified as independent of nanobot. A design interpretation explains the implementation without claiming to state the maintainers' intent. Unconfirmed claims and unrun experiments are recorded explicitly; expected output is not reported as observed output.
 
-Start with the [[examples/nanobot/01-prerequisites/00-index|prerequisite map]], then continue to Runtime and Source Map. At this stage, you only need to:
+The maintained sources are `content/example-projects/zh-CN/nanobot/` and `en/nanobot/`. The site uses `examples/nanobot/` routes; Obsidian links point to real vault paths. Clone upstream into your own learning directory; teaching code lives in this library's `examples/`, and the website does not publish a source mirror. Commands primarily target PowerShell 7; Python experiments also work on Linux/macOS.
 
-- run Python commands;
-- understand basic classes, functions, and `async def`;
-- recognize `messages`, streaming, and tool calls in an LLM API;
-- complete one real request using a DeepSeek key.
+## Teaching resources
 
-You do not need React, MCP, advanced concurrency, or production deployment yet.
+Download into one examples folder: [offline experiments](examples/offline_lab.py), [Skill comparisons](examples/skill_lab.py), [regression checks](examples/test_offline_lab.py), and [version lock](examples/version-lock.json). The advanced plugin needs its complete directory, so cloning the learning repository is recommended. Preview its [package definition](examples/text-stats-tool-plugin/pyproject.toml), [implementation](examples/text-stats-tool-plugin/nanobot_text_stats/tool.py), [contract tests](examples/text-stats-tool-plugin/tests/test_tool.py), and [Runner round trip](examples/plugin_roundtrip.py).
 
-### Stage 2: Understand one turn end to end (the main Agent architecture)
+The [isolated upstream-test runner](examples/verify_upstream.py) supports core and boundaries groups. Maintainers also use .website's check:nanobot for bilingual content, resource parity, and pinned source references.
 
-The central question is:
+## Source check
 
-> After a user message enters nanobot, which states, objects, and asynchronous boundaries does it pass through?
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-This stage centers on the following source files:
-
-| Responsibility | Primary source |
-|---|---|
-| Inbound and outbound messages | `nanobot/bus/events.py` |
-| Message queues | `nanobot/bus/queue.py` |
-| Turn lifecycle | `nanobot/agent/loop.py` |
-| Model-tool loop | `nanobot/agent/runner.py` |
-| Context construction | `nanobot/agent/context.py` |
-| Provider contract | `nanobot/providers/base.py` |
-| Tool registration and execution | `nanobot/agent/tools/registry.py` |
-| Session persistence | `nanobot/session/manager.py` |
-
-### Stage 3: Understand state and runtime surfaces
-
-Once the core turn is clear, learn:
-
-- why Session, Memory, and model context are different concepts;
-- why MessageBus and RuntimeEventBus solve different problems;
-- how CLI, API, SDK, Channel, and WebUI reuse the core runtime in different ways;
-- where Cron, Goal, Continuation, and Subagent sit in the system.
-
-### Stage 4: Debug and extend
-
-Finish with concurrency, cancellation, error recovery, security boundaries, and extension development. The recommended order is:
-
-1. Tool;
-2. Skill;
-3. MCP;
-4. Provider;
-5. Channel;
-6. API, SDK, or WebUI.
-
-## Three optional tracks
-
-### Track A: Agent development fundamentals
-
-For readers who have not yet built an agent independently.
-
-Recommended order:
-
-1. Prerequisites;
-2. Minimal runtime;
-3. Project overview;
-4. One turn;
-5. Session and context;
-6. Tool extension;
-7. The first four practice tasks.
-
-### Track B: Source debugging
-
-For readers who can already call an LLM API and want to diagnose nanobot problems.
-
-Recommended order:
-
-1. Entry points and source map;
-2. AgentLoop state machine;
-3. AgentRunner;
-4. Runtime events;
-5. Exceptions, timeouts, cancellation, and retries;
-6. Session persistence;
-7. Tests and troubleshooting.
-
-### Track C: Extension development
-
-For readers who understand the core turn and want to add capabilities.
-
-Recommended order:
-
-1. The responsibility boundary between AgentLoop and AgentRunner;
-2. The differences among Tool, Skill, and MCP;
-3. Engineering and security boundaries;
-4. The relevant extension lesson;
-5. The matching practice task.
-
-## How to read each lesson
-
-Each core lesson tries to answer the same set of questions:
-
-- **Learning objectives**: What should you be able to explain or do afterward?
-- **Prerequisites**: What do you need to know, and to what depth?
-- **Corresponding source**: Which files, classes, and functions should remain open while reading?
-- **Initial intuition**: What simple model makes the problem easier to grasp?
-- **Source facts**: What does the current code actually do?
-- **Call chain and state changes**: Which steps does the data pass through?
-- **Source and test locations**: Where can you verify the claim?
-- **Observation or verification**: How can you see the behavior yourself?
-- **Boundaries and pitfalls**: Which conclusions should not be generalized?
-
-## Evidence rules
-
-Statements in this library fall into five categories:
-
-| Label | Meaning |
-|---|---|
-| Source fact | Directly provable from the current `code-EN` source or tests |
-| Official documentation fact | Explicitly stated by the repository's current documentation |
-| General agent knowledge | A concept that does not depend on nanobot |
-| Design interpretation | An explanation inferred from the implementation, not presented as maintainer intent |
-| To be confirmed | The available material is insufficient for a definite conclusion |
-
-> [!warning] Do not infer behavior from names
-> A class name, configuration field, or document title is only a clue. Verify callers, state transitions, and tests before treating it as a fact.
-
-## Completion criteria
-
-After completing the core path, you should be able to:
-
-- draw a sequence diagram for both a normal turn and a tool-call turn;
-- explain the responsibility split between `AgentLoop` and `AgentRunner`;
-- distinguish message queues, runtime events, Session, Memory, and model context;
-- trace a CLI, API, or SDK entry point to `process_direct()` or the message bus;
-- locate model selection, Provider construction, and fallback logic;
-- locate Tool schema validation, execution, and result reinsertion;
-- explain why turns are serialized within one session but can run concurrently across sessions;
-- verify your reasoning with a minimal test or breakpoint;
-- decide whether an extension belongs in the core, a Tool, Skill, MCP integration, Provider, or Channel.
-
-## Next step
-
-Open the [[examples/nanobot/01-prerequisites/00-index|prerequisite map]] and identify the foundations you still need.
+- [docs/architecture.md](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/docs/architecture.md)
+- [nanobot/agent/loop.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py)
+- [LICENSE](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/LICENSE)

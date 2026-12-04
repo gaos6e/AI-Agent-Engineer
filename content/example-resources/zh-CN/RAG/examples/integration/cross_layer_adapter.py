@@ -70,9 +70,9 @@ def _load_module(name: str, path: Path) -> Any:
 
 
 DOCS_ROOT = Path(__file__).resolve().parents[3]
-PARSER_PATH = DOCS_ROOT / "文档解析" / "examples" / "inspect_documents.py"
-KB_PATH = DOCS_ROOT / "知识库构建" / "examples" / "knowledge_store.py"
-CHUNK_PATH = DOCS_ROOT / "Chunking策略" / "examples" / "chunking_lab.py"
+PARSER_PATH = DOCS_ROOT / "数据工程与文档解析" / "examples" / "document_parsing" / "inspect_documents.py"
+KB_PATH = DOCS_ROOT / "知识库与向量检索" / "examples" / "knowledge_store" / "knowledge_store.py"
+CHUNK_PATH = DOCS_ROOT / "知识库与向量检索" / "examples" / "chunking" / "chunking_lab.py"
 PROVENANCE_PATH = (
     DOCS_ROOT / "RAG" / "examples" / "provenance" / "offline_provenance_pipeline.py"
 )

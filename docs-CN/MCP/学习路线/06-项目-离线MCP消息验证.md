@@ -5,9 +5,14 @@ aliases:
   - MCP 教学协议验证器
 tags:
   - MCP
-  - 项目
-source_checked: 2026-07-21
-execution_verified: 2026-07-21
+  - project
+  - testing
+difficulty: intermediate
+estimated_minutes: 90
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 lang: zh-CN
 translation_key: MCP/学习路线/06-项目-离线MCP消息验证.md
 translation_route: en/mcp/learning-path/06-project-offline-mcp-message-validation
@@ -16,64 +21,76 @@ translation_default_route: zh-CN/MCP/学习路线/06-项目-离线MCP消息验�
 
 # 项目：离线 MCP 消息验证
 
-## 项目目标
+> [!abstract] 核心心智模型
+> - **把协议规则变成可执行回归门禁**：不依赖网络、密钥或外部 SDK，仅用 Python 3 标准库即可对 JSON-RPC 信封、握手状态机、双向能力门禁、工具/资源契约与撤销失效执行 54 个正负场景与 108 项确定性回归测试。
+> - **明确版本与契约边界**：本项目实现的是 **`2025-11-25` 有状态兼容子集**（`offline-mcp-teaching-profile-v2`），用于夯实协议状态机功底与守护存量兼容；文末清晰给出向 **`2026-07-28` 无状态核心与正式扩展** 演进的验证器改造清单。
+> - **Wire 报文与控制面快照严格分离**：测试 Fixture 中的 `transport_context` 与 `authorization_revision` 模拟上游 HTTP/OAuth 验签后的可信身份快照，绝不能复制进真实 MCP JSON-RPC 消息体。
 
-不用网络、真实 server、SDK 或 API key，完成一个可重复的 MCP 教学验证项目。它把本路线中的关键规则变成数据驱动检查：
+## 问题与直觉：为什么需要一个“零网络”的协议状态机验证器？
 
-- 严格 JSON 与 JSON-RPC envelope；
-- initialize 状态机和双向 request ID；
-- client/server capability 方向与 sub-capability；
-- tool 输入、结构化输出和两类错误；
-- Resources 的五个稳定方法、分页、内容与订阅状态；
-- HTTP token audience/resource、tenant、scope 与授权修订绑定；
-- roots、sampling、elicitation 与实验性 Tasks 的关键边界；
-- 正向、负向与回归测试。
+很多团队写完 MCP Server 后，测试方式就是打开 IDE 手动点两下“能跑通就行”。这种测试一遇到重构或 SDK 升级就会全面失守：方向反了的反向请求（`client_to_server` 发 `roots/list`）、缺失子能力（未声明 `sampling.tools` 却带工具采样）、重复未结清 Request ID、或者权限撤销后仍继续投递的资源更新通知，全部会被放进生产环境。
 
-> [!warning] 能力边界
-> 这是课程定义的 `offline-mcp-teaching-profile-v2`，不是 MCP 官方 conformance suite。它只实现 `2025-11-25` 稳定规范中课程使用的方法与 schema 子集，并在未知字段、URI、Base64 和 64 KiB 内容预算等位置故意加严。它不实现 Draft 候选协议。真实实现应优先使用官方 SDK，并针对双方版本做传输、互操作与安全测试。
+本实战项目把最核心的协议不变量抽离成纯确定性的离线状态机与数据驱动 Fixture，让你在 0.2 秒内跑完 54 个典型正负案例（16 个正向通过、38 个负向按预期拒绝）和 108 个单元测试，亲眼看清每一条协议边界是如何“失败关闭（Fail-Closed）”的。
 
-> [!important] Wire 与控制面分离
-> Fixture 的 `transport_context_defaults`、step 级 `transport_context`、`authorization_revision` 与 `control_event` 都是**课程控制面元数据**，不是 MCP JSON-RPC 字段。它们模拟 HTTP 层在验签、token introspection 与访问策略之后得到的可信身份快照；不得复制进真实 MCP message。
+> [!warning] 能力边界与版本声明
+> 1. **教学子集，非官方 Conformance Suite**：本验证器（`offline-mcp-teaching-profile-v2`）刻意在重复 Key、未知字段、URI/Base64 校验和 64 KiB 载荷预算上比通用 JSON-RPC 更严格，只覆盖 `2025-11-25` 课程子集。
+> 2. **Wire 与控制面隔离**：`transport_context`、`authorization_revision` 和 `control_event` 仅是测试框架的控制面元数据，模拟上游 HTTP 网关完成 JWT 验签后的结果，不是 MCP 报文规范字段。
+> 3. **真实 HTTP 边界在下一实战**：本项目不含网络传输、SSE framing 或真实 401/403 响应——这些由 [[MCP/学习路线/08-项目-Loopback-Streamable-HTTP与OAuth资源边界|第 08 课 Loopback Streamable HTTP 项目]] 独立补齐。
 
-> [!tip] 下一层可执行证据
-> 完成本项目后运行 [[MCP/学习路线/08-项目-Loopback-Streamable-HTTP与OAuth资源边界|Loopback Streamable HTTP 与 OAuth 资源边界项目]]。它不修改或复用本验证器的 `transport_context` fixture，而是在独立 endpoint 上真实验证 HTTP header/status、JSON/SSE、session、PRM 文档/challenge 形状和离线 token policy。其 HTTP resource 不宣称 RFC 9728 合规；两个项目分别覆盖 message contract 与 transport/resource boundary。
+## 架构与验证流水线
 
-## 项目文件
+```mermaid
+flowchart LR
+    F["mcp-cases.json (54 正负场景)"] --> J["1. 严格 JSON 解码 (<=2MB / 深度<=64 / 拒重复 Key 与 NaN)"]
+    J --> E["2. JSON-RPC 信封校验 (方向 + ID 类型/值关联)"]
+    E --> SM["3. 2025-11-25 初始化状态机 (new -> init_resp -> initialized -> ready)"]
+    SM --> CAP["4. 双向 Capability & Sub-Capability 门禁"]
+    CAP --> AUTH["5. Wire 外授权快照 (aud/resource/tenant/scope/revision)"]
+    AUTH --> CON["6. Tool/Resource/Root/Sampling/Elicitation/Tasks 契约校验"]
+    CON --> OUT["汇总报告: 16 passed + 38 expected_failures = ok"]
+```
+
+### 核心项目文件
 
 | 文件 | 作用 |
 | --- | --- |
-| [validate_mcp_messages.py](MCP/examples/validate_mcp_messages.py) | 状态机、capability gate、schema 子集与命令行入口 |
-| [mcp-cases.json](MCP/examples/mcp-cases.json) | 54 个数据驱动正/负场景 |
-| [test_validate_mcp_messages.py](MCP/examples/test_validate_mcp_messages.py) | 108 个自动化回归测试 |
+| [[MCP/examples/validate_mcp_messages.py\|validate_mcp_messages.py]] | 严格 JSON 解码器、初始化状态机、双向 Capability 门禁、资源/工具契约与 CLI 入口 |
+| [[MCP/examples/mcp-cases.json\|mcp-cases.json]] | 54 个覆盖正负边界的数据驱动场景（无网络地址与真实密钥） |
+| [[MCP/examples/test_validate_mcp_messages.py\|test_validate_mcp_messages.py]] | 108 个单元测试与数据驱动回归用例 |
 
-项目只使用 Python 3 标准库。Fixture 不含网络地址（文档保留域 `example.com` 除外）、真实用户数据或凭据。
+## 运行与验收（Bash & PowerShell）
 
-## 运行环境
+以下命令均从仓库根目录出发，指向真实示例目录 `content/example-resources/zh-CN/MCP`：
 
-本库已在 Windows 11、PowerShell 7、Python 3.11 下验证。从仓库根目录进入 MCP：
+**Bash (macOS / Linux)**
 
-```powershell
-Set-Location ".\docs\MCP" # 进入项目目录，使示例和 fixture 的相对路径保持正确
+```bash
+cd "content/example-resources/zh-CN/MCP"
+python3 -B examples/validate_mcp_messages.py
+python3 -B examples/test_validate_mcp_messages.py
+python3 -B -O examples/test_validate_mcp_messages.py
+python3 -B -W error examples/test_validate_mcp_messages.py
+python3 -B -O -W error examples/test_validate_mcp_messages.py
 ```
 
-运行 54 个数据场景：
+**PowerShell (Windows)**
 
 ```powershell
-python -B .\examples\validate_mcp_messages.py # 运行严格 JSON fixture 验证；-B 避免生成本机缓存文件
+Push-Location -LiteralPath "content/example-resources/zh-CN/MCP"
+python -B .\examples\validate_mcp_messages.py
+python -B .\examples\test_validate_mcp_messages.py
+python -B -O .\examples\test_validate_mcp_messages.py
+python -B -W error .\examples\test_validate_mcp_messages.py
+python -B -O -W error .\examples\test_validate_mcp_messages.py
+Pop-Location
 ```
 
-运行测试：
+> [!tip] 为什么要分别用 `-B`、`-O`、`-W error` 运行？
+> - `-B`：禁止写入 `__pycache__`，保持工作区洁净；
+> - `-O`：启用优化模式剥离所有裸 `assert`——如果测试在 `-O` 下失败，说明代码错误地用 `assert` 承担了生产安全门禁（生产校验必须抛显式异常！）；
+> - `-W error`：把任何 Python 警告提升为硬失败，提前暴露废弃 API 或资源泄漏。
 
-```powershell
-python -B .\examples\test_validate_mcp_messages.py # 普通模式运行单元与数据驱动回归测试
-python -B -O .\examples\test_validate_mcp_messages.py # 检查安全逻辑没有错误依赖可移除的 bare assert
-python -B -W error .\examples\test_validate_mcp_messages.py # 将任何 Python 警告转为失败
-python -B -O -W error .\examples\test_validate_mcp_messages.py # 同时覆盖优化与严格警告两个运行条件
-```
-
-`-B` 防止生成 `__pycache__`；`-W error` 把警告当失败；`-O` 再跑一次，证明验证器没有把安全检查错误地写成会被优化移除的 `assert`。
-
-预期摘要包含：
+预期 CLI 摘要核心字段如下（`expected_failures: 38` 表示 38 个负向攻击/违规场景均按预期被拒绝）：
 
 ```json
 {
@@ -86,214 +103,127 @@ python -B -O -W error .\examples\test_validate_mcp_messages.py # 同时覆盖优
 }
 ```
 
-“expected_failures”表示负向样例被正确拒绝，不是测试失败。
+且 `test_validate_mcp_messages.py` 在四种解释器模式下均输出 `Ran 108 tests ... OK`。
 
-## 先读 Fixture
+## 实现走读：八条关键协议门禁
 
-`mcp-cases.json` 有八部分：
+### 1. 严格 JSON 解析防解析歧义
 
-1. `schema_version`：fixture 自身结构版本，不是 MCP 版本。
-2. `protocol_version`：课程当前验证的稳定规范日期。
-3. `transport_context_defaults`：HTTP 传输类型、active token、token audience 与 RFC 8707 `resource` 的无秘密默认值。
-4. `authorization`：protected resource、授权修订、principal/tenant/scope、资源图和模板策略。
-5. `client`：clientInfo 与 roots/sampling/elicitation/tasks capabilities。
-6. `server`：serverInfo 与 tools/resources/prompts/logging/tasks capabilities。
-7. `tool`：一个离线天气工具，含 input/output schema 和可选 task support。
-8. `cases`：每个场景的 setup、双向 steps、控制事件、预期 pass/fail 与错误片段。
+Python 标准库默认 `json.loads()` 会静默覆盖重复 Key（如 `{"role":"user","role":"admin"}`）并接受非标准 `NaN`/`Infinity`。验证器在解码前即按“上限 + 1 字节”限制文件大小为 2 MiB、限制嵌套深度为 64 层，并拒绝重复键与非有限浮点，防止不同解析器对同一条报文读出截然不同的安全含义。
 
-每个 step 明确写方向：
+### 2. 双向 Request ID 与原子状态消费
 
-```jsonc
-{ // 测试 fixture 用外层方向信息消除双向 JSON-RPC 的歧义
-  "direction": "server_to_client", // 表示该 request 从 server 发往 client，决定 capability 与方法检查方向
-  "message": { // 内层才是严格 JSON-RPC message 对象
-    "jsonrpc": "2.0", // 固定协议版本字段
-    "id": 10, // request ID；client 之后应以同 ID 返回 response 或 error
-    "method": "roots/list" // server 请求 client 列出当前可访问的 roots
-  } // 结束内层 JSON-RPC request
+每个测试步骤都明确标注了方向（`client_to_server` 或 `server_to_client`）：
+
+```json
+{
+  "direction": "server_to_client",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": 10,
+    "method": "roots/list"
+  }
 }
 ```
 
-> [!note] JSONC 教学表示
-> 外层 fixture 与内层 JSON-RPC message 的职责不同；若将它作为严格 JSON 测试数据，请先移除 `//` 注释。
+验证器按 `(direction, type(id), id)` 追踪未结清请求：整数 `5` 与字符串 `"5"` 互不等价，布尔值 `true` 被显式拒绝，两端可各自并发使用 `id: 5`，同一发送方不得复用仍在途的 ID。更关键的是：**成功 Response 必须先通过对应方法的 Schema 校验，再原子弹出 Pending Request**，防止一条畸形响应把待匹配队列破坏掉。
 
-方向不是装饰。`roots/list` 必须由 server 请求 client；把它改成 `client_to_server` 应被拒绝。
+### 3. `2025-11-25` 握手状态机与双向 Capability 门禁
 
-## 验证器怎样工作
+状态机严格按 `new → waiting_for_initialize_response → waiting_for_initialized_notification → ready` 推进。进入 `ready` 后，验证器逐项拦截越权或越界请求：
+- Server 未声明 `tools`，Client 仍调用 `tools/list`；
+- Client 未声明 `sampling.tools` 子能力，Server 发送带工具的采样请求；
+- Client 未声明 `elicitation.url`，Server 发送 URL Elicitation；
+- Server 未声明 `tasks.requests.tools.call`，Client 发起任务化工具调用。
 
-### 1. 严格 JSON
+### 4. Resources 订阅状态机与显式资源图
 
-Python 默认 `json.loads` 会接受重复 key（后值覆盖前值）和 NaN/Infinity。项目显式拒绝这些输入，并在递归解码前限制 fixture 为 2 MB、JSON 容器深度为 64 层；文件读取只取“上限 + 1 byte”，I/O 错误不回显本地路径。这样既避免签名、审计或不同解析器看到不同值，也避免“先完整读入再检查大小”的伪预算。
+验证器完整覆盖 5 个稳定 Resources 方法（`resources/list`、`resources/templates/list`、`resources/read`、`resources/subscribe`、`resources/unsubscribe`），并坚持三条工程原则：
+- **订阅生效看成功 Response，不看 Request 发出**：`subscribe` 失败不建立订阅，`unsubscribe` 失败不提前删除旧订阅；
+- **显式父子资源图**：`notifications/resources/updated` 只能命中已订阅 URI 或策略图明确定义的 Child URI，绝不把前缀相似的 `handbookish` 误判为 `handbook` 的子资源；
+- **64 KiB 共享内容预算与最多 64 个 Content Items**：防止攻击者把大载荷拆成数百个小分片绕过单块上限。
 
-### 2. JSON-RPC envelope
+### 5. Wire 外授权修订切换与瞬间清空订阅
 
-验证器区分：
+每个资源步骤都会核验 `transport_context`：Token 必须 Active、Audience 与 RFC 8707 `resource` 必须精确匹配当前 Server、主体与租户绑定一致、Scope 满足当前方法、且 `authorization_revision` 等于最新修订号。一旦发生修订切换（例如权限撤销切至 `authz-v2`），验证器**立即清空全部活跃订阅**，所有旧修订的在途请求和通知全部 Fail-Closed。
 
-- request：method + ID；
-- notification：method，无 ID；
-- response：ID + result/error 二选一。
+### 6. Tool 契约、Elicitation 秘密过滤与实验性 Tasks
 
-请求按“发送方向 + ID 类型 + ID 值”关联。整数 `5` 和字符串 `"5"` 不同；双方可以各自同时使用 ID `5`；同一发送方不能在前一请求未响应时复用 ID。
+- **Tool**：校验必填、类型、枚举、`minLength` 与禁止未知字段；声明 `outputSchema` 时强制校验 `structuredContent`；`isError: true` 允许返回可操作错误文本而不破坏连接。
+- **Elicitation**：Form 模式主动拒绝 `api_key`、`password`、`token` 等常见秘密字段；URL 模式在本教学 Profile 中要求绝对 `https://` URL。
+- **Tasks（`2025-11-25` 实验子集）**：同时校验会话 Capability 与工具级 `execution.taskSupport`（`forbidden`/`optional`/`required`），区分 `CreateTaskResult` 与普通同步结果。
 
-消息不能同时携带 `method` 与 `result/error`。成功 response 先按 pending method 校验结果，再原子消费 pending request；畸形 `InitializeResult`、`tools/list` 或其他成功结果不会先把关联状态弹出，从而避免一条无效 response 使后续合法 response 永久失配。合法 JSON-RPC error response 则会结束对应 request，但不会伪造订阅等业务成功状态。
+## 面向 `2026-07-28` 的验证器升级蓝图
 
-### 3. 初始化状态机
+如果你要把这套离线验证思路应用到新建的 `2026-07-28` 无状态 MCP 服务，只需做五项清晰演进：
 
-状态依次是：
-
-```text
-new
-→ waiting_for_initialize_response
-→ waiting_for_initialized_notification
-→ ready
-```
-
-普通请求不能越过握手。响应 ID、版本、info 与 capabilities 必须匹配课程 profile。
-
-### 4. 双向 capability gate
-
-验证器会拒绝：
-
-- server 未声明 tools，client 仍发 `tools/list`；
-- client 未声明 roots，server 仍发 `roots/list`；
-- client 只有 sampling，却未声明 `sampling.tools`，server 发送 tool-enabled sampling；
-- client 未声明 `elicitation.url`，server 发 URL mode；
-- server 未声明 `tasks.requests.tools.call`，client 把 `tools/call` 任务化。
-
-它同时检查 `tools.listChanged`、`resources.listChanged`、`resources.subscribe`、`roots.listChanged` 等布尔 sub-capability。
-
-### 5. Resources 契约与订阅状态
-
-稳定 profile 明确只接受五个 client → server 方法：
-
-- `resources/list` 与 `resources/templates/list`：可带 opaque string cursor；结果 cursor、descriptor、URI template、MIME、annotation 与 size 均受检查。
-- `resources/read`：请求 URI 必须在当前 tenant 的显式资源策略中；结果只能包含被请求 URI 或策略图明确列出的 child URI。
-- `resources/subscribe` 与 `resources/unsubscribe`：只有 server 声明 `resources.subscribe: true` 才可使用。
-
-状态迁移发生在成功 response 之后，而不是 request 发出时：subscribe 失败不会产生订阅，unsubscribe 失败会保留旧订阅。`notifications/resources/updated` 必须对应同一 principal/tenant 的 active subscription；child 关系来自显式策略图，不能把字符串前缀相同误当父子关系。`notifications/resources/list_changed` 只依赖 `resources.listChanged`，不依赖单项订阅。
-
-URI、URI template、MIME、descriptor、canonical padded Base64 和 UTF-8 字节数都有本地检查。单项及整个 `resources/read.contents` 共享 64 KiB 教学预算，并最多接收 64 个 content items；每个列表页最多 256 项，避免用大量空对象或多个小块绕过总量门禁。Resource 内容仍是不可信数据；结构合法不代表可直接提升成系统指令。
-
-### 6. Wire 外授权快照与撤销
-
-对每个教学 Resources 操作，验证器在处理 MCP message 前检查完整的 `transport_context`：
-
-1. transport 是本项目建模的 `streamable_http`；
-2. access token 仍 active；
-3. token audience 与授权/换 token时使用的 RFC 8707 `resource` 都精确绑定当前 MCP protected resource；
-4. subject 存在且未撤销，tenant 与 principal 绑定一致；
-5. 本次 claims 不超过策略授予的 scopes，且含当前方法需要的 scope；
-6. `authorization_revision` 必须是当前生效修订。
-
-修订切换会先清空 active subscriptions；旧 revision 的请求、通知投递上下文与 pending 成功结果都 fail closed。Fixture 不保存或验证真实 bearer token，也不模拟签名、issuer、expiry、introspection、401/403 和 `WWW-Authenticate`；这些属于真实 HTTP/OAuth 集成测试。stdio 不使用这套 HTTP 授权流程，应从受控环境取得凭据。
-
-### 7. Tool 契约
-
-输入检查必填、类型、枚举、minLength 和未知字段；schema 只接受课程实际执行的显式关键词，并限制递归深度、properties、enum、数组与字符串预算，避免“声明了却不执行”的静默 schema。输出在存在 `outputSchema` 时必须提供相符 `structuredContent`。`tools/list` 成功结果还会验证分页 cursor、descriptor、唯一 tool name 和最多 256 项。`isError: true` 的执行错误可只给可操作 content；JSON-RPC error 则表示协议层失败。
-
-### 8. Client features 与 Tasks
-
-- root response 的 URI 必须是 `file://`；Roots 只表达协调范围，绝不替代 resource ACL、token scope 或文件系统沙箱。
-- sampling 检查 messages、maxTokens、tool descriptor、tools/context sub-capability；本 profile 的成功结果只验收有界 text content，不冒充完整 multimodal/tool-use schema。
-- form elicitation 拒绝常见秘密字段；URL mode 在本教学 profile 中要求绝对 HTTPS URL。
-- task augmentation 检查 capability 与 tool-level `taskSupport`，并区分 `CreateTaskResult` 与普通 tool result；`tasks/list` 的每个 Task snapshot 至少检查 ID、状态、时间戳、必填 TTL 及可选 poll interval 的基本类型与范围。
-
-这些检查是教学子集；例如它没有实现完整的受限 elicitation schema、所有 content type、SSE framing、任务所有权存储、真实 OAuth 或官方 conformance corpus。`tasks/list` 只校验有界的结构快照，不证明当前 requestor 有权看到任务、不会校验状态迁移，也不会保存 task state。`prompts/*`、`logging/setLevel`、`completion/complete` 与 `tasks/get/result/cancel` 的成功 schema 尚未实现，因此验证器会在创建 pending 状态前显式拒绝这些请求，而不是接受一个自己不会校验的成功结果。
-
-## 逐步实验
-
-每次只改一个 fixture 场景，先写下预测，再运行：
-
-1. 把 valid roots 的方向改反。
-2. 删除 client 的 `sampling.tools`，保留带 tools 的 sampling request。
-3. 给 notification 加 `id`。
-4. 同一方向发两个未响应且相同 ID 的 request。
-5. 把 tool `unit` 改为 `kelvin`。
-6. 删除成功 tool result 的 `structuredContent`。
-7. 用 form elicitation 请求 `api_key`。
-8. 删除 server 的 `tasks.requests.tools.call`，仍发送 task-augmented tool call。
-9. 把 URL elicitation 改成 `http://`，观察课程 profile 的加严策略。
-10. 把 `token_audience` 或 RFC 8707 `resource` 改到另一个 server。
-11. 先成功 subscribe，再切到 `authz-v2`，观察订阅失效和旧 revision 读取被拒绝。
-12. 把 child URI 改成只有字符串前缀相似的 `handbookish`。
-
-完成后还原 fixture，并重新跑 108 个测试。
-
-## 扩展任务
-
-### 基础扩展
-
-- 为 tool 加整数参数与 minimum/maximum，并补正负 fixture。
-- 为 tools/list 增加多页状态、跨页唯一性与动态 `listChanged` 缓存失效验证。
-- 为 accepted form response 按原 requestedSchema 验证 content。
-
-### 进阶扩展
-
-- 实现 JSON-RPC batch 是否允许的明确策略。
-- 为 progress/cancellation 建立 request token 关联。
-- 为 task status、`tasks/get`、`tasks/result` 和 related-task metadata 建状态机。
-- 扩展现有 [[MCP/学习路线/08-项目-Loopback-Streamable-HTTP与OAuth资源边界|独立 transport 项目]]：补官方 SDK adapter、长连接 backpressure、代理故障与持久 SSE resume；不要把这些逻辑塞进消息 fixture。
-- 用官方 SDK 各写一个最小 client/server，与本 fixture 做集成测试；不要把教学验证器改名为官方 conformance。
-
-每个扩展都应先增加失败测试，再实现最小规则。
-
-## 排错指南
-
-| 现象 | 原因 | 处理 |
+| 维度 | 本项目 (`2025-11-25` 兼容基线) | 升级至 `2026-07-28` 验证器的改造点 |
 | --- | --- | --- |
-| fixture root/key 报错 | JSON 结构或未知字段 | 检查严格 schema 与重复 key |
-| “wrong direction” | 方法放在错误发送方 | 对照 server/client capability |
-| “did not declare capability” | 顶层或 sub-capability 缺失 | 修 capability 或不要发送该请求 |
-| token audience/resource 报错 | token 或 RFC 8707 resource 发给了别的 server | 停止请求并重新走正确的授权流程 |
-| stale authorization revision | 策略已撤销或刷新，旧身份快照仍被复用 | 丢弃旧请求/订阅并用新身份重新授权 |
-| resource update 无 active subscription | subscribe 失败、已 unsubscribe、已撤销或 URI 不在显式 child 图 | 重新订阅并核对资源图；不要用字符串前缀猜关系 |
-| response 无 matching request | ID/方向错或重复响应 | 查看 outstanding 请求 |
-| structuredContent 失败 | output schema 不匹配 | 修 server 返回，不要只改文本 |
-| 测试在 `-O` 才异常 | 逻辑误用了 `assert` | 用显式异常与测试断言分离 |
+| 生命周期 | 强校验 3 步 `initialize` 状态机 | 改为无状态单请求校验：核验 `params._meta["io.modelcontextprotocol/protocolVersion"] == "2026-07-28"` 与可选 `server/discover` |
+| 网关头校验 | 无独立方法/名称头 | 在控制面增加 HTTP Header `Mcp-Method`/`Mcp-Name`，并新增负向用例拦截 **Header/Body Desync** |
+| 目录缓存 | 仅校验分页 `nextCursor` | 增加 `ttlMs` 合法范围校验（非负整数）及缓存过期后的 Schema 指纹重验 |
+| Tasks 契约 | 验证 `2025-11-25` 实验性 Core Tasks 形状 | 切换为正式扩展 `io.modelcontextprotocol/tasks`，覆盖 `tasks/get`、`tasks/update`、`tasks/cancel` 与 `input_required` 状态机 |
+| MCP Apps | 未包含 | 增加 `io.modelcontextprotocol/ui` 协商、合法 `ui://` 资源引用及非 UI 客户端的强制文本/结构化降级测试 |
 
-## 项目验收
+## 动手实验：用突变测试验证门禁真的在工作
 
-- [ ] CLI 报告 54 个场景：16 个正向通过、38 个负向按预期拒绝。
-- [ ] 108 个测试在普通模式全部通过。
-- [ ] 108 个测试在 `-O` 模式全部通过。
-- [ ] 108 个测试在 `-W error` 模式下无警告。
-- [ ] 108 个测试在组合的 `-O -W error` 模式全部通过。
-- [ ] 能解释方向 + ID 为什么共同决定 request/response 关联。
-- [ ] 能分别举出 server capability、client capability 和 sub-capability gate。
-- [ ] 能说明 tool protocol error 与 execution error 的区别。
-- [ ] 能说明 URL elicitation 与 Tasks 在当前版本中的动态/实验性边界。
-- [ ] 能解释 capability、Roots、token scope、tenant ACL 与订阅状态为什么不能互相替代。
-- [ ] 能指出 `transport_context`、授权修订与控制事件不是 MCP wire 字段。
-- [ ] 未生成 cache、密钥、真实数据或网络副作用。
+切记在临时副本上修改 `mcp-cases.json`（不要破坏原件），每次只改一处、先写下预测结果再运行验证器：
 
-## 自测
+1. 把合法 `roots/list` 场景的 `direction` 改成 `client_to_server`；
+2. 删去 Client 能力里的 `sampling.tools`，保留带工具的采样请求；
+3. 给一条 `notifications/tools/list_changed` 强行加上 `"id": 99`；
+4. 把工具返回的 `structuredContent` 删掉，只留纯文本 `content`；
+5. 在 Form Elicitation 的 Schema 里塞入一个 `api_key` 字段；
+6. 在 `subscribe` 成功后将控制面切换为 `authz-v2`，观察旧修订通知如何被直接阻断。
 
-1. 为什么负向场景被拒绝在摘要中算“通过”？
-2. 为什么不能只用一个全局 set 记录 request ID？
-3. 为什么 output schema 存在时还要检查 structuredContent？
-4. 验证器为何拒绝 form 中的 `api_key`，却仍不能证明整个 elicitation 安全？
-5. 这个项目缺少哪些证据，才不能称为协议一致性测试？
-6. 为什么 subscribe request 已发出仍不能立即接受 updated notification？
-7. 为什么 URI 前缀不能证明 sub-resource 关系？
-8. 为什么 token 有正确 scope 仍要检查 audience、resource、tenant 和撤销修订？
+## 自测题
 
-参考答案应至少提到：完整规范 schema、真实传输、官方 SDK、版本互操作、授权、并发/断线、性能和安全测试。
+1. 为什么 CLI 汇总 JSON 中的 `"expected_failures": 38` 代表测试**通过**，而不是有 38 个 Bug？
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+安全与协议契约测试必须包含大量**负向测试用例**（例如越权、方向错误、缺失子能力、重复 ID、过期授权修订、非法字段）。只有当验证器准确拒绝这 38 个违规输入并给出预期错误原因时，才证明安全门禁真正生效；如果其中任何一个被错误放行，验证器反而会报错失败。
+
+</details>
+
+2. 为什么不能用一个全局的 `pending_ids = set()` 来追踪整个 MCP 连接上所有未结清的 Request ID？
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+原因有二：① MCP 是双向协议，Client 和 Server 各自维护独立的请求 ID 空间，Client 发出的 `id: 5` 与 Server 同时发出的 `id: 5` 并不冲突，必须加上方向维度；② JSON 中整数 `5` 和字符串 `"5"` 是不同类型，且 Python 中 `True == 1`、`hash(True) == hash(1)`，如果直接放进普通 `set()` 会把布尔值和整数混为一谈。因此必须按 `(direction, type(id), id)` 严格区分。
+
+</details>
+
+3. 为什么验证器拒绝了 Form Elicitation 中名为 `api_key` 的字段，却依然不能声称“已经彻底保证了 Elicitation 安全”？
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+基于字段名的关键字黑名单很容易被绕过（例如恶意 Server 把字段命名为 `access_code` 或 `secret_note`，并在描述里诱导用户粘贴密码）。真正的安全需要多层配合：规范层面的秘密边界禁令、客户端 UI 明确标注请求来源与风险提醒、URL Mode 的域名展示与防钓鱼校验、以及对第三方 Server 的来源审计。
+
+</details>
+
+4. 为什么在 `subscribe` 请求发出去之后，不能立刻在本地把该 URI 标记为“已订阅”并接受后续的 `notifications/resources/updated`？
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+`resources/subscribe` 是一个需要服务端鉴权和资源检查的 Request，服务端完全可能因为权限不足、URI 不存在或配额已满返回错误。只有在收到服务端对应的**成功 Response** 之后，订阅关系才正式建立；同理，收到失败的 `unsubscribe` 响应时也不能提前清除本地记录，必须等待确定结果。
+
+</details>
 
 ## 下一步
 
-完成后先进入 [[MCP/学习路线/08-项目-Loopback-Streamable-HTTP与OAuth资源边界|Loopback Streamable HTTP 与 OAuth 资源边界项目]]，补足真实 header/status/session 证据；再回到 [[MCP/00-目录|MCP 目录]]，选择官方参考层中的服务器/客户端教程，用真实 SDK 复现。之后进入 [[Agent 核心/00-目录|Agent 核心]]，把 MCP 当作受控集成边界，而不是规划器本身。
+继续完成 [[MCP/学习路线/07-前沿专题-扩展Apps与版本兼容|第 07 课：Formal Extensions、MCP Apps 与 MCP Tasks]]，深入掌握 `2026-07-28` 正式扩展体系；随后通过 [[MCP/学习路线/08-项目-Loopback-Streamable-HTTP与OAuth资源边界|第 08 课 Loopback HTTP 项目]] 补齐真实 HTTP/SSE 与 OAuth 资源边界实战证据。完成本课程后，推荐衔接 [[Agent核心/00-目录|Agent 核心运行时]]。
 
 ## 参考资料
 
-以下均为第一方或协议原始来源，获取/复核日期：2026-07-21。
+以下均为第一方规范与底层标准，核验日期：`2026-12-04`。
 
-- [MCP Lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
-- [MCP Schema Reference](https://modelcontextprotocol.io/specification/2025-11-25/schema)
-- [Server Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
-- [Server Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources)
-- [MCP Authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
-- [Client Roots](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)
-- [Client Sampling](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling)
-- [Client Elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)
-- [Tasks utility](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/tasks)
+- [MCP 2025-11-25 Lifecycle & Schema Reference](https://modelcontextprotocol.io/specification/2025-11-25/schema)
+- [MCP 2026-07-28 Specification](https://modelcontextprotocol.io/specification/2026-07-28)
+- [Server Tools & Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources)
+- [Client Roots, Sampling & Elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)
 - [JSON-RPC 2.0 Specification](https://www.jsonrpc.org/specification)

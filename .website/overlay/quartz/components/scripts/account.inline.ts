@@ -189,8 +189,8 @@ function renderSession() {
   const panel = document.querySelector<HTMLElement>("[data-aae-progress]")
   const actions = panel?.querySelector<HTMLElement>(".aae-progress__actions")
   const message = panel?.querySelector<HTMLElement>("[data-aae-progress-message]")
-  if (actions) actions.hidden = !config.enabled || !signedIn
-  if (message) message.textContent = !config.enabled ? copy.unavailable : signedIn ? "" : copy.signedOut
+  if (actions) actions.hidden = false
+  if (message) message.textContent = signedIn ? "" : copy.signedOut
 }
 
 function privateControlWithFocus(): HTMLElement | null {
@@ -440,7 +440,9 @@ function initAccount() {
     const progress = target?.closest<HTMLButtonElement>("[data-progress-status]")?.dataset.progressStatus
     if (progress) {
       event.preventDefault()
-      void work(() => saveProgress(progress), progressStatus)
+      if (supabase && session) {
+        void work(() => saveProgress(progress), progressStatus)
+      }
       return
     }
     const action = target?.closest<HTMLButtonElement>("[data-aae-auth-action]")?.dataset.aaeAuthAction

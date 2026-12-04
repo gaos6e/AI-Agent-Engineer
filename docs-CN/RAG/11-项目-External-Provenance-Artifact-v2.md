@@ -10,8 +10,10 @@ tags:
 aliases:
   - External Provenance Artifact v2
   - RAG 外部证据产物 v2
-source_checked: 2026-07-22
-execution_verified: 2026-07-22
+difficulty: advanced
+estimated_minutes: 55
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 content_origin: original
 content_status: validated
 lang: zh-CN
@@ -22,6 +24,11 @@ translation_default_route: zh-CN/RAG/11-项目-External-Provenance-Artifact-v2
 
 # 项目：External Provenance Artifact v2
 
+> [!abstract] 核心心智模型
+> - **Producer 声明 `published`，绝不自动授权 Consumer 放行**：跨 JSON 边界传输的受保护 Bundle 必须依次经过 Strict JSON 校验、带外可信策略绑定（digest/generation/pipeline/auth）、Consumer 端 `staged` 语义重建以及实时 `live auth + tombstone + deny` 门禁，才能切换本地发布指针。
+> - **把四类证明强度彻底分层**：JSON Schema 校验结构、自哈希校验内部一致、带外 Trusted Policy 锚定预期摘要、Live Auth + Deny Plane 决定此刻能否对外服务——任何一层都不能替代另一层。
+> - **查询请求体绝不携带权威权限**：`tenant / groups / auth` 只能由宿主持有的实时状态签发快照绑定上下文，原始 source locator 只写入受保护审计通道。
+
 ## 项目目标
 
 第 9 课建立独立的 source-to-citation reference model，第 10 课 fresh 调用真实 Parser、Knowledge Store 与 Chunking 模块；但它们的 CLI manifest 都只是摘要，不足以让另一个进程独立重建证据关系。本课补上明确的跨边界合同：生产端导出完整受保护 bundle，消费者经过 strict JSON、带外可信绑定、语义重建和 live deny 后，才能切换自己的本地发布指针。
@@ -29,15 +36,15 @@ translation_default_route: zh-CN/RAG/11-项目-External-Provenance-Artifact-v2
 ```mermaid
 flowchart LR
     P["producer published generation"] --> F["fresh local rebuild"]
-    F --> B["protected bundle v2<br/>raw / parser / crosswalk / chunk / entry"]
+    F --> B["protected bundle v2 (raw/parser/crosswalk/chunk/entry)"]
     B --> J["strict JSON boundary"]
-    J --> T["trusted policy<br/>pin canonical bundle-value digest + generation + pipeline + auth"]
+    J --> T["trusted policy (pin digest + generation + pipeline + auth)"]
     T --> S["consumer staged import"]
-    S --> V["semantic rebuild<br/>route / identity / coordinate / coverage"]
+    S --> V["semantic rebuild (route/identity/coord/coverage)"]
     V --> L["live auth + tombstone + deny check"]
     L --> C["consumer local publish"]
-    H["host-owned live state<br/>verified principal → tenant/groups"] --> R["snapshot-bound request context"]
-    C --> Q["request context + live deny<br/>before score"]
+    H["host-owned live state (verified principal -> tenant/groups)"] --> R["snapshot-bound request context"]
+    C --> Q["request context + live deny before score"]
     R --> Q
     Q --> U["public quote projection"]
     Q --> A["host-owned protected audit sink"]
@@ -226,17 +233,32 @@ artifact 自带的 `publication_mode: producer-published-consumer-must-stage` �
 
 ## 运行项目
 
-从同时包含 `docs/` 与 `.website/` 的项目根目录运行：
+从仓库根目录运行：
+
+**Bash（macOS / Linux）：**
+
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONIOENCODING=utf-8
+TESTS="content/example-resources/zh-CN/RAG/examples/provenance"
+
+python3 -B -m unittest discover -s "$TESTS" -p 'test_external_provenance_v2.py' -v
+python3 -O -B -m unittest discover -s "$TESTS" -p 'test_external_provenance_v2.py'
+python3 -B -W error -m unittest discover -s "$TESTS" -p 'test_external_provenance_v2.py'
+python3 -O -B -W error -m unittest discover -s "$TESTS" -p 'test_external_provenance_v2.py'
+```
+
+**PowerShell（Windows）：**
 
 ```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # 禁止跨 JSON boundary 测试留下字节码缓存。
-$env:PYTHONIOENCODING = 'utf-8'  # 确保 consumer/producer 的诊断文本在 Windows 下保持 UTF-8。
-$tests = '.\docs\RAG\examples\provenance'  # 外部 bundle consumer 与其测试位于 provenance 目录。
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$tests = '.\content\example-resources\zh-CN\RAG\examples\provenance'
 
-python -B -m unittest discover -s $tests -p 'test_external_provenance_v2.py' -v  # 正常模式详细执行 42 项 producer/consumer 边界测试。
-python -O -B -m unittest discover -s $tests -p 'test_external_provenance_v2.py'  # 优化模式验证验证器不依赖裸 assert。
-python -B -W error -m unittest discover -s $tests -p 'test_external_provenance_v2.py'  # 将 warning 升级为错误，防止忽略资源或兼容性问题。
-python -O -B -W error -m unittest discover -s $tests -p 'test_external_provenance_v2.py'  # 同时覆盖优化与 warnings-as-errors。
+python -B -m unittest discover -s $tests -p 'test_external_provenance_v2.py' -v
+python -O -B -m unittest discover -s $tests -p 'test_external_provenance_v2.py'
+python -B -W error -m unittest discover -s $tests -p 'test_external_provenance_v2.py'
+python -O -B -W error -m unittest discover -s $tests -p 'test_external_provenance_v2.py'
 ```
 
 项目没有网络、凭据、Embedding、ANN 或 LLM 依赖。42 项测试先让真实第 10 课 engine 生成 bundle，再序列化为 JSON text，并由不持有 engine 对象的 consumer 重建；不能用共享 Python object identity 冒充跨进程传输。测试覆盖 normal、`-O`、warnings-as-errors 及组合模式。
@@ -264,6 +286,28 @@ python -O -B -W error -m unittest discover -s $tests -p 'test_external_provenanc
 5. 为 parser/chunker/index 加跨实现测试向量；版本升级采用 dual-read/dual-write 与 shadow comparison。
 6. 对每种媒体定义 locator union 和 evidence level；禁止用一个布尔 `verified` 覆盖不同证明强度。
 7. 将 bundle、eval artifact、trace、release verdict 与回滚指针串到同一 operation/release identity，但继续保持公共与受保护投影分离。
+
+## 自测题与参考解析
+
+1. **为什么 Producer 导出的 Bundle 里已经写明 `status: "published"` 且通过了 JSON Schema 校验，Consumer 却不能直接把它切为线上生效版本？**
+   <details><summary>查看参考答案与解析</summary>
+   跨进程/跨服务 JSON 边界本质上是不可信传输通道。JSON Schema 只检验字段形状，`published` 只是生产端的自报状态；Consumer 必须先用带外可信策略核对 `bundle-value digest`、generation 与 pipeline 约束，再在 `staged` 状态下独立重算语义关系，最后结合 Consumer 本地的最新撤权与墓碑 deny 列表验证通过，才允许原子切换本地发布指针。
+   </details>
+
+2. **为什么本项目的 42 项测试刻意把第 10 课 engine 产出的 bundle 先序列化成纯 JSON 文本、再交给不持有 engine 对象的 Consumer 重建？**
+   <details><summary>查看参考答案与解析</summary>
+   如果在同一进程里直接传递 Python 内存对象，容易无意间依赖共享引用、隐式状态或私有属性，掩盖序列化丢失、字段顺序漂移或跨边界重放攻击。强制走完整 JSON 文本序列化/反序列化边界，才能真实验证 bundle 是自包含且可独立重建的跨服务契约。
+   </details>
+
+3. **为什么查询请求体（query body）里严禁携带 `tenant_id` 与 `subject_groups`，而必须由宿主实时状态签发 snapshot-bound request context？**
+   <details><summary>查看参考答案与解析</summary>
+   请求体来自调用方输入面，极易被伪造、重放或在代理层篡改；同时权限在查询瞬间可能刚发生撤销。由宿主实时状态结合已认证主体签发绑定当前快照与 `authorization_revision` 的不可变执行上下文，才能确保每次查询在相关性打分前严格落入最新权限边界。
+   </details>
+
+4. **学完本课后，如果需要面对多跳推理或全库宏观主题归纳，为什么单跳证据链 RAG 仍不够？下一步应看哪一课？**
+   <details><summary>查看参考答案与解析</summary>
+   第 08–11 课彻底夯实了单跳 RAG 的安全、引用与跨边界证据链底座，但单次 Top-K 检索仍无法覆盖多跳桥接推理或跨数千篇文档的宏观趋势归纳。请继续阅读 [[RAG/12-Agentic-RAG与GraphRAG演进|Agentic RAG 与 GraphRAG / LightRAG 演进]]，掌握迭代工具检索与实体-社区图的架构取舍。
+   </details>
 
 ## 主要参考资料
 

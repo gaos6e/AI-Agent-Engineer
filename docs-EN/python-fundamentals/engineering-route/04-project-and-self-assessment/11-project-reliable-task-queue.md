@@ -1,168 +1,195 @@
 ---
 title: "Project: Reliable Task Queue"
 tags:
-  - ai-agent-engineer
-  - Python
+  - AI-Agent-Engineer
+  - python
   - project
-aliases: [ Reliable task-queue project, Reliable task-queue Agent-engineering practice ]
+aliases:
+  - Reliable Task Queue Project
+  - Python Agent Engineering Capstone
+difficulty: beginner
+estimated_minutes: 90
+content_origin: original
+content_status: validated
+source_checked: 2026-12-04
 lang: en
-translation_key: "Python基础/Agent工程路线/04-项目与自测/11-项目-可靠任务队列.md"
-translation_source_hash: 1f48a6d616564022090fe5558c0cab5260a6cebd0fbf72c7dfa793b14b1f3cae
+translation_key: Python基础/Agent工程路线/04-项目与自测/11-项目-可靠任务队列.md
+translation_source_hash: f3630b30d13be879a3d6b87af5a15fefeb01343a8d92d9ad5700e9e948d64caf
 translation_route: zh-CN/Python基础/Agent工程路线/04-项目与自测/11-项目-可靠任务队列
 translation_default_route: zh-CN/Python基础/Agent工程路线/04-项目与自测/11-项目-可靠任务队列
 ---
 
 # Project: Reliable Task Queue
 
-## What you will prove
+> [!abstract] Core Mental Model
+> - **Prove deterministic engineering discipline before calling a single LLM**: Using only the Python standard library offline, demonstrate strict JSON boundary parsing, functional-core vs. I/O separation, stable CLI exit codes, and thorough boundary unit tests.
+> - **Explicit failure beats silent guessing**: Missing keys, unknown keys, outer whitespace, duplicate IDs, oversized files, and colliding `--output` paths must fail closed with exact array indexes.
+> - **Know your project's boundaries honestly**: This offline CLI nails input validation and deterministic reporting—it is not a persistent distributed job broker, and explicitly stating what remains out of scope is core engineering rigor.
 
-This is the capstone project for the core foundations. It neither calls a model nor depends on a network. Instead, it first proves more basic Agent-engineering abilities: turn untrusted JSON into validated objects, separate calculations from I/O, classify failures stably, expose behavior through a CLI, and test boundaries. Retries, logging, and async concurrency remain deliberate advanced extensions; do not disguise a small project as a production task executor.
+## Project Objective and Architecture
 
-First implement it in your own empty directory, then compare it with the adjacent `examples/`. Reading and running a finished solution is not completing the project.
+Build and test a **100% offline, zero-dependency, secret-free** JSON task validator and summary CLI: load a task list from UTF-8 JSON, reject invalid records cleanly, aggregate status counts deterministically, and emit JSON without mutating the input file.
 
-## Project objective
-
-Read a set of JSON tasks into Python, reject invalid records, summarize statuses, and produce a JSON report. The entire program must run locally and offline, read no environment secrets, never write its input file, and produce deterministic results for the same input.
-
-Supporting files:
-
-```text
-examples/
-├── tasks.json
-├── task_queue.py
-└── test_task_queue.py
+```mermaid
+flowchart LR
+    IN["External JSON File (Max 1,000,000 bytes)"] --> L1["load_tasks(): size cap + UTF-8 + syntax + list root + unique IDs"]
+    L1 --> L2["parse_task(): strict key allowlist + no outer whitespace + enum -> immutable Task"]
+    L2 --> CORE["summarize(tasks): pure computation (sorted status counts + original unfinished order)"]
+    CORE --> OUT{"--output supplied?"}
+    OUT -->|"No"| STDOUT["Pure deterministic JSON to stdout, exit 0"]
+    OUT -->|"Yes"| CHK["Same-file overwrite guard -> write_report(), exit 0"]
+    L1 -. "TaskValidationError" .-> ERR2["Error message to stderr, exit 2"]
+    CHK -. "Same-file clash / OSError" .-> ERR1["Execution error to stderr, exit 1"]
 ```
 
-The supporting code is deliberately one file so beginners can see the boundaries. It is not a directory template every production project should copy. If you need a distributable CLI or more modules, split it into a package as described in [[python-fundamentals/engineering-route/03-concurrency-and-delivery/09-project-layout-cli-and-reproducible-runs|Project Layout, CLI, and Reproducible Runs]].
+Implement your own version from scratch in a blank scratch folder first, then compare against the companion reference files and 23 unit tests:
+- Implementation: [[python-fundamentals/engineering-route/04-project-and-self-assessment/examples/task_queue.py|task_queue.py]]
+- Sample data: [[python-fundamentals/engineering-route/04-project-and-self-assessment/examples/tasks.json|tasks.json]]
+- 23 unit tests: [[python-fundamentals/engineering-route/04-project-and-self-assessment/examples/test_task_queue.py|test_task_queue.py]]
 
-## Input and output contract
+The reference stays in a single file so boundaries remain effortless to read; when growing a multi-module service, refactor into `src/` layout per [[python-fundamentals/engineering-route/03-concurrency-and-delivery/09-project-layout-cli-and-reproducible-runs|09 Project Layout, CLI, and Reproducible Runs]].
 
-Every task must contain:
+## Input, Output, and Failure Contracts
 
-- `id`: a non-empty string, unique within the file;
-- `title`: a non-empty string; and
-- `status`: exactly one of `pending`, `running`, `done`, or `failed`.
+### 1. Input Contract (Strict Allowlist, Zero Silent Coercion)
 
-The output is not a copy of the source data, but a report a next step can consume:
+- Root must be a JSON array; file size capped at **1,000,000 bytes**;
+- Every item must contain **only** three required string fields (reject both missing and extra keys):
+  - `id`: non-empty string with zero leading/trailing whitespace, unique across the file;
+  - `title`: non-empty string with zero leading/trailing whitespace;
+  - `status`: strictly one of `{"pending", "running", "done", "failed"}`;
+- Never silently `.strip()` or coerce types—raise `TaskValidationError` citing the failing array index.
+
+### 2. Deterministic Output Contract
 
 ```json
 {
-  "total": 3,
   "by_status": {
     "done": 1,
     "pending": 2
   },
-  "unfinished_ids": ["task-002", "task-003"]
+  "total": 3,
+  "unfinished_ids": [
+    "task-002",
+    "task-003"
+  ]
 }
 ```
 
-The input file is limited to **1,000,000 bytes**. Reject unknown fields, missing fields, duplicate IDs, forbidden statuses, non-UTF-8 text, invalid JSON, a non-array root, and oversize input. All three string fields reject empty values and leading or trailing whitespace; do not silently `strip` them. Do not “try to guess.” At an engineering boundary, explicit failure is easier to trace than silent correction.
+- `by_status` keys sorted lexicographically;
+- `unfinished_ids` preserves the exact input order of all tasks whose status is not `"done"`;
+- When `--output` is passed, refuse to overwrite if `--output` resolves to the same file as the input.
 
-`by_status` keys are sorted by their status string; `unfinished_ids` retain the original order of valid input records. When `--output` is given, its path must not point to the same file as the input, so the input cannot be overwritten.
+### 3. CLI Exit Code Contract
 
-### Failure contract
+| Scenario | `stdout` | `stderr` | Exit Code |
+| --- | --- | --- | ---: |
+| Success without `--output` | Pure deterministic JSON | Empty | `0` |
+| Success with `--output` | Empty (written to file) | Empty | `0` |
+| File/encoding/JSON/contract error (`TaskValidationError`) | Empty | Clean message (no raw traceback) | `2` |
+| Output path clash or write failure (execution fault) | Empty | Execution error message | `1` |
 
-- Convert input and read failures to `TaskValidationError` while preserving the original causal chain.
-- For expected input errors, the CLI writes to stderr and returns exit code `2`.
-- Do not make a traceback an ordinary user hint, although tests or controlled logs can still view the cause.
-- An output-path conflict or write failure is an execution failure: write to stderr and return `1`; do not disguise it as invalid input data.
+## Seven-Step Build Plan
 
-## Implementation from scratch
+1. Define frozen `Task` dataclass (`frozen=True, slots=True`) and `TaskValidationError`;
+2. Write pure `parse_task(value: object, index: int) -> Task`;
+3. Write `load_tasks(path: Path) -> list[Task]` checking size cap → UTF-8 → JSON → root list → per-item parse & unique IDs;
+4. Write pure `summarize(tasks: Sequence[Task]) -> dict[str, object]`;
+5. Write `write_report(report, path)` with same-file overwrite protection;
+6. Write injectable `main(argv: list[str] | None = None) -> int`;
+7. Start with one happy-path test, then add every failure matrix row red-first before implementing.
 
-1. Write a `Task` data class with three fields and their types; remember that type hints do not automatically validate JSON.
-2. Write `parse_task(value, index)`, which only turns one untrusted object into `Task` or raises `TaskValidationError` with the array position.
-3. Write `load_tasks(path)`: limit bytes first, then read UTF-8, parse JSON, require an array root, and check ID uniqueness.
-4. Write `summarize(tasks)`: generate statistics only from validated objects and do not read or write files.
-5. Write `write_report(report, path)`, clearly identifying when a file side effect occurs.
-6. Write a command-line entry point with input and output paths as arguments rather than a hard-coded local absolute path; expected input errors return a stable exit code.
-7. Start with the smallest success test, then add the failure matrix one behavior at a time; make every new behavior fail a test first.
+## Running the CLI and All 23 Offline Tests (Bash + PowerShell)
 
-This split tests parsing, business calculation, and I/O separately. If a task source later becomes an API, database, or model tool, the core summarization function remains reusable.
+Run directly from the repository root (`-B` avoids leaving `__pycache__` behind):
 
-## How to run it
+### macOS / Linux (Bash)
 
-From the vault root, run:
+```bash
+# 1. Print deterministic JSON summary to stdout
+python3 -B "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/task_queue.py" \
+  "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/tasks.json"
 
-```powershell
-python -B '.\docs-EN\python-fundamentals\engineering-route\04-project-and-self-assessment\examples\task_queue.py' `
-  '.\docs-EN\python-fundamentals\engineering-route\04-project-and-self-assessment\examples\tasks.json'
+# 2. Test writing to a temp output file
+python3 -B "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/task_queue.py" \
+  "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/tasks.json" \
+  --output "/tmp/task-report.json"
+
+# 3. Execute all 23 companion unit tests
+python3 -B -m unittest discover \
+  -s "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples" \
+  -p "test_*.py" -v
 ```
 
-Without `--output`, the program writes JSON only to stdout and creates no file. To test file output:
+### Windows (PowerShell 7)
 
 ```powershell
-python -B '.\docs-EN\python-fundamentals\engineering-route\04-project-and-self-assessment\examples\task_queue.py' `
-  '.\docs-EN\python-fundamentals\engineering-route\04-project-and-self-assessment\examples\tasks.json' `
+# 1. Print deterministic JSON summary to stdout
+python -B "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/task_queue.py" `
+  "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/tasks.json"
+
+# 2. Test writing to a temp output file
+python -B "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/task_queue.py" `
+  "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/tasks.json" `
   --output "$env:TEMP\task-report.json"
-```
 
-Run tests with:
-
-```powershell
+# 3. Execute all 23 companion unit tests
 python -B -m unittest discover `
-  -s '.\docs-EN\python-fundamentals\engineering-route\04-project-and-self-assessment\examples' `
-  -p 'test_*.py' `
-  -v
+  -s "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples" `
+  -p "test_*.py" -v
 ```
 
-`-B` prevents `.pyc` generation; tests use temporary directories and leave no report in the vault.
+## Acceptance Matrix and Optional Extensions
 
-### Acceptance matrix
-
-| Dimension | Minimum verification |
+| Dimension | Minimum Required Verification |
 | --- | --- |
-| Success | Empty array, typical tasks, Unicode, deterministic status sorting |
-| Fields | Missing field, unknown field, whitespace string, forbidden status |
-| Files | Missing file, invalid UTF-8, invalid JSON, wrong root type, oversize input |
-| Collection | Duplicate ID and the unfinished-ID ordering contract |
-| Output | UTF-8 JSON can be parsed again; stdout and file modes agree |
-| CLI | `0` on success, `2` for expected input errors, `1` for output conflict/write failure; failures do not emit successful JSON |
+| **Happy Path** | Empty array `[]`, standard tasks, multilingual UTF-8 titles, sorted `by_status` |
+| **Field Contract** | Missing keys, unknown keys, blank or outer-whitespace strings, bad enum, wrong types |
+| **File & Encoding** | Missing file, invalid UTF-8, broken JSON, non-array root, > 1,000,000 bytes |
+| **Collections & Order** | Duplicate `id` rejection, `unfinished_ids` preserves original input order |
+| **Output Safety** | Same-file `--output` rejected; repeated runs yield byte-identical JSON |
+| **CLI Exit Codes** | `0` success, `2` input contract error, `1` write/clash error; empty `stdout` on failure |
 
-### Optional advanced extensions
+Optional stretch goals (on a scratch copy without breaking determinism):
+1. Add deadline-bounded transient retry with injectable clock & sleep;
+2. Add `--verbose` emitting allowlist-sanitized logs to `stderr` while keeping `stdout` pure JSON;
+3. Add `asyncio.TaskGroup` + `Semaphore` bounded concurrency + `asyncio.timeout()` cancellation for read-only enrichment.
 
-Choose one only after the required acceptance passes; do not break core determinism:
+## Project Debrief Self-Check
 
-1. Add bounded retries for a simulated transient dependency, inject `sleep`, and never really wait in tests.
-2. Write diagnostic logs to stderr with an operation ID that omits task body content, while keeping stdout pure JSON.
-3. Simulate bounded async concurrency for several independent read-only tasks, verifying the cap, cancellation, and partial-failure policy.
+1. Why separate input contract failures (exit code `2`) from write/same-file execution failures (exit code `1`)?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-## Required exercises
+- Automated callers and agent loops react very differently to the two classes:
+- Exit `2` indicates **invalid caller data**—retrying will never succeed until the input payload or CLI arguments are fixed;
+- Exit `1` indicates **runtime/environment failure** (disk full, permission denied, output path clashing with input)—pointing operators to environment or file-path remediation.
+</details>
 
-1. Delete one task's `title`, then verify that the program rejects it and identifies its array position.
-2. Create a duplicate `id`, write a failing test first, then fix the implementation.
-3. Add an optional `owner` field: first define the distinct meanings of `null`, absence, and an empty string, then update the data class, validation, and tests.
-4. Add a `cancelled` status; update validation, summary, and tests together rather than changing only one place.
-5. Add `--fail-on-unfinished`: return a nonzero exit code when unfinished tasks exist while still emitting a valid report; document how this differs from invalid input.
-6. Explain which failures could let a model correct parameters, which require retry, and which must stop for human attention if this program becomes an Agent tool.
+2. Why reject `" task-001 "` loudly instead of quietly calling `.strip()` to fix it?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-## Common mistakes and diagnostics
+- Silent `.strip()` hides upstream serialization bugs and risks silent key collisions (e.g., `"task-001"` vs. `" task-001 "` collapsing unexpectedly). Failing loudly at the boundary surfaces broken producers immediately and keeps contracts auditable.
+</details>
 
-- **Calculate directly from raw dictionaries**: unvalidated values move failures farther from their cause. Convert to constrained objects first.
-- **`except Exception: pass`**: invalid data can continue as if successful. Catch only what you can handle.
-- **One function reads, calls a network, calculates, and writes**: testing is difficult and side effects are unclear. Put I/O at the boundary.
-- **Tests assert only “no error”**: assert values and error types too.
-- **Hard-code a local path**: use parameters and `pathlib.Path`.
-- **Test only success examples**: input boundaries matter chiefly in failure behavior; fill the acceptance matrix row by row.
-- **Mistake this project for a task executor**: it only validates and summarizes tasks; it does not schedule, execute concurrently, or implement durable queue semantics.
+3. Name at least three production capabilities still missing if you wanted to expose this script as a multi-tenant Agent tool.
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-## Self-check and mastery
+- (1) **Workspace path containment and caller ACL checks** blocking arbitrary host-path reads;
+- (2) **Atomic temp-file replacement and concurrent write locking** preventing torn output files;
+- (3) **Bounded async concurrency, persistent distributed queue state, and structured OTel telemetry**.
+</details>
 
-- [ ] I can explain the difference between a data class, a dictionary, and a JSON object.
-- [ ] I can explain why `parse_task` is easier to test than repeatedly taking fields in `main`.
-- [ ] I can predict the results for an empty array, object root, duplicate ID, and forbidden status.
-- [ ] I can prove that running the same input again yields the same report.
-- [ ] I can identify where the program's sole persistent write occurs.
-- [ ] I can distinguish what stdout, stderr, and exit codes each communicate.
-- [ ] I can state the production concerns the example does not cover: atomic writes, concurrent writes, real queue persistence, authorization, and recovery.
-- [ ] I can rewrite an equivalent implementation without looking at the solution and make every test pass.
+## Next Steps and Related Courses
 
-Next, complete [[python-fundamentals/engineering-route/04-project-and-self-assessment/12-course-wide-self-check-and-mastery|Course-Wide Self-Check and Mastery]], then return to [[python-fundamentals/00-index|the Python Fundamentals index]].
+- Finish with the comprehensive closed-book check in [[python-fundamentals/engineering-route/04-project-and-self-assessment/12-course-wide-self-check-and-mastery|12 Course-Wide Self-Check and Mastery]].
+- Return to course index: [[python-fundamentals/00-index|Python Foundations for Agent Engineering]].
 
 ## References
 
-Retrieved on **2026-07-14**.
-
-- [Python `json` standard library](https://docs.python.org/3.14/library/json.html)
-- [Python `dataclasses`](https://docs.python.org/3.14/library/dataclasses.html)
-- [Python `pathlib`](https://docs.python.org/3.14/library/pathlib.html)
-- [Python `unittest`](https://docs.python.org/3.14/library/unittest.html)
+- [Python `json` Documentation](https://docs.python.org/3/library/json.html)
+- [Python `dataclasses` Documentation](https://docs.python.org/3/library/dataclasses.html)
+- [Python `pathlib` Documentation](https://docs.python.org/3/library/pathlib.html)
+- [Python `unittest` Documentation](https://docs.python.org/3/library/unittest.html)

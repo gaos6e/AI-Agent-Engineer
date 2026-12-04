@@ -6,277 +6,48 @@ tags:
   - ToolCalling
 lang: en
 translation_key: "examples/nanobot/03-一次Turn/04-AgentRunner的模型工具循环.md"
-translation_source_hash: abffbf04034e1df2032a2ec5afa9967384c333bd9ea2cb03b9ee8028df9cace4
 translation_route: zh-CN/examples/nanobot/03-一次Turn/04-AgentRunner的模型工具循环
 translation_default_route: zh-CN/examples/nanobot/03-一次Turn/04-AgentRunner的模型工具循环
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: bedb5e45183712465fe68d9521e3fc3f562a67672eaed4be195b4a095c8324ea
 ---
 
-# AgentRunner's model–Tool loop
+# AgentRunner: why the model is called more than once
 
-## Corresponding source
+Run tool before reading. The first round requests `count_text`; the second receives its result and answers. Runner implements this loop as observable code. It does not own final Channel delivery.
 
-| Subject | Source |
-|---|---|
-| Input and output contracts | `nanobot/agent/runner.py::AgentRunSpec`, `AgentRunResult` |
-| Lifecycle-hook wrapper | `nanobot/agent/runner.py::AgentRunner.run`; `nanobot/agent/hook.py` |
-| Model–Tool main loop | `nanobot/agent/runner.py::AgentRunner._run_core` |
-| Provider request | `nanobot/agent/runner.py::AgentRunner._request_model`; `nanobot/providers/base.py::LLMResponse` |
-| Tool execution | `nanobot/agent/runner.py::AgentRunner._execute_tools`, `AgentRunner._run_tool` |
+## The execution contract
 
-## Learning objectives
+`AgentRunSpec` contains tools, runtime, max_iterations, and max_tool_result_chars, plus exactly one input form: `initial_messages`, or `transcript_input + transcript_builder`. They cannot be combined. The beginner experiment uses the first; full Loop execution uses structured input for summary and boundary governance.
 
-After this lesson, you should be able to:
+`LLMRuntime` is a frozen selection snapshot containing provider, model, generation, context_window_tokens, and optional model_preset. The Provider object can still be stateful; freezing the snapshot does not make the entire Provider deeply immutable. Each request should use `spec.runtime` rather than rereading mutable global selection.
 
-- explain `AgentRunSpec` and `AgentRunResult`;
-- draw the main branches of each AgentRunner iteration;
-- describe how a Tool Call feeds into the next model request;
-- locate context governance, checkpoints, and injection.
+`AgentRunResult` returns final_content, messages, tools_used, usage/round_usages, stop_reason, and potentially provider_state and summary_checkpoint. Loop then decides what to persist and deliver.
 
-## Prerequisites
+## Follow the normal data path
 
-- Understand the complete tool-calling feedback loop.
-- Read the AgentLoop state machine and ContextBuilder lessons.
-- Know the basic concepts of callbacks and async Tasks.
+1. Build the initial transcript and invoke before_run.
+2. Invoke before_iteration. `_request_model()` uses ContextGovernor to prepare budget and provider context.
+3. Receive the normalized response, accumulate usage, and separate reasoning from answer text.
+4. For `should_execute_tools`, append assistant tool_calls, execute tools, and append results matched by call ID. Checkpoints distinguish awaiting_tools and tools_completed.
+5. Drain pending injections at designated boundaries and make another request.
+6. Append a complete final assistant message and return, or enter the appropriate error, length, empty-response, or iteration-budget branch.
 
-## 1. AgentRunner does not own product-layer concerns
+This is a teaching description of the normal path, not replacement code. Even when no deltas are displayed, current `_request_model()` uses `chat_stream_with_retry()`; hooks and surfaces determine presentation. The older “non-streaming always calls chat_with_retry” breakpoint advice is no longer valid.
 
-Its class description says:
+Hooks observe iterations, tools, and output. Behavioral changes must respect hook error policy and ownership. `checkpoint_callback` records progress; it does not guarantee exactly-once tool side effects.
 
-> Run a tool-capable LLM loop without product-layer concerns.
+**Completion evidence:** list the differences between requests[0] and requests[1] in tool; explain result ID matching and why max_iterations is not a network retry count. Next: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/03-one-turn/05-tool-registration-validation-and-execution|Tool validation and execution]].
 
-It does not decide:
+## Source check
 
-- which Channel produced the message;
-- how the Session Key is generated;
-- who receives the OutboundMessage;
-- which protocol WebUI displays;
-- where Session files are stored.
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-AgentLoop and surrounding modules own those concerns.
-
-## 2. AgentRunSpec is the execution contract
-
-Its core fields fall into several groups:
-
-| Group | Example fields |
-|---|---|
-| Input | `initial_messages`, `tools`, `model` |
-| Generation | `temperature`, `max_tokens`, `reasoning_effort` |
-| Limits | `max_iterations`, `max_tool_result_chars`, context budget |
-| Policy | `concurrent_tools`, `fail_on_tool_error`, retry mode |
-| Context | `workspace`, `session_key` |
-| Callbacks | progress, stream, retry wait, checkpoint, injection |
-| Long-running work | goal predicate, continuation message, max-iteration finalization |
-
-It reduces AgentLoop's configuration and current Turn state to the input Runner needs.
-
-## 3. AgentRunResult is the normalized output
-
-It includes:
-
-- `final_content`
-- `messages`
-- `tools_used`
-- `usage`
-- `stop_reason`
-- `error`
-- `tool_events`
-- `had_injections`
-
-AgentLoop consumes this normalized result without understanding every Provider branch inside Runner.
-
-## 4. Main loop
-
-The core shape of `AgentRunner._run_core()` is:
-
-```python
-for iteration in range(spec.max_iterations):
-    ...
-```
-
-Each iteration roughly follows:
-
-```mermaid
-flowchart TD
-    A["Prepare messages_for_model"] --> B["Hook: before_iteration"]
-    B --> C["Request Provider"]
-    C --> D["Parse reasoning / usage"]
-    D --> E{"should_execute_tools?"}
-    E -->|Yes| F["Append assistant tool_calls"]
-    F --> G["checkpoint: awaiting_tools"]
-    G --> H["Execute Tools"]
-    H --> I["Append role=tool results"]
-    I --> J["checkpoint: tools_completed"]
-    J --> K["Drain pending injections"]
-    K --> A
-    E -->|No| L{"Empty response / length / error?"}
-    L -->|Recovery needed| M["retry / finalization / continue"]
-    M --> A
-    L -->|Final text| N["Create AgentRunResult"]
-```
-
-## 5. Govern context before every request
-
-Runner does not send the accumulated `messages` unchanged. It creates `messages_for_model` by:
-
-1. removing orphaned tool results;
-2. backfilling replay placeholders for missing tool results;
-3. microcompacting older content;
-4. applying the tool-result budget;
-5. snipping history;
-6. repairing tool-message boundaries again if needed.
-
-The key design point is:
-
-> Governance changes the temporary view sent to the model, not the original message boundary used to persist this Turn's delta.
-
-If governance fails, Runner records the exception and attempts a minimal repair instead of immediately discarding the entire Turn.
-
-## 6. Three primary Provider-response paths
-
-### Final text
-
-No executable Tool Call exists and `content` is nonempty, so Runner finalizes.
-
-### Tool Call
-
-When `response.should_execute_tools` is true:
-
-1. construct the assistant tool-call message;
-2. save an `awaiting_tools` checkpoint;
-3. execute tools;
-4. append one `role=tool` message per call;
-5. save a `tools_completed` checkpoint;
-6. continue to the next iteration.
-
-### Error or incomplete response
-
-Runner may enter:
-
-- empty-response retry;
-- finalization retry;
-- `finish_reason=length` recovery;
-- Provider error;
-- fallback;
-- maximum-iteration finalization.
-
-## 7. `should_execute_tools` is stricter than `has_tool_calls`
-
-A Provider can return tool calls with a finish reason such as refusal, content filter, or error. Runner executes calls only for these finish reasons:
-
-- `tool_calls`
-- `function_call`
-- `stop`
-
-Otherwise, it logs a warning and ignores the calls.
-
-This is a protocol-consistency and safety boundary. Do not reduce it to:
-
-```python
-if response.tool_calls:
-    execute()
-```
-
-## 8. Checkpoint locations
-
-Runner calls back to AgentLoop at two key stages:
-
-```text
-awaiting_tools
-  the assistant Tool Call exists
-  tool results are not complete
-
-tools_completed
-  this batch of tool results is complete
-  the next model request has not begun
-```
-
-These checkpoints support interruption recovery. Runner emits structured checkpoint data; the AgentLoop callback persists it in Session metadata.
-
-## 9. Injection locations
-
-A message received by the same Session during the current Turn may enter a pending queue. Runner drains it at safe boundaries:
-
-- after tool execution;
-- after selected errors;
-- before the final response.
-
-An injected message is appended as a new user message. If the preceding message is also a user message, content is merged to keep the role sequence valid.
-
-This lets a user add information during a long Turn without starting a second competing Turn.
-
-## 10. Hook responsibilities
-
-Runner uses composed Hooks for:
-
-- before/after run;
-- before/after iteration;
-- before executing tools;
-- progress;
-- reasoning;
-- streaming;
-- usage;
-- file-edit events.
-
-The core loop publishes general lifecycle signals. An entry point or product layer chooses how to present them.
-
-## 11. Stop conditions
-
-Common `stop_reason` values include:
-
-- `completed`
-- `tool_error`
-- `error`
-- `empty_final_response`
-- maximum-iteration outcomes
-- continuation- or goal-related outcomes
-
-Verify concrete values against current `_run_core()` branches and test assertions. An external extension should not assume that an unfamiliar stop reason can never appear.
-
-## Observation task
-
-Record each `_run_core()` iteration:
-
-```text
-iteration
-len(messages)
-len(messages_for_model)
-response.finish_reason
-len(response.tool_calls)
-tools_used
-stop_reason
-```
-
-Send:
-
-1. a question requiring no tool;
-2. a request that must read a workspace file;
-3. a request designed to produce incomplete tool arguments.
-
-Compare the three paths.
-
-## Source and tests
-
-- `nanobot/agent/runner.py`
-  - `AgentRunSpec`
-  - `AgentRunResult`
-  - `AgentRunner.run`
-  - `AgentRunner._run_core`
-- `nanobot/providers/base.py::LLMResponse`
-- `tests/agent/test_runner_core.py`
-- `tests/agent/test_runner_governance.py`
-- `tests/agent/test_runner_injections.py`
-- `tests/agent/test_runner_persistence.py`
-- `tests/agent/test_runner_goal_continue.py`
-
-## Self-check
-
-1. Why does Runner use a temporary `messages_for_model` instead of modifying the original list?
-2. Why does Runner produce a checkpoint while AgentLoop persists it?
-3. Why does a completed Tool Call lead to another iteration?
-4. Why can a new message not be inserted into `messages` at an arbitrary moment?
-5. How do `has_tool_calls` and `should_execute_tools` differ?
-
-## Next step
-
-Read [[examples/nanobot/03-one-turn/05-tool-registration-validation-and-execution|Tool registration, validation, and execution]].
+- [nanobot/agent/runner.py::AgentRunSpec](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/runner.py#L89)
+- [nanobot/utils/llm_runtime.py::LLMRuntime](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/utils/llm_runtime.py#L15)
+- [nanobot/agent/runner.py::AgentRunner.run](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/runner.py#L308)
+- [nanobot/agent/runner.py::AgentRunner._request_model](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/runner.py#L865)
+- [tests/agent/test_runner_runtime_identity.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/agent/test_runner_runtime_identity.py)

@@ -6,80 +6,63 @@ tags:
   - source-map
 lang: en
 translation_key: "examples/nanobot/02-运行与源码地图/00-运行与源码地图.md"
-translation_source_hash: e3a49cff2bb10e9a91a9bcce7ddb5488df9dbf779cb94f8560459fa60694337e
 translation_route: zh-CN/examples/nanobot/02-运行与源码地图/00-运行与源码地图
 translation_default_route: zh-CN/examples/nanobot/02-运行与源码地图/00-运行与源码地图
+
+
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 56b305c3ca4d2e6e98bc2b092ada7922454520714c9af20cfd829829255936f0
 ---
 
-# Runtime and source map
+# Environment setup: run an offline experiment first
 
-This stage first makes nanobot complete a real request in an isolated learning workspace, then builds a map of the source. Do not start by reading `agent/loop.py` from the first line downward. First learn how the different entry points reach the core.
+Git and package installation require downloads, but **the experiments themselves need no API key and make no live API calls**. Keep upstream in your own learning directory; do not copy the full repository into this knowledge base. If the target directory already exists, inspect it instead of overwriting it.
 
-## Corresponding source
-
-| Stage topic | Source |
-|---|---|
-| CLI, configuration, and first request | `nanobot/cli/commands.py`, `nanobot/config/`, `nanobot/providers/` |
-| Entry-point convergence | `nanobot/agent/loop.py::AgentLoop.process_direct`, `_process_message` |
-| Core execution | `nanobot/agent/runner.py`, `nanobot/agent/context.py` |
-| Persistence and runtime surfaces | `nanobot/session/manager.py`, `nanobot/channels/`, `nanobot/api/`, `nanobot/sdk/`, `nanobot/webui/` |
-
-## Learning objectives
-
-After this stage, you should be able to:
-
-- install nanobot from the current source snapshot;
-- complete one non-interactive and one interactive request with DeepSeek;
-- explain the main differences among CLI, Gateway, API, SDK, and WebUI;
-- locate where each entry point eventually reaches AgentLoop;
-- choose the right source starting point for a question.
-
-## Reading order
-
-1. [[examples/nanobot/02-runtime-and-source-map/01-first-request-with-deepseek|Complete your first request with DeepSeek]]
-2. [[examples/nanobot/02-runtime-and-source-map/02-five-entry-points-and-runtime-boundaries|Five entry points and their runtime boundaries]]
-3. [[examples/nanobot/02-runtime-and-source-map/03-source-tree-and-reading-order|Source tree and reading order]]
-4. [[examples/nanobot/02-runtime-and-source-map/04-minimal-troubleshooting-flow|Minimal troubleshooting flow]]
-
-## Out of scope for this stage
-
-- Do not connect a chat platform.
-- Do not configure MCP.
-- Do not modify the nanobot source.
-- Do not start a production deployment.
-- Do not study the React WebUI in depth.
-- Do not try to understand every Provider at once.
-
-> [!tip] Why start with the CLI?
-> The `nanobot agent -m` path is short and has few peripheral variables. It is the best first proof that installation, configuration, Provider, model, and workspace all work. Study Gateway, Channel, and WebUI only after the core call succeeds.
-
-## Minimal runtime map
-
-```mermaid
-flowchart LR
-    CMD["nanobot agent -m"] --> CLI["cli/commands.py::agent"]
-    CLI --> CFG["Load Config"]
-    CFG --> LOOP["AgentLoop.from_config"]
-    LOOP --> DIRECT["AgentLoop.process_direct"]
-    DIRECT --> TURN["_process_message / TurnState"]
-    TURN --> RUNNER["AgentRunner.run"]
-    RUNNER --> DS["DeepSeek API"]
-    DS --> RUNNER
-    RUNNER --> SAVE["Save Session"]
-    SAVE --> CLI
+```powershell
+# PowerShell 7; Git and Python 3.11+ must be on PATH.
+$nbLab = Join-Path $env:USERPROFILE "nanobot-source-learning"
+$nbSource = Join-Path $nbLab "nanobot"
+New-Item -ItemType Directory -Force -Path $nbLab | Out-Null
+git clone --branch v0.3.5 --depth 1 https://github.com/HKUDS/nanobot.git $nbSource
+git -C $nbSource rev-parse HEAD
+# Expected: 1bb712d3488915ca4ed9ccc1a93067ff722f5ab9
+python -m venv (Join-Path $nbLab ".venv")
+& (Join-Path $nbLab ".venv/Scripts/Activate.ps1")
+python -m pip install -e $nbSource "pytest>=9,<10" "pytest-asyncio>=1.3,<2" "aiohttp>=3.9,<4"
+python -m nanobot --version
+python -c "import nanobot; print(nanobot.__file__)"
 ```
 
-## Choosing an entry point
+The version must be 0.3.5 and `nanobot.__file__` must point to the cloned source. Editable installation makes local changes importable; dependencies are still required. Upstream uses dependency ranges rather than a complete lockfile; see the [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/00-version-and-verification|version record]] for the tested environment.
 
-| Goal | Preferred entry point |
-|---|---|
-| Verify configuration and model | `nanobot status`, `nanobot agent -m` |
-| Multi-turn terminal conversation | `nanobot agent` |
-| Long-running Channels, WebUI, and Cron | `nanobot gateway` |
-| OpenAI-compatible HTTP interface | `nanobot serve` |
-| Embed in a Python program | `Nanobot` SDK |
-| Browser interaction | WebSocket Channel + Gateway + WebUI |
+If execution policy blocks activation, invoke `& (Join-Path $nbLab ".venv/Scripts/python.exe") ...` wherever a command uses `python`. No system policy change is needed. A dedicated Conda environment is also possible; verify that Python and pip use the same interpreter.
 
-## Next step
+## Obtain the teaching resources
 
-Begin with [[examples/nanobot/02-runtime-and-source-map/01-first-request-with-deepseek|Complete your first request with DeepSeek]].
+In the learning repository, resources live in this library's `examples/`. Website readers can download the linked resources from the [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/index|learning entry]] or clone the learning repository. Keep `offline_lab.py`, `skill_lab.py`, `test_offline_lab.py`, and `version-lock.json` together and point `$nbExamples` to that directory. Partial source excerpts are not complete runnable files.
+
+```powershell
+# Run from the learning repository root, or set this to your downloaded examples folder.
+$nbExamples = (Resolve-Path "content/example-projects/en/nanobot/examples").Path
+python (Join-Path $nbExamples "offline_lab.py") --scenario plain
+python (Join-Path $nbExamples "test_offline_lab.py")
+```
+
+plain prints JSON containing requests, transcript, and stop_reason. The regression check runs seven scenarios: plain response, tool call, invalid arguments, retry, streaming, cancellation, and Session persistence/reload. The Provider is scripted, while Runner, Loop, Registry, and Session are real nanobot code. Network connections are blocked during execution. Session data uses a temporary directory removed afterwards. Cancellation coverage is not a shell-sandbox test.
+
+## Other platforms
+
+On Linux/macOS, use `python3 -m venv "$nbLab/.venv"` and `source "$nbLab/.venv/bin/activate"`, then supply your actual downloaded script paths. The Python experiments are the same. PowerShell's `$env:VAR`, backtick continuation, and `Join-Path` syntax do not work unchanged in Bash.
+
+**Continue when:** version and import location match, plain works, and the experiment regression check passes. Read the [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/02-runtime-and-source-map/03-source-tree-and-reading-order|source map]] next. The [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/02-runtime-and-source-map/01-first-request-with-deepseek|DeepSeek example]] is an optional branch requiring a real account.
+
+## Source check
+
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
+
+- [pyproject.toml](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/pyproject.toml)
+- [nanobot/cli/entry.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/cli/entry.py)

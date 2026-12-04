@@ -1,171 +1,198 @@
 ---
 title: "Evaluation Evidence and Feedback Loops"
 tags:
-  - ai-agent-engineer
+  - AI-Agent-Engineer
   - ai-foundations
   - evaluation
 aliases:
-  - Introduction to AI evaluation evidence
-  - Introduction to feedback loops
+  - AI Evaluation Evidence Primer
+  - Feedback Loops Primer
+difficulty: beginner
+estimated_minutes: 30
 content_origin: original
 content_status: validated
-source_checked: 2026-07-22
+source_checked: 2026-12-04
 lang: en
 translation_key: AI基础认知/01-概念地图/04-评测证据与反馈闭环.md
-translation_source_hash: 5ebf978a4638c6f27fa5ba15e7da217a589d39a6ee69895ab224911647d6919e
+translation_source_hash: 553d129a141708c403968533af177e6cdf701f054eaaa652ad0c891dd47d82b4
 translation_route: zh-CN/AI基础认知/01-概念地图/04-评测证据与反馈闭环
 translation_default_route: zh-CN/AI基础认知/01-概念地图/04-评测证据与反馈闭环
 ---
 
 # Evaluation Evidence and Feedback Loops
 
-## Learning objective
+> [!abstract] Core Mental Model
+> - **Evaluation without a baseline and pre-committed gates is theater**: Define your baseline, minimum quality bar, and zero-tolerance red lines *before* running experiments so you never cherry-pick flattering numbers after the fact.
+> - **Keep three metric tiers distinct**: Component metrics (Recall / JSON validity) → task metrics (end-to-end grounded accuracy) → system business outcomes (user completion, human rework, safety incidents) must be tracked and traced separately.
+> - **User clicks are not ground truth, and LLM-as-a-Judge is not an unbiased oracle**: Both live feedback and model judges carry systematic biases; calibrate them with human blind review and locked regression suites before updating production behavior.
 
-After this lesson, you should be able to distinguish model metrics, task metrics, and system outcomes; combine offline tests, human review, pilots, and online monitoring; and explain why user feedback cannot directly become training ground truth.
+## Problem and Intuition: Why a "+12% Eval Win" Doubled Customer Complaints
 
-## Evaluation first answers “for what?”
+A SaaS knowledge-base team shipped an ambitious upgrade: expanding retrieval from Top-3 to Top-15 passages and instructing the model to "provide thorough, comprehensive answers." Offline metrics looked sensational—retrieval Recall@15 jumped 12%, and an LLM-as-a-Judge rated "answer completeness" at 4.6/5.0 (up from 3.9).
 
-Evaluation is not a model grading itself. It uses predefined tasks, criteria, and evidence to decide whether a system meets its goals and risk tolerance. Before starting, write down at least:
+Three days after 100% rollout, support leadership forced an emergency rollback:
+- Packing 15 chunks into context blended superseded pricing policies with current ones, and the model dutifully included deprecated prices to sound "thorough";
+- Mean latency tripled from 1.8 seconds to 5.4 seconds while per-request token cost tripled;
+- The LLM judge exhibited classic **verbosity bias**—rewarding longer, nicely formatted answers without verifying whether the cited prices were even still active.
 
-1. Who uses the system and who may be affected.
-2. Which outcomes count as success and which error consequences are most serious.
-3. What the comparison baseline is.
-4. Which time, languages, and situations the test data represents.
-5. Who judges complex or high-risk results.
-6. Which thresholds block a release, trigger human handling, or require rollback.
+The takeaway is sharp: **evaluation is not collecting one reassuring number; it is assembling a layered, bias-aware evidence chain anchored to real business risk and value.**
 
-If metrics and thresholds are chosen only after seeing the results, it is easy to retain only favorable numbers.
+## Architecture and Mechanism: Three Metric Tiers and Five Evidence Sources
 
-## Do not mix the three layers of objectives
+```mermaid
+flowchart TB
+    GOAL["Business Goal, Affected Stakeholders, and Risk Tolerance"] --> BASE["Pre-Commit Baseline (Rules / Human / Prior Version) and Launch Gates"]
+    BASE --> CAND["Pin Candidate System Bundle (Model + Prompt + Index + Tools + Code)"]
 
-| Layer | Example | Primary use |
-| --- | --- | --- |
-| Model/component metric | Classification F1, retrieval Recall@k, JSON pass rate | Diagnose whether one component improves |
-| Task metric | Whether action items are complete, evidenced, and non-fabricated | Decide whether the system completes the intended task |
-| System outcome | User completion rate, human overrides, incidents, cost, latency | Decide whether deployment creates net value |
+    subgraph EV["Five Complementary Evidence Layers"]
+        E1["1. Deterministic Unit Tests (Schema / AuthZ / Edge Bounds)"]
+        E2["2. Frozen Offline Eval Set (Quality / Safety / Risk Slices)"]
+        E3["3. Expert & Human Blind Review (Rubric Consistency)"]
+        E4["4. Shadow Mode & Guarded Canary Rollout"]
+        E5["5. Production Telemetry & Incident Signals"]
+    end
 
-An improved component metric does not ensure a better end-to-end result. Higher retrieval recall can crowd the context; a structured-output pass can still contain incorrect business parameters. Evidence across the three layers should be traceable to one another, not reduced to a single aggregate score.
-
-## Baselines and thresholds
-
-A **baseline** is the current human process, simple rule set, or previous stable version. It answers whether a complex solution actually adds benefit. Without one, a number only shows that the system reached that number, not whether it is worth the extra cost and risk.
-
-Define thresholds before formal testing, including:
-
-- Minimum quality for the core task.
-- Zero-tolerance errors or human gates for unacceptable outcomes.
-- Critical languages, groups, and high-risk slices.
-- Latency, cost, and dependency failures.
-- Security, privacy, unauthorized access, and prompt injection.
-- Existing capabilities that must not regress.
-
-Thresholds are not universal constants. A task where a missed case can threaten safety has a different tolerance from one that drafts marketing copy.
-
-## What five kinds of evidence can see
-
-| Evidence | Best at finding | Main blind spots |
-| --- | --- | --- |
-| Unit and rule tests | Schemas, parsing, permissions, boundaries, and deterministic logic | Open semantics and real distributions |
-| Frozen offline sets | Quality, safety, cost, and error slices across versions | New user behavior and dependency failures |
-| Expert/human review | Complex correctness, context, harms, and usability | Expensive; reviewers can disagree |
-| Shadow or limited-traffic pilot | Integration, latency, and human behavior under real traffic | Coverage remains limited; high-risk side effects should not be opened up |
-| Online monitoring and incidents | Distribution changes, outages, misuse, and long-term effects | It can observe only signals recorded in advance |
-
-**Shadow mode** means a new system receives real or near-real inputs and produces results, but its results do not directly affect users or business actions; the team compares it with the existing process. It reduces side effects, but does not make unauthorized data use acceptable or complete launch validation.
-
-## Human review also needs design
-
-Complex generation often needs a human rubric. A reproducible rubric should state:
-
-- Whether the unit of evaluation is a full response, each factual item, or a tool trace.
-- How “correct,” “complete,” “evidenced,” and “safe” are judged.
-- Which equivalent expressions are allowed.
-- How to handle insufficient evidence, conflicts, or ambiguity in the task itself.
-- Whether reviewers can see the system name and candidate order.
-- How reviewer disagreement is measured and escalated to expert adjudication.
-
-LLM-as-a-judge can scale initial screening, but the judging model can also be affected by prompts, order, language, and version. It must be aligned with human samples and versioned; it does not automatically become ground truth.
-
-## Feedback is not labels
-
-Likes, accepting a suggestion, editing text, asking again, and complaints are observational signals, but they may be shaped by:
-
-- Interface defaults.
-- Users lacking time to verify.
-- Feedback from only highly satisfied or highly dissatisfied users.
-- Errors appearing much later.
-- Users lacking access to the actual evidence.
-- Automation bias causing mechanical acceptance.
-
-A safe feedback loop separates raw events, user opinions, and reviewed labels; removes unnecessary sensitive information; slices by error type and context; lets authorized people decide whether a finding belongs in data, prompts, rules, or product process; and finally verifies changes with an independent regression set.
-
-## A versioned loop
-
-```text
-Real requirement and risk hypotheses
-  ↓
-Frozen test set + rubric + baseline
-  ↓
-Candidate system version (model / prompt / knowledge base / tools / code)
-  ↓ Offline thresholds
-Shadow/limited-traffic pilot
-  ↓ Online metrics, human overrides, incidents
-Reviewed problem samples
-  ↓
-Fix data / rules / prompts / retrieval / model / process
-  ↓
-Full regression, approval, and rollback-ready release
+    CAND --> E1 --> E2 --> E3
+    E3 -->|"Passes Offline Gates"| E4 --> E5
+    E5 --> AUDIT["Human Review, Redaction, and Root-Cause Attribution"]
+    AUDIT -->|"Promote Verified Regression Cases and Fix Root Cause"| CAND
 ```
 
-Changing one major factor at a time makes attribution easiest. If you replace the model, rewrite the prompt, update the knowledge base, and change tools at once, changes in results become difficult to explain.
+### 1. Separating Three Layers of Objectives
 
-## A minimum example
+| Evaluation Tier | Representative Metrics | Question Answered | Blind Spot If Viewed Alone |
+| --- | --- | --- | --- |
+| **Component / Model Metrics** | Classifier F1, Retrieval Recall@k, JSON Schema pass rate, tool-argument validity | Did this specific module improve? Is retrieval or generation broken? | Local gains can bloat context or mislead downstream generation |
+| **Task-Level Metrics** | Action-item completeness, verbatim citation verification, Pass@k / Pass^k completion | Does the end-to-end AI flow solve representative offline cases? | Misses live user behavior, UI friction, and real dependency outages |
+| **System Business Outcomes** | First-contact resolution, human override rate, P95 latency, unit cost, incidents | Does deploying this deliver positive net value at acceptable risk? | Lagging signal; cannot substitute for pre-launch safety gates |
 
-For “meeting action-item extraction,” define:
+### 2. Five Evidence Types and Their Blind Spots
 
-- Baseline: keyword and date rules.
-- Task metric: judge each task, owner, date, status, and evidence item.
-- Safety metric: untrusted text must not disclose private information or trigger automatic sending.
-- Slices: no action items, missing owner, conflicting dates, mixed English and another language, injection text.
-- Threshold: every item of evidence maps back to original text, and key fields must not be completed without support.
-- Pilot: generate drafts only; humans confirm them and record reasons for changes.
-- Online signals: validation failures, human rejection, latency, cost, and sensitive-input events.
+No single check catches every failure. Mature teams combine five complementary sources:
 
-This is much closer to auditable evidence than “the model’s answers look good.”
-
-## Common misconceptions
-
-| Misconception | Problem | Improvement |
+| Evidence Type | Best at Catching | Core Blind Spot |
 | --- | --- | --- |
-| “The model with the highest average score is best.” | It can fail critical slices and cost more. | Compare quality, risk, latency, and cost together. |
-| “Passing offline tests means full launch is safe.” | The real process and dependencies are still unobserved. | Use shadow mode, limited traffic, monitoring, and rollback. |
-| “No user complaints means no problem.” | Harms may be invisible or impossible to appeal. | Sample proactively, use slices, and provide incident channels. |
-| “A second LLM makes evaluation objective.” | The judging model can also be biased and drift. | Align it to humans and version it. |
-| “Put every failure sample directly into training.” | It can contain privacy issues, bad labels, or selection bias. | Review, attribute, and minimize first. |
+| **Deterministic Unit Tests** | JSON parse errors, invalid ranges, empty-input crashes, ACL blocks, broken offsets | Cannot judge open-ended semantic accuracy |
+| **Frozen Offline Eval Set** | Regressions across releases, slice degradation, multi-trial variance, prompt injection | Historical snapshot; lags emerging live phrasing |
+| **Expert / Human Blind Review** | Subtle factual errors, context ambiguity, implicit harm, real usefulness | Expensive, slow, and prone to rater drift without rubrics |
+| **Shadow Mode / Canary** | Messy live formatting, concurrency bottlenecks, rate limits, output deltas vs. live | Limited initial volume; still requires data authorization and redaction |
+| **Production Monitoring** | Distribution drift, silent vendor changes, novel abuse, long-tail bugs | Observes only instrumented signals; silent hallucinations slip past |
 
-## Exercise
+**What is Shadow Mode?** The candidate system asynchronously processes real (or near-real) traffic and logs its outputs, **without showing results to users or executing external writes**. Engineers compare candidate logs side by side against the current production path. Shadow mode eliminates direct user-facing side effects, yet still processes real data—so data authorization, redaction, and retention limits still apply.
 
-For an internal-policy question-answering system, design metrics at all three layers, one non-AI baseline, six test slices, one release threshold, and two rollback conditions. Explain which results can be rule-checked, which require human judgment, and which can only be observed online.
+### 3. Designing Reproducible Human Rubrics and Calibrating LLM-as-a-Judge
 
-## Self-check
+Open-ended text cannot be graded by naive string equality. Write explicit **grading rubrics**:
+- **Specify the unit of grading**: Score atomic factual claims and individual tool steps rather than holistic paragraphs whenever possible.
+- **Prefer binary checks with concrete anchors**: Instead of vague `1–5` scales, use verifiable binary criteria (e.g., "Every extracted item maps verbatim to the source transcript: yes/no"; "No unstated owner or date invented: yes/no").
+- **Blind candidates and check agreement**: Hide system names, randomize pairwise presentation order, run dual independent ratings on a sample to measure inter-rater agreement (e.g., Cohen's kappa), and escalate disagreements to domain experts.
 
-1. Why can a component metric and a system outcome move in opposite directions?
-2. Why should thresholds be set before formal testing?
-3. What does shadow mode solve, and what does it not solve?
-4. Why does an LLM judge need human alignment?
-5. Why can a user’s edit not directly become a training label?
+**LLM-as-a-Judge** scales preliminary screening effectively, provided you defend against its three well-documented biases: **verbosity bias** (favoring longer outputs), **position bias** (favoring the first or last option in pairwise checks), and **self-preference** (favoring phrasing from the same model family). Calibrate model judges regularly against human-labeled gold samples, swap pairwise order, and pin the judge model snapshot and prompt version.
 
-## Scope and next step
+## Engineering Practice: Single-Variable Attribution and Audited Feedback Triage
 
-This lesson only establishes how evidence closes the loop. For data independence, see [[ai-foundations/01-concept-map/03-generalization-data-splits-and-leakage|Generalization, Data Splits, and Leakage]]. Formal metrics, experiments, and review design continue in [[evaluation-framework/00-index|Evaluation Framework]]. To connect offline failures, online incidents, and release decisions into an auditable handoff, continue with [[evaluation-framework/methods-and-quality/08-offline-to-online-evidence-handoff-and-regression-loop|Offline-to-Online Evidence Handoff and Regression Loop]]. Operational signals continue in [[runtime-monitoring/00-index|Runtime Monitoring]].
+Teams lose weeks when they swap a model, rewrite a prompt, and change retrieval chunk sizes in the same pull request—nobody knows what actually helped or hurt. Version-pin every component in a run fingerprint, and gate live user feedback before letting it touch datasets:
 
-Next, continue with [[ai-foundations/01-concept-map/05-how-llms-generate-answers|How LLMs Generate Answers]], which applies the general model lifecycle to a language-model data flow.
+```python
+from dataclasses import dataclass
+from typing import Literal
+
+FeedbackStatus = Literal["raw_signal", "verified_regression_case", "discarded_noise"]
+
+
+@dataclass(frozen=True)
+class EvalRunFingerprint:
+    run_id: str
+    model_id: str
+    prompt_version: str
+    retriever_version: str
+    eval_dataset_version: str
+    baseline_run_id: str
+
+
+@dataclass(frozen=True)
+class OnlineFeedbackEvent:
+    event_id: str
+    user_clicked_thumbs_up: bool
+    human_edited_output: bool
+    evidence_verified: bool
+    contains_pii_redacted: bool
+
+
+def triage_feedback_for_dataset(event: OnlineFeedbackEvent) -> FeedbackStatus:
+    """Live clicks and edits are leads, not ground truth—redact and audit first."""
+    if not event.contains_pii_redacted:
+        return "discarded_noise"  # Unredacted user data must never enter offline eval pools
+
+    # Thumbs-up on an ungrounded output: classic automation-bias false positive
+    if event.user_clicked_thumbs_up and not event.evidence_verified:
+        return "verified_regression_case"
+
+    # Substantial human rewrite of an AI draft: high-signal negative lead
+    if event.human_edited_output:
+        return "verified_regression_case"
+
+    return "raw_signal"
+```
+
+Notice the subtle production insight in that triage logic: **a user thumbs-up does not prove correctness.** Busy reviewers routinely click "accept" on fluent, well-formatted drafts without checking source facts (**automation bias**), only discovering errors days later during audits or customer escalations. Treating raw click acceptance as ground-truth accuracy steers iterations off a cliff.
+
+## Engineering Tradeoffs and Common Pitfalls
+
+| Common Pitfall | Operational Risk | Better Engineering Practice |
+| --- | --- | --- |
+| "Run the experiment first, pick the best-looking metrics afterward" | Confirmation bias hides high-risk slice failures | Freeze baselines, metrics, and release thresholds prior to running |
+| "Rank candidates by one weighted composite score" | Single score conceals tail latency, cost spikes, or safety regressions | Report quality slices, failure breakdown, P95 latency, and unit cost side by side |
+| "Zero complaints means zero bugs" | Silent hallucinations go unreported when users cannot verify sources | Run periodic blind audits, deterministic runtime checks, and easy dispute channels |
+| "Feed raw failure logs straight into fine-tuning" | Injects PII, noisy labels, and selection bias into weights | Redact → attribute root cause → human review → verify against holdout regressions |
+
+## Practice and Self-Check
+
+Hands-on exercise: Design an evaluation plan for an internal expense-policy Q&A assistant. Specify 1 non-AI baseline, 2 metrics per tier (component/task/business), 5 test slices, 2 launch-blocking thresholds, and 2 post-launch rollback triggers.
+
+Self-check questions:
+
+1. How can improving retrieval Recall@10 cause end-to-end user task completion to drop?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- Stuffing more candidate chunks into the context to chase Recall@10 pulls in weakly relevant text, superseded policy versions, and contradictory clauses.
+- That raises input token cost and time-to-first-token while diluting model attention (Lost in the Middle) and tempting the model to cite outdated rules, hurting end-to-end accuracy.
+</details>
+
+2. Why must launch thresholds be declared *before* inspecting evaluation results?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- Setting thresholds after seeing scores invites confirmation bias: teams naturally draw the bar just below whatever score they achieved or drop "inconvenient" hard slices.
+- Pre-committed gates anchor release decisions to real operational consequences (false-negative harm vs. human review load) and keep sign-off auditable.
+</details>
+
+3. What risks does Shadow Mode uncover, and what does it *not* solve?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **Uncovers**: messy real-world inputs, live concurrency latency, rate-limit behavior, dependency timeouts, and exact output differences versus the incumbent flow.
+- **Does not solve**: how real humans interact with the UI (such as automation bias or follow-up queries); additionally, shadow mode still ingests real data and therefore still requires authorization, redaction, and retention controls.
+</details>
+
+4. Why can't you trust raw LLM-as-a-Judge scores blindly? Name two known judge biases and how to mitigate them.
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **Known biases**: verbosity bias (preferring longer formatted answers), position bias (favoring the first or last candidate in pairwise grading), and self-preference (favoring stylistic patterns from the same model family).
+- **Mitigations**: grade via fine-grained binary rubrics, swap pairwise presentation orders and require consistency, pin the judge model and prompt version, and regularly calibrate agreement against dual-blind human gold sets.
+</details>
+
+## Next Steps and Related Courses
+
+- Master Pass@k / Pass^k metrics, statistical significance, and CI eval pipelines in [[evaluation-framework/00-index|Agent Evaluation Framework and Regression Loops]].
+- Instrument live traces, token budgets, and anomaly alerts in [[observability-and-monitoring/00-index|Observability, OTel GenAI Tracing, and Monitoring]].
+- Continue to [[ai-foundations/01-concept-map/05-how-llms-generate-answers|05 How LLMs Generate Answers]] to build concrete intuition for tokenization, attention, decoding, and test-time reasoning compute.
 
 ## References
 
-Accessed **2026-07-22**.
-
-- [NIST AI Risk Management Framework 1.0](https://doi.org/10.6028/NIST.AI.100-1)
-- [NIST Generative AI Profile, NIST AI 600-1](https://doi.org/10.6028/NIST.AI.600-1)
-- Mitchell et al., [Model Cards for Model Reporting](https://doi.org/10.1145/3287560.3287596)
-- Sculley et al., [Hidden Technical Debt in Machine Learning Systems](https://papers.nips.cc/paper/5656-hidden-technical-debt-in-machine-learning-systems)
+- [NIST: AI Risk Management Framework 1.0](https://doi.org/10.6028/NIST.AI.100-1)
+- [NIST: Generative AI Profile (NIST AI 600-1)](https://doi.org/10.6028/NIST.AI.600-1)
+- [Zheng et al.: Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena](https://arxiv.org/abs/2306.05685)
+- [Sculley et al.: Hidden Technical Debt in Machine Learning Systems](https://papers.nips.cc/paper/5656-hidden-technical-debt-in-machine-learning-systems)

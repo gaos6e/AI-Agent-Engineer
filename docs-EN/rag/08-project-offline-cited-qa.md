@@ -7,28 +7,38 @@ tags:
 aliases:
   - Offline Cited QA Project
   - Offline RAG Project
-source_checked: 2026-07-22
-execution_verified: 2026-07-22
+difficulty: advanced
+estimated_minutes: 45
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 content_origin: original
 content_status: validated
 lang: en
 translation_key: RAG/08-项目-离线可引用问答.md
-translation_source_hash: 919100b52f39f7724d39aec9b0ab65f6e0374a865d9592f397057b7bdb316822
+translation_source_hash: b822845896bfb593c963fc45750fec62be70259905e61ef99a0d0e5eb8e0a3af
 translation_route: zh-CN/RAG/08-项目-离线可引用问答
 translation_default_route: zh-CN/RAG/08-项目-离线可引用问答
 ---
 
 # Project: Offline Cited Q&A
 
+> [!abstract] Core Mental Model
+> - **Prove every RAG contract offline before adding model noise**: without networks, API keys, or stochastic LLMs, 73 unit tests verify hard ACL filtering, canonical deduplication, conflict detection, failure fallbacks, public/audit dual schemas, and noninterference.
+> - **Separate public responses from protected audit schemas physically**: changes to unauthorized documents must leave public outputs byte-identical (zero titles, IDs, or even filter counts); diagnostic candidates stay strictly inside protected audit traces.
+> - **Render `answer` deterministically from validated `claims`**: block unverified parametric facts from leaking into user prose, while staying honest that this sandbox does not measure live LLM semantic entailment or upstream span lineage.
+
 ## Project goal
 
 Run a fully offline, traceable teaching pipeline that supports fault injection:
 
-```text
-Stable query fixture → trusted execution context → tenant/ACL/half-open-validity filters → character recall
-                     → topic-rule reranking → canonical deduplication and budget
-                     → extractive claims → citation/revision validation → public response
-                                                          ↘ protected audit trace → layered evaluation artifact
+```mermaid
+flowchart LR
+    FIX["Stable Query Fixture + Trusted Execution Context"] --> FLT["Hard Filter (Tenant / ACL / Half-Open Validity)"]
+    FLT --> REC["Character Recall + Topic-Rule Rerank"]
+    REC --> CTX["Canonical Dedup & Context Budget"]
+    CTX --> CLM["Extractive Claims + Citation/Revision Validation"]
+    CLM --> PUB["Public Response (No Filter Counts / No Unauthorized Leaks)"]
+    CLM --> AUD["Protected Audit Trace (privileged_audit) -> Layered Eval Artifact"]
 ```
 
 The project addresses “how each RAG layer's contract is verified,” not “how to perform high-quality semantic search with character rules.” It intentionally uses no embeddings, ANN, LLM, network, or API key.
@@ -43,24 +53,34 @@ The project addresses “how each RAG layer's contract is verified,” not “ho
 
 ## Environment
 
-- Windows 11 and PowerShell 7.
-- Python 3.11 is verified; the code uses only the standard library.
-- No dependency installation or key is needed.
-- Use `-B` and `PYTHONDONTWRITEBYTECODE` to avoid creating `__pycache__`.
-
-If you need an isolated Python environment, put a virtual environment outside the vault, for example `$env:TEMP\rag-lab-venv`; do not put `.venv`, caches, or real credentials in the knowledge base.
+- Works on macOS / Linux (Bash) and Windows (PowerShell);
+- Uses only the Python standard library (Python 3.11+, recommended 3.12+)—zero packages or API keys needed;
+- Use `-B` and `PYTHONDONTWRITEBYTECODE=1` to avoid writing `__pycache__`.
 
 ## Step 1: Run every case
 
-Run from the project root (which contains `docs-EN/` and `.website/`):
+Run from the repository root:
+
+**Bash (macOS / Linux):**
+
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONIOENCODING=utf-8
+SCRIPT="content/example-resources/en/rag/examples/offline_cited_qa.py"
+FIXTURE="content/example-resources/en/rag/examples/rag-fixture.json"
+
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" demo
+```
+
+**PowerShell (Windows):**
 
 ```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # Do not write __pycache__; keep the local teaching project clean.
-$env:PYTHONIOENCODING = 'utf-8'  # Force terminal JSON to UTF-8.
-$script = '.\docs-EN\rag\examples\offline_cited_qa.py'  # Store the main script path for reuse in later stages.
-$fixture = '.\docs-EN\rag\examples\rag-fixture.json'  # Store the teaching fixture path that is strictly loaded and hash-bound.
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$script = '.\content\example-resources\en\rag\examples\offline_cited_qa.py'
+$fixture = '.\content\example-resources\en\rag\examples\rag-fixture.json'
 
-python -B -W error $script --fixture $fixture demo  # Run every built-in scenario once and observe business states and citation boundaries.
+python -B -W error $script --fixture $fixture demo
 ```
 
 Expected business states:
@@ -145,15 +165,30 @@ python -B $script --fixture $fixture inspect --query-id Q-refund --failure gener
 
 ## Step 6: Run regression in four interpreter modes
 
-```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # Do not leave bytecode caches after four test runs.
-$env:PYTHONIOENCODING = 'utf-8'  # Keep failure messages and JSON assertions in UTF-8.
-$tests = '.\docs-EN\rag\examples'  # Store the unittest-discovery test directory.
+**Bash (macOS / Linux):**
 
-python -B -m unittest discover -s $tests -p 'test_offline_cited_qa.py' -v  # Run all 73 offline cited-Q&A tests verbosely in normal mode.
-python -O -B -m unittest discover -s $tests -p 'test_offline_cited_qa.py'  # Run again optimized; verify no critical check relies on bare assert.
-python -B -W error -m unittest discover -s $tests -p 'test_offline_cited_qa.py'  # Run with warnings strict so runtime warnings are not ignored.
-python -O -B -W error -m unittest discover -s $tests -p 'test_offline_cited_qa.py'  # Cover optimized + strict-warning mode together.
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONIOENCODING=utf-8
+TESTS="content/example-resources/en/rag/examples"
+
+python3 -B -m unittest discover -s "$TESTS" -p 'test_offline_cited_qa.py' -v
+python3 -O -B -m unittest discover -s "$TESTS" -p 'test_offline_cited_qa.py'
+python3 -B -W error -m unittest discover -s "$TESTS" -p 'test_offline_cited_qa.py'
+python3 -O -B -W error -m unittest discover -s "$TESTS" -p 'test_offline_cited_qa.py'
+```
+
+**PowerShell (Windows):**
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$tests = '.\content\example-resources\en\rag\examples'
+
+python -B -m unittest discover -s $tests -p 'test_offline_cited_qa.py' -v
+python -O -B -m unittest discover -s $tests -p 'test_offline_cited_qa.py'
+python -B -W error -m unittest discover -s $tests -p 'test_offline_cited_qa.py'
+python -O -B -W error -m unittest discover -s $tests -p 'test_offline_cited_qa.py'
 ```
 
 `-O` removes Python bare `assert` statements. Passing all four modes establishes that critical checks do not depend on assertions optimized away and that the combined mode ignores no warnings; it does not prove that every production risk is covered.
@@ -207,7 +242,7 @@ Add a highly similar `status=archived` document and query. Require:
 - Its document ID never appears in public response or citations.
 - New tests cover normal and `-O` modes.
 
-This proves only a lifecycle hard filter, not deletion. Verify actual deletion in [[knowledge-base-construction/03-versioning-deletion-and-authorization|Versioning, Deletion, and Authorization]] through delete events, source sequence, tombstones, projection/cache propagation, prevention of old-snapshot resurrection, and retention/physical-clearance evidence.
+This proves only a lifecycle hard filter, not deletion. Verify actual deletion in [[knowledge-base-and-retrieval/00-index|Knowledge Bases, Chunking, and Vector Retrieval]] through delete events, source sequence, tombstones, projection/cache propagation, prevention of old-snapshot resurrection, and retention/physical-clearance evidence.
 
 ### Task B: Budget compression
 
@@ -261,11 +296,30 @@ Copy the fixture and make two minimum changes: insert a JSON-escaped lone surrog
 
 ## Self-check
 
-1. Why can expected fields in a fixture not become online answering input?
-2. Why can this project verify citation provenance but not every semantic-faithfulness property of a real LLM?
-3. Why should a public response not even display aggregate filter counts?
-4. Why can reranker fallback not expand candidate authorization scope again?
-5. Which contracts should not change when character retrieval is replaced by vector retrieval?
+1. **Why can expected fields in a fixture not become online answering input?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   `expected_*`, gold facts, and forbidden canaries are **offline evaluation oracles**. Allowing the runtime answerer to inspect them creates data leakage and invalidates the test completely. `_runtime_query()` enforces a strict allowlist projection so online code only ever receives runtime fields.
+   </details>
+
+2. **Why can this project verify citation provenance but not every semantic-faithfulness property of a real LLM?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   The sandbox omits an LLM deliberately and uses deterministic extractive fact matching to prove pipeline contracts (ACLs, deduplication, provenance binding, non-disclosure, and fallbacks). Live generative models paraphrase, drop qualifiers, and inject parametric memory, so real deployments must add NLI/human-calibrated faithfulness checks on top of these invariants.
+   </details>
+
+3. **Why should a public response not even display aggregate filter counts?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Returning `acl_denied: 2` turns search into an existence oracle: an attacker probing sensitive keywords (such as merger targets or layoff memos) can detect whether restricted documents exist whenever the denied count jumps from 0 to 1. Public responses must preserve byte-level noninterference across unauthorized corpus changes.
+   </details>
+
+4. **Why can reranker fallback not expand candidate authorization scope again?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Fallback paths are prime sources of accidental security regressions. A reranker failure affects ranking quality only—never authorization policy. Fallbacks must stay strictly within the exact pre-filtered authorized candidate set rather than re-querying unfiltered indexes.
+   </details>
+
+5. **Which contracts should not change when character retrieval is replaced by vector retrieval?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Hard filtering before scoring, public/audit dual projection, unauthorized-corpus noninterference, canonical document deduplication, explicit conflict reporting, deterministic claim citation validation, safe dependency fallbacks, and all 73 security/boundary regression checks must continue to hold unchanged.
+   </details>
 
 Return to the [[rag/00-index|RAG index]].
 

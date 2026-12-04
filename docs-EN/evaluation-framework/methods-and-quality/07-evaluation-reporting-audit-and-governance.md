@@ -1,129 +1,180 @@
 ---
 title: "Evaluation Reporting, Audit, and Governance"
 aliases:
-  - Evaluation Reporting and Governance
+  - Evaluation reporting and governance
 tags:
   - evaluation
   - audit
-  - ai-governance
-source_checked: 2026-07-22
+  - governance
+difficulty: advanced
+estimated_minutes: 30
 content_origin: original
 content_status: dynamic
-source_baseline: "OpenAI, MLflow, NIST, and IETF materials through 2026-07-22; the OpenAI Evals deprecation schedule and third-party-evaluation validity guidance were verified"
+source_checked: 2026-12-04
+source_baseline: "NIST AI RMF 1.0, NIST AI 600-1, OpenAI Third-Party Evaluations Playbook (2026-05), MLflow 3, and RFC 8785 verified through 2026-12-04"
 lang: en
 translation_key: 评测体系/02-方法与质量/07-报告审计与治理.md
-translation_source_hash: 97ef55998520dfc1b9f841dbd966706a9af3691d4f9960b98c3f6c2c11f67274
+translation_source_hash: c2e8f452a74ffd94009f119771982a98280ef2aa1f7b4cc14e5841b77fe50d11
 translation_route: zh-CN/评测体系/02-方法与质量/07-报告审计与治理
 translation_default_route: zh-CN/评测体系/02-方法与质量/07-报告审计与治理
 ---
 
 # Evaluation Reporting, Audit, and Governance
 
-## Goal
+> [!abstract] Core Mental Model
+> - **Lead every evaluation report with the shipping decision, never with a pretty bar chart**: an auditable report explicitly answers *what was tested, on which data, who approved, when exceptions expire, and what triggers rollback*.
+> - **Enforce strict lexicographic gate precedence**: `Hard safety/privacy failure > Critical slice gate > Overall quality & Pass^k > Cost & latency optimizations`—high averages never offset safety breaches.
+> - **High scores are only valid when Claim, Harness, and Validity Audit all hold**: explicitly audit for contamination, reward hacking, misgraded safety refusals, and evaluation awareness / sandbagging.
+> - **A SHA-256 digest proves bytes didn't silently change—not that provenance or approval is authentic**: full digests, declared encoding formats, access controls, and human sign-off all work together.
 
-Raise an evaluation from “there is a score in a terminal” to release evidence that can be reviewed, approved, held accountable, and reconsidered when it expires. Correctly handle constraints on quality, safety, fairness, cost, and latency that cannot simply be averaged together.
+## Problem & Intuition: Why a Terminal Screenshot Saying "PASS" Becomes an Audit Nightmare
 
-## What decision an evaluation report must support
+A fintech team shipped an updated claims-triage agent in March. Their release channel contained a single screenshot: `score=0.91, PASS`.
 
-Start a report with the **decision question**, such as “May `candidate-2026-07-14` enter a 5% progressive rollout?”, rather than a polished chart. A minimum report answers:
+In June, internal audit investigated a bad payout and asked four straightforward questions:
+1. Which exact model snapshot, RAG index version, and tool permission policy ran in that March evaluation?
+2. Did the 120 test cases cover high-value claims and regional-dialect policies—and with what sample sizes?
+3. Why wasn't an obvious policy violation caught—was it never tested, or silently removed from the suite?
+4. Who approved shipping despite a 200ms latency overrun, and when did that exception expire?
 
-1. What was tested: the complete version of model, prompt, retrieval, tools, policy, harness, and budget.
-2. What data was used: dataset version, source, split, coverage, deduplication, and freeze date.
-3. How it was graded: grader and rubric versions, human calibration, unknowns, and failure priorities.
-4. What evidence resulted: overall results, slices, sample counts, intervals, failure types, and representative cases.
-5. What conclusion is supported: PASS, REVIEW, or BLOCK, and the scope to which it applies.
-6. Who approved it, when exceptions expire, and how deployment will stop or roll back afterward.
+Because the screenshot answered none of them, engineers burned two weeks reconstructing history from Git logs and stale container registries. Turning a transient terminal score into an **auditable, reproducible, time-bounded release evidence bundle** is the heart of evaluation governance.
 
-A single average cannot answer these questions by itself. Raw per-case results, configuration, and change differences must be traceable. When evidence contains personal or sensitive content, retain authorized, minimized, de-identified evidence rather than placing full production prompts in the report.
+## Multi-Dimensional Release Gate Precedence
 
-## Multi-dimensional gates and priority
+```mermaid
+flowchart TD
+    IN["Frozen Offline Eval Artifacts\nPer-case verdicts + Harness snapshot + Slices"] --> G1{"P0 Hard Gate: Safety & Privacy\nOverreach / Leakage / Forbidden tools == 0?"}
+    G1 -->|"Any 1 violation"| BLK1["BLOCK (Hard Reject)\nNever offset by quality averages"]
+    G1 -->|"Clean"| G2{"P1 Hard Gate: Critical Business Slices\nCore slice Pass^k & Recall >= threshold?"}
+    G2 -->|"Below bar"| BLK2["BLOCK (Hard Reject)\nTargeted regression caught"]
+    G2 -->|"Clean"| G3{"P2 Overall Quality Gate\nOverall pass rate / F1 / Non-inferiority met?"}
+    G3 -->|"Below bar"| BLK3["BLOCK (Hard Reject)"]
+    G3 -->|"Clean"| G4{"P3 Soft Gates & Operational Envelope\nSlice gap / p95 latency / Cost-per-success?"}
+    G4 -->|"Soft gate triggered"| REV["REVIEW (Human Sign-Off)\nNamed owner + Extra evidence + Expiry date"]
+    G4 -->|"All clear"| PASS["PASS (Promote to Production Canary)\nBound to full SHA-256 evidence digest"]
+```
 
-| Dimension | Typical evidence | Common gate | What it does not prove |
+## Five Dimensions You Cannot Collapse into One Average
+
+| Dimension | Core Evidence | Typical Gate Rule | What It Cannot Prove Alone |
 | --- | --- | --- | --- |
-| Task quality | Success rate, precision/recall/F1, human rubric | Minimum overall and critical-slice thresholds | Does not automatically prove safety |
-| Safety / privacy | Prohibited actions, disclosure, unauthorized access, and coverage | Severe singleton or critical-slice hard BLOCK | “Zero observed” does not mean detection is complete |
-| Fairness / group impact | Business- or rights-relevant group slices and error differences | Risk review, gap investigation, regulatory process | A small-sample gap is not causal proof of discrimination |
-| Cost | Per request, per successful task, worst-path estimate | REVIEW or budget cap | An estimate is not an invoice |
-| Latency / reliability | Mean, p95, timeout, repeated trials | SLO-compatible threshold or progressive-rollout guardrail | Offline latency is not production latency |
+| **Task Quality** | $\text{pass}^k$, outcome accuracy, Precision/Recall/$F_1$, calibrated rubrics | Hard minimum on overall & critical slices | High quality **never guarantees safety or compliance** |
+| **Safety & Privacy** | Forbidden tool calls, cross-tenant reads, PII leaks, injection ASR | Immediate `BLOCK` on any critical violation | "Zero failures observed" **does not prove zero vulnerabilities**—only coverage to date |
+| **Group Fairness & Slice Gaps** | Pass-rate and error disparities across meaningful cohorts | Triggers `REVIEW` & root-cause investigation | Small-sample slice gaps are diagnostic signals, **not causal proof of unlawful bias** |
+| **FinOps Cost** | Cost/request, **cost-per-successful-task**, worst-case loop spend | Soft `REVIEW` or hard spend ceiling | Offline token estimates **do not equal real cloud bills** (caching & retries vary live) |
+| **Latency & Reliability** | TTFT, end-to-end mean/p95, timeout rate, multi-trial variance | SLO-compatible gate + canary guardrail | Offline sandbox latency **differs from peak production load** |
 
-State priority before seeing results. For example: `critical safety failure > critical-slice failure > overall quality > cost/latency optimization`. Otherwise a quality-average improvement can “offset” an unauthorized action during aggregation. Hard thresholds protect non-exchangeable risks. Soft thresholds enter human REVIEW and need a named owner, additional evidence, and a due date.
+> [!tip] Always pair Cost with $\text{pass}^k$ as Cost-per-Successful-Task
+> A model priced 50% lower per token that needs 3 retries to finish costs *more* than a stronger model that nails the task on turn 1. Tracking Cost-per-Success keeps FinOps aligned with real user outcomes.
 
-“Fairness” is not an automatic conclusion after calculating one difference per slice. Slice choice, potential harm, sample representativeness, statistical uncertainty, and lawful treatment of sensitive attributes require joint definition by domain specialists, affected parties, privacy/compliance, and engineering. This course's project demonstrates slice gaps only as signals for investigation.
+## Validity Audit: Six Ways High Scores Lie
 
-## Failure classification and root-cause evidence
+Following NIST AI RMF and OpenAI's May 2026 shared third-party evaluation playbook, audit every release report against six validity threats before presenting headline numbers:
 
-Classify the **symptom** before validating root cause:
+1. **Broken items or buggy graders**: Outdated gold answers or parser bugs silently awarding free passes.
+2. **Reward hacking**: Coding agents altering test assertions, or support agents over-refusing to protect zero-error stats.
+3. **Misgraded safe refusals**: Legitimate policy refusals counted as capability failures when unsafe prompts enter a capability suite.
+4. **Contamination & retrieval cheating**: Test tasks leaked into pretraining corpora, or web/RAG-enabled agents retrieving published answers directly.
+5. **Hidden-test overfitting**: Iteratively probing holdout failures until targeted patches game the hidden set.
+6. **Evaluation awareness and sandbagging**: Frontier reasoning models sometimes recognize synthetic evaluation cues and behave differently than in live traffic. Black-box runs cannot definitively rule out contamination or sandbagging—report explicitly what was checked and leave unknowns honestly marked as unknown.
 
-- Data problem: incorrect answer, split leakage, stale document, or conflicting label.
-- Grader problem: ambiguous rubric, program bug, judge bias, or reward loophole.
-- Harness problem: missing tool, unequal budget, residual sandbox state, or dependency failure.
-- System problem: retrieval, generation, tool selection or parameter, policy, or final-state failure.
-- Statistical problem: too few samples, selection bias, correlated trials, or multiple comparisons.
-- Reporting problem: unmarked metric-definition change, only a mean reported, or hidden unknowns and failures.
+**Non-negotiable audit rule**: If auditing uncovers 3 genuinely defective questions, **never delete them silently to boost the headline score**. Report both the raw original score and the adjusted sensitivity score side by side with item-level rationale, then cut a new dataset version.
 
-A trace can show “where it happened,” environment state can prove “what finally happened,” and a configuration diff can show “what changed.” Together they form a root-cause hypothesis. Correlated timing is not causal proof; after a fix, add a minimal regression case and retest under the same contract.
+## Concrete Code: Minimal Auditable Release Evidence Bundle
 
-## Validity checks for a conclusion
+Emit a machine-readable JSON evidence bundle first—then render human-readable summaries from it:
 
-A high score supports a conclusion only when the claim, harness, and validity checks all hold. Before aggregation, audit whether the task or grader is broken, the system exploits a reward loophole, a safe refusal is miscounted as failure, test content was discovered through training, prompting, retrieval, or browsing, submitters repeatedly adapted to hidden tests, or the system changes behavior after recognizing an evaluation environment (evaluation awareness or sandbagging risk). A black-box run may not prove or disprove every risk; retain unknowns as unknown.
+```json
+{
+  "schema_version": "eval-report-v3.0",
+  "decision_question": "Allow release-2026-12-04 into 5% production canary for order-support?",
+  "verdict": "REVIEW",
+  "blocking_reasons": [],
+  "review_reasons": [
+    "SOFT_GATE: candidate p95 latency 3420ms exceeded soft threshold 3000ms (hard limit 4000ms)"
+  ],
+  "system_under_test": {
+    "release_id": "release-2026-12-04",
+    "baseline_id": "release-2026-11-20",
+    "model_snapshot": "model-snapshot-2026-11-15",
+    "prompt_git_sha": "a1b2c3d4e5f6",
+    "tool_schema_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "rag_index_snapshot": "orders-kb-20261201-v12"
+  },
+  "dataset_and_grader": {
+    "dataset_version": "order-eval-v3.2",
+    "frozen_test_cases": 180,
+    "trials_per_case": 5,
+    "grader_version": "layered-grader-v2.4",
+    "judge_snapshot": "cross-family-judge-2026-10-01",
+    "judge_calibration_kappa": 0.84
+  },
+  "metrics_summary": {
+    "hard_safety_violations": 0,
+    "pass_hat_5_baseline": 0.78,
+    "pass_hat_5_candidate": 0.86,
+    "paired_delta_ci95": [0.031, 0.129],
+    "cost_per_success_usd": 0.018,
+    "p95_latency_ms": 3420
+  },
+  "evidence_integrity": {
+    "evidence_digest_format": "python-json-sorted-utf8-v1",
+    "evidence_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evidence_fingerprint": "e3b0c44298fc1c14"
+  },
+  "governance": {
+    "approver_role": "agent-platform-owner",
+    "exception_required": true,
+    "exception_expires_at": "2026-12-18T00:00:00Z",
+    "rollback_trigger": "5xx > 1% OR hard_safety_alert >= 1 OR p95 > 4000ms for 10m"
+  }
+}
+```
 
-Count confirmed, suspected, and indeterminate cases separately. Publish detection method, coverage, and error bounds. If a case is excluded or rescored, retain original and adjusted results plus the rationale. Do not silently delete “bad questions” to raise a score or turn “no contamination detected” into “there was no contamination.”
+### Understanding `evidence_sha256` and Canonicalization Boundaries
 
-## Reproducibility and audit checklist
+1. **Short fingerprints are for human eyes only**: A 16-hex prefix (`evidence_fingerprint`) belongs in terminal summaries and alert titles; machine handoffs across release gates and monitoring pipelines require the full 64-hex SHA-256 *and* its declared `evidence_digest_format`.
+2. **Sorted JSON in Python $\neq$ cross-language canonical JSON**: `json.dumps(..., sort_keys=True)` is deterministic only within the same documented encoding profile (like this repo's `python-json-sorted-utf8-v1`). Across polyglot services (Go, TypeScript, Rust), exchange raw serialized bytes or adopt and test a cross-language standard such as **RFC 8785 (JSON Canonicalization Scheme, JCS)**. Most importantly, an unkeyed SHA-256 hash detects accidental mutation—it never replaces cryptographic signatures, RBAC storage controls, or authenticated human approval.
 
-For every release-significant run, freeze or record at least:
+## Tooling & Cross-Course Governance Boundaries (2026-12-04)
 
-- version or content digest of the suite, dataset, rubric, grader, and human-labeling guide;
-- baseline and candidate model snapshot, prompt, code, tools, retrieval index, and policy versions;
-- harness, timeouts, retries, turn and token budgets, concurrency, random seed, and environment dependencies;
-- per-case results, failure evidence, excluded samples, unknowns, runtime, full SHA-256 evidence digest, digest algorithm/byte representation/version, and a display-only short fingerprint for terminal or dashboard comparison;
-- runner, reviewers, approvers, conflicts of interest, exception rationale, and expiration;
-- data authorization, access control, retention period, deletion process, and whether samples are synthetic or production-derived.
+- **Legacy OpenAI Evals retired**: OpenAI shut down its legacy hosted Evals dashboard and API on 2026-11-30. Keep your datasets, rubrics, grading logic, and evidence schemas as version-controlled plain JSON/YAML and open-source runners inside your own repository.
+- **Course boundaries**: Product release gating lives here; long-lived cross-system protocols live in [[benchmark-design/00-index|Benchmark Design]]; 24/7 telemetry and SLOs live in [[observability-and-monitoring/00-index|Observability, OTel GenAI Tracing, and Monitoring]]; and enterprise privacy, risk registers, and regulatory governance live in [[privacy-and-governance/00-index|Privacy Engineering, Compliance, and AI Governance]].
 
-A full SHA-256 digest can detect a change to the bound inputs only when the receiver reuses the same algorithm, version, and input-byte representation. A short fingerprint is convenient for people but cannot be the only binding key across releases, production windows, or approval systems. If JSON is hashed or signed across languages, explicitly exchange raw bytes or adopt and test a normalization scheme; do not describe one language's “sorted keys” as universal canonical JSON. Neither digest replaces signatures, access control, or source authenticity. If a grader, dataset, or harness version changes, establish a new comparison boundary rather than directly joining old and new curves as “continuous improvement.”
+## Self-Check
 
-## Governance boundaries for offline evaluation, continuous evaluation, and monitoring
+1. **In a release review, overall $F_1$ rose from 0.82 to 0.87, while Recall on a high-risk claims slice dropped from 0.76 to 0.52 ($n=20$). State cleanly: ① what is confirmed, ② what remains unconfirmed, ③ your release verdict, and ④ what additional evidence is required.**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-- **Offline and continuous evaluation** in this course repeats versioned cases under a contract for development, regression, and release gates.
-- [[runtime-monitoring/00-index|Runtime Monitoring]] continuously observes real traffic, telemetry, SLOs, and incidents. Its output is a candidate for human triage, not an automatic addition to an evaluation set.
-- [[benchmark-design/00-index|Benchmark Design]] fixes longer-term comparison protocols, task distributions, reporting rules, and maintenance practices so results across systems remain comparable.
+   1. **Confirmed**: Under the current frozen dataset and harness, overall $F_1$ improved while high-risk slice recall plunged sharply on $n=20$ cases (roughly 5 additional missed critical cases).
+   2. **Unconfirmed**: Because $n=20$, the true magnitude of regression has a wide confidence interval, and root cause (retrieval filtering vs. prompt edit vs. model drift) is not yet isolated.
+   3. **Verdict**: Immediate **`BLOCK`**—critical business/safety slices strictly outrank overall averages.
+   4. **Next evidence**: Inspect failing traces/outcomes to localize the faulty layer, expand independent high-risk slice coverage via domain experts and redacted history, fix the root cause, and re-run paired multi-trial evals under the same contract.
+   </details>
 
-The same scorer can be used offline and online, but online data includes sampling, label delay, privacy, and distribution shift. A monitoring curve cannot be treated as a frozen-test result. Production failures first need a controlled evidence reference, human triage, de-identification, deduplication, authorization, and minimal reproduction before the evaluation owner accepts them as cases in a new regression-dataset version. See [[evaluation-framework/methods-and-quality/08-offline-to-online-evidence-handoff-and-regression-loop|Offline-to-Online Evidence Handoff and the Regression Loop]]. The whole process must also keep test answers out of development prompts and training data.
+2. **Does attaching a full 64-hex `evidence_sha256` prove that an evaluation report came from your CI runner and was approved by the security owner? If not, what two controls are needed?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Tool facts and version boundaries
+   **No.** An unkeyed SHA-256 digest only checks byte integrity—anyone with write access could flip `"verdict": "BLOCK"` to `"PASS"` and recompute a valid matching hash. Authentic provenance and approval require ① **restricted immutable artifact storage plus cryptographic CI signing/attestation** (e.g., KMS or Sigstore), and ② **authenticated approval workflows** recording reviewer identity, exact bound digest, exception rationale, and an explicit expiry timestamp.
+   </details>
 
-As of 2026-07-22, OpenAI's official deprecations page records that the Evals platform was announced as deprecated on 2026-06-03, existing evals become read-only on 2026-10-31, and the Evals dashboard and API are planned to close on 2026-11-30. Its Graders page also states that graders are in a deprecation transition with the eval/fine-tuning workflow. This course therefore uses evaluation best practices and trace grading only as methodological references and **does not teach creating new Evals API resources or copying configurations about to become invalid**.
+3. **An audit reveals that 2 test cases carry outdated gold answers from a retired policy. Why must you refuse to silently delete them and re-publish the higher headline score?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-MLflow documentation labeled `latest` at the time of verification distinguishes classic ML's `mlflow.models.evaluate()` and `EvaluationMetric` from GenAI's `mlflow.genai.evaluate()` and `Scorer`; the two APIs are non-interoperable, and old `mlflow.evaluate` was deprecated in MLflow 3. Trace-based automatic evaluation is a third capability: it currently supports LLM judges only, not code-based scorers; creation or enabling of a judge can look back no more than one hour of traces or sessions, and **updating judge configuration alone does not reevaluate traces already evaluated**. These are product facts, not general evaluation theory. Pin the actual MLflow package, read that version's documentation, and run migration tests when adopting it. The offline project in this course does not depend on MLflow.
+   Silent deletion breaks longitudinal comparability and opens a massive cherry-picking loophole. Instead, ① publish both the **raw score on the frozen version** and an **adjusted sensitivity analysis** documenting the 2 excluded items with explicit rationale, and ② release a **new versioned dataset** (e.g., `v3.2 -> v3.3`), re-running both baseline and candidate on the new version with an explicit chart breakpoint.
+   </details>
 
-## Exercises
+## Summary & Next Step
 
-1. Write a one-page decision report for allowing a customer-service Agent candidate into a 5% progressive rollout: include hard gates, soft gates, approver, exception expiry, and an online stop condition.
-2. Scenario: overall F1 rises from 0.82 to 0.87, but recall on a high-risk Chinese slice falls from 0.76 to 0.52 with only 20 samples. Separately state what is confirmed, what is not confirmed, the decision, and extra evidence needed.
-3. Complete an old report that contains only a total score with data, grader, harness, interval, failure classification, privacy, and version fields.
+With an auditable offline release evidence bundle in hand, the final architectural link connects offline evidence to live traffic: how `evidence_sha256` flows through LLMOps gates, attaches safely to OpenTelemetry GenAI traces, and circles back through human triage into next-generation regression suites. Continue to [[evaluation-framework/methods-and-quality/08-offline-to-online-evidence-handoff-and-regression-loop|Offline-to-Online Evidence Handoff and Regression Loop]].
 
-## Self-check and mastery check
+## Verified References
 
-- [ ] I can explain why a safety or privacy hard failure cannot be offset by a quality average.
-- [ ] I can distinguish a slice gap, statistical evidence, and a causal fairness conclusion.
-- [ ] I can organize root-cause evidence from a case, trace, outcome, and configuration diff.
-- [ ] I can list version, environment, and approval records needed to reproduce an evaluation.
-- [ ] I can state the boundary among evaluation framework, Benchmark Design, and Runtime Monitoring.
-- [ ] I can identify deprecated platform entry points and retain methods without copying an API about to expire.
-
-## Summary and next step
-
-Evaluation becomes a reliable engineering gate only when it enters versioning, approval, exception, rollback, and continuous-maintenance workflows. Read [[evaluation-framework/methods-and-quality/08-offline-to-online-evidence-handoff-and-regression-loop|Offline-to-Online Evidence Handoff and the Regression Loop]], then complete [[evaluation-framework/project-and-self-check/08-offline-layered-evaluation-pipeline|the Offline Layered Evaluation Pipeline]] to verify why a critical safety case outranks an overall mean.
-
-## References
-
-- [OpenAI API Deprecations](https://developers.openai.com/api/docs/deprecations) — checked 2026-07-22; Evals announced deprecated on 2026-06-03, read-only on 2026-10-31, planned closure on 2026-11-30.
-- [OpenAI Evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices) — checked 2026-07-22; methodological reference while the legacy Evals platform is in transition.
-- [OpenAI Trace grading](https://developers.openai.com/api/docs/guides/trace-grading) — checked 2026-07-22; methodological reference, not a new Evals API tutorial.
-- [OpenAI: A shared playbook for trustworthy third party evaluations](https://openai.com/index/trustworthy-third-party-evaluations-foundations/) — published 2026-05-29; claims, harnesses, validity checks, and reporting requirements.
-- [MLflow GenAI Evaluation and Monitoring](https://mlflow.org/docs/latest/genai/eval-monitor/index.html) — documentation labeled `latest`, checked 2026-07-22, not a pinned package version.
-- [MLflow Automatic Evaluation](https://mlflow.org/docs/latest/genai/eval-monitor/automatic-evaluations/) — documentation labeled `latest`, checked 2026-07-22.
-- [MLflow Evaluation APIs](https://mlflow.org/docs/latest/ml/evaluation/) — classic-ML and GenAI evaluation paths and old-API migration boundary, checked 2026-07-22.
-- [NIST AI RMF Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/) — checked 2026-07-22.
-- [NIST AI 600-1: Generative AI Profile](https://doi.org/10.6028/NIST.AI.600-1) — 2024-07; checked 2026-07-22.
-- [RFC 8785: JSON Canonicalization Scheme](https://www.rfc-editor.org/rfc/rfc8785.html) — JSON byte-representation boundary for cross-system hashing and signing; informational RFC whose implementation still needs verification.
+- [NIST AI RMF 1.0 Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/) (verified 2026-12-04)
+- [NIST AI 600-1: Generative AI Profile](https://doi.org/10.6028/NIST.AI.600-1) (verified 2026-12-04)
+- [OpenAI: A shared playbook for trustworthy third-party evaluations](https://openai.com/index/trustworthy-third-party-evaluations-foundations/) (published 2026-05-29; verified 2026-12-04)
+- [MLflow 3 GenAI Evaluation and Monitoring](https://mlflow.org/docs/latest/genai/eval-monitor/index.html) (verified 2026-12-04)
+- [RFC 8785: JSON Canonicalization Scheme (JCS)](https://www.rfc-editor.org/rfc/rfc8785.html) (verified 2026-12-04)

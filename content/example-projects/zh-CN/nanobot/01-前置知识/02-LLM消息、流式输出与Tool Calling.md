@@ -9,228 +9,49 @@ lang: zh-CN
 translation_key: examples/nanobot/01-前置知识/02-LLM消息、流式输出与Tool Calling.md
 translation_route: en/examples/nanobot/01-prerequisites/02-llm-messages-streaming-and-tool-calling
 translation_default_route: zh-CN/examples/nanobot/01-前置知识/02-LLM消息、流式输出与Tool-Calling
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
 ---
 
-# LLM 消息、流式输出与 Tool Calling
+# 消息、流式输出与 Tool Calling
 
-## 学习目标
+Agent 的最小机制是：程序把消息和可用工具描述交给模型；模型返回文字或工具调用请求；程序校验并执行工具，把结果交回模型。是否使用工具由模型响应与运行策略共同决定，工具执行仍由 Python 代码负责。
 
-读完后，你应当能够：
-
-- 区分 system、user、assistant 和 tool 消息；
-- 理解模型返回最终文本和返回 Tool Call 的区别；
-- 解释 Tool Call 的完整闭环；
-- 理解流式 delta 与最终结果的关系；
-- 看懂 nanobot 的 `LLMResponse`、`ToolCallRequest` 和工具结果消息。
-
-## 前置知识
-
-- 会读 Python 字典和列表；
-- 知道 JSON 是结构化数据格式；
-- 对 LLM 有基本使用经验即可。
-
-推荐补充：
-
-- [[LLM API集成/03-消息、配置与版本意识|消息、配置与版本意识]]
-- [[Tool Calling（含 Function Calling）/01-工具契约与Schema设计|工具契约与 Schema 设计]]
-- [[Tool Calling（含 Function Calling）/03-执行循环与调用关联|执行循环与调用关联]]
-
-## 1. LLM 请求是一段有角色的消息序列
-
-最小示意：
-
-```json
-[
-  {"role": "system", "content": "You are a helpful assistant."},
-  {"role": "user", "content": "列出工作目录中的文件"}
-]
-```
-
-角色不是展示样式，而是 Provider 和模型协议的一部分：
-
-| role | 典型职责 |
-|---|---|
-| system | 身份、规则、工具契约、运行上下文 |
-| user | 用户请求或系统注入的后续输入 |
-| assistant | 模型文本、推理相关字段或 Tool Call |
-| tool | 某个 Tool Call 的执行结果 |
-
-nanobot 的 `ContextBuilder` 会组合：
-
-- system prompt；
-- workspace 中的 bootstrap 文件；
-- Skills；
-- Memory；
-- Session history；
-- 当前用户消息；
-- 运行时 metadata。
-
-## 2. Tool Call 是“执行建议”，不是已经执行
-
-模型可能返回类似：
-
-```json
-{
-  "name": "list_dir",
-  "arguments": {
-    "path": "."
-  }
-}
-```
-
-这只表示模型希望调用工具。运行时还必须：
-
-1. 找到对应工具；
-2. 解析参数；
-3. 根据 schema 校验参数；
-4. 检查工具是否允许执行；
-5. 执行工具；
-6. 把结果与正确的 Tool Call ID 关联；
-7. 将 tool 消息追加到上下文；
-8. 再次调用模型；
-9. 直到模型给出最终文本或达到停止条件。
-
->[!note] 用户发起请求→构建请求发送给 LLM→LLM 返回工具调用指令→Agent 内部处理→执行工具→工具返回结果→将结果回传给 LLM→LLM 生成最终回复或继续调用
-
-```mermaid
-sequenceDiagram
-    participant U as 用户
-    participant A as Agent Runtime
-    participant M as LLM
-    participant T as Tool
-
-    U->>A: 用户消息
-    A->>M: messages + tool schemas
-    M-->>A: Tool Call(name, arguments, id)
-    A->>A: 解析、校验、授权
-    A->>T: execute(arguments)
-    T-->>A: result / error
-    A->>M: 原消息 + assistant tool call + tool result
-    M-->>A: 最终文本或下一次 Tool Call
-    A-->>U: 最终回复
-```
-
-## 3. Tool Call ID 维持因果关系
-
-一次响应可能包含多个工具调用。Tool result 必须通过 `tool_call_id` 与原调用对应，否则 Provider 可能拒绝消息，模型也无法判断哪个结果属于哪个调用。
-
-nanobot 会：
-
-- 将 Provider 输出转换为 `ToolCallRequest`；
-- 将 assistant Tool Call 消息加入运行消息；
-- 执行工具；
-- 为每个结果创建 `role: tool` 消息；
-- 保留 `tool_call_id` 和工具名；
-- 修复或丢弃不合法的孤立工具消息。
-
-相关源码：
-
-- `nanobot/providers/base.py`
-  - `ToolCallRequest`
-  - `LLMResponse`
-- `nanobot/agent/runner.py`
-  - `AgentRunner._run_core`
-  - `AgentRunner._execute_tools`
-  - `AgentRunner._drop_orphan_tool_results`
-  - `AgentRunner._backfill_missing_tool_results`
-
-## 4. finish reason 参与决策
-
-不是“响应里出现 tool_calls 字段”就一定执行。
-
-`LLMResponse.should_execute_tools` 还会检查 Provider 返回的 finish reason 是否允许进入工具执行分支。这样可以避免在语义不一致的响应上盲目执行工具。
-
-> [!warning] 不要只看 content
-> Provider 响应还可能包含 tool calls、finish reason、usage、reasoning、error 和缓存相关 metadata。调试时只打印文本容易漏掉真正的控制信号。
-
-## 5. 流式输出是增量，不是另一份最终答案
-
-流式接口会逐步返回 delta：
+## 一次工具调用跨越两次模型请求
 
 ```text
-"这"
-"是一"
-"个回答"
+请求 1：system + user("计算 abc 的字符数") + 工具 schema
+响应 1：assistant(tool_calls=[id=call-1, name=count_text, arguments={text: abc}])
+本地执行：count_text(text="abc") → {characters: 3}
+请求 2：原消息 + assistant(tool_calls) + tool(tool_call_id=call-1, content=结果)
+响应 2：assistant("3 个字符")
 ```
 
-调用方负责把 delta 展示给用户，但 AgentRunner 仍需要知道完整响应何时结束，并据此：
+这描述通用 Chat Completions 风格的对话。Provider 可能把它转换为 Anthropic、Responses 等协议，不能假设线上 payload 永远是这组字典。`tool_call_id` 把结果绑定到提出它的调用；多次调用不能只按工具名配对。
 
-- 决定是否执行工具；
-- 统计 usage；
-- 保存最终消息；
-- 发布 turn completed；
-- 关闭 SSE 或 WebSocket 流。
+tool schema 描述工具名、用途和参数结构。它既帮助模型生成输入，也用于本地校验；它不自动授予访问权限。模型返回的字符串参数可能是合法 JSON，也可能损坏或不是 object，程序必须在执行前拒绝不合法输入。
 
-nanobot 的流式路径可能使用：
+## 响应中的几个字段
 
-- `on_stream`；
-- `on_stream_end`；
-- SDK stream event；
-- API SSE；
-- Channel delta；
-- WebSocket runtime message。
+在 nanobot 中，Provider 归一化为 `LLMResponse`，工具调用为 `ToolCallRequest`。`has_tool_calls` 只表示列表非空；`should_execute_tools` 还要求 `finish_reason` 属于 `tool_calls`、`function_call` 或 `stop`。带工具列表的拒绝、过滤或错误响应不会因此执行工具。
 
-这些是不同展示表面，共享同一个核心模型请求与 Turn 状态。
+`finish_reason="length"` 表示输出预算等终止原因，不等于一个可信的完整答案。工具执行失败可作为带错误语义的 tool result 回到模型；它与网络请求失败属于不同层。
 
-## 6. Tool error 也是模型可消费的数据
+## 流式显示与最终结果
 
-许多工具错误并不会直接终止整个 Agent。运行时可以把结构化或可读错误作为 tool result 交还模型，让模型：
+流式接口先给出增量，再给出完整响应对象。显示的文字块、thinking/reasoning 块、工具增量和最终结果需要区分。一个 Turn 可以先输出说明、执行工具、再开始另一段输出；把所有增量简单拼接到 Session 会造成重复或不合法的回放。
 
-- 修正参数；
-- 换用其他工具；
-- 告知用户无法完成；
-- 在安全违规时停止继续尝试。
+先不学习 reasoning 的供应商细节。能解释“显示正在输出”与“本轮已经完成”不同即可。后面[[Knowledge/AI Agent Engineer/content/example-projects/zh-CN/nanobot/03-一次Turn/06-流式输出、错误与停止|流式与停止]]讨论恢复边界。
 
-但安全错误、明确配置的 fatal tool error 或达到限制时可能结束 Turn。
+**验证理解：**运行 tool 和 invalid 实验，指出第二次 request 中新增的 assistant/tool 消息；解释为什么 invalid 的工具主体没有执行。然后进入[[Knowledge/AI Agent Engineer/content/example-projects/zh-CN/nanobot/02-运行与源码地图/00-运行与源码地图|环境准备]]。
 
-学习 nanobot 时要区分：
+## 源码核对
 
-```text
-Python 异常
-  → 被 ToolRunner 转为可恢复的工具错误
-  → 或被分类为 fatal error
-  → 最终映射为 stop_reason / final response
-```
+以下链接固定到 v0.3.5 的 commit；测试链接是进一步验证入口，是否实际运行见版本记录。
 
-## 7. 上下文并不等于磁盘 Session 原文
-
-下一次模型请求之前，nanobot 可能：
-
-- 删除孤立 tool result；
-- 为缺失结果补占位；
-- 压缩较早工具输出；
-- 将超大结果写入 workspace，再在上下文中引用；
-- 裁剪历史；
-- 合并连续 user 消息；
-- 添加 runtime metadata。
-
-因此调试时需要分别观察：
-
-1. Session 中保存的消息；
-2. ContextBuilder 构造的初始 messages；
-3. AgentRunner 每次迭代真正发送给 Provider 的 messages。
-
-## 对照源码阅读
-
-| 概念 | 源码 |
-|---|---|
-| Provider 统一响应 | `nanobot/providers/base.py::LLMResponse` |
-| Tool Call 表示 | `nanobot/providers/base.py::ToolCallRequest` |
-| 是否执行工具 | `LLMResponse.should_execute_tools` |
-| 模型—工具循环 | `nanobot/agent/runner.py::AgentRunner._run_core` |
-| 工具查找和校验 | `nanobot/agent/tools/registry.py::ToolRegistry.prepare_call` |
-| 工具实际执行 | `AgentRunner._execute_tools`、`_run_tool` |
-| Tool result 归一化 | `AgentRunner._normalize_tool_result` |
-| 流式 Provider 请求 | `AgentRunner._request_model` |
-
-## 自检
-
-1. 为什么模型返回 Tool Call 后通常还需要再次调用模型？
-2. `tool_call_id` 解决什么问题？
-3. 为什么不能把每个带 `tool_calls` 的响应都直接执行？
-4. 流式 delta 已经显示给用户后，为什么仍需要最终响应和结束事件？
-5. 为什么 Session 中的历史可能不同于本轮实际发送给模型的历史？
-
-## 下一步
-
-阅读 [[examples/nanobot/01-前置知识/03-源码阅读与调试最低要求|源码阅读与调试最低要求]]。
+- [nanobot/providers/base.py::LLMResponse](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/base.py#L554)
+- [nanobot/providers/base.py::ToolCallRequest](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/base.py#L64)
+- [nanobot/agent/tools/registry.py::ToolRegistry.prepare_call](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/registry.py#L110)

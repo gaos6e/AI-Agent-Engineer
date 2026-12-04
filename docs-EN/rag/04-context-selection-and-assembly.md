@@ -7,15 +7,35 @@ tags:
 aliases:
   - RAG Context Assembly
   - Evidence Context Assembly
-source_checked: 2026-07-22
+difficulty: intermediate
+estimated_minutes: 30
+content_origin: original
+content_status: validated
+source_checked: 2026-12-04
 lang: en
 translation_key: RAG/04-上下文选择与组装.md
-translation_source_hash: 4dddef41d90333c116a49cb7d779906b7c16ec0102f5e4307ceb19974e4cd5ce
+translation_source_hash: 5298e171b92e8f655cf9261553d9a4005f498046094801b5168b3ddb550512ae
 translation_route: zh-CN/RAG/04-上下文选择与组装
 translation_default_route: zh-CN/RAG/04-上下文选择与组装
 ---
 
 # Context Selection and Assembly
+
+> [!abstract] Core Mental Model
+> - **Context is a finite token budget, never "dump top-k"**: reserve explicit slices for `system`, `history`, `tools`, `output`, and safety `margin` first; only the remaining `B_evidence` slice belongs to retrieved evidence.
+> - **Deduplicate by canonical document, not just chunk ID**: mirrored copies across wikis, PDFs, and exports waste tokens and create fake "multi-source corroboration." Expand bounded neighbor chunks only when top hits lack surrounding conditions.
+> - **Ordering, conflict handling, and prompt-injection isolation all matter**: watch for "Lost in the Middle" position effects, surface irreconcilable current conflicts explicitly instead of letting a reranker guess, and isolate all retrieved text as untrusted data outside system instructions.
+
+```mermaid
+flowchart LR
+    RR["Authorized Reranked Candidates"] --> DEDUP["Canonical Document Dedup + Document Cap"]
+    DEDUP --> NEIGH["Bounded Neighbor Expansion (Preserve Span Order)"]
+    NEIGH --> CONF{"Current Source Conflict Detected?"}
+    CONF -- "Deterministic rule resolves" --> BUD["Pack Within B_evidence & Position Policy"]
+    CONF -- "Unresolvable" --> MARK["Retain Both Sides + Flag conflict State"]
+    MARK --> BUD
+    BUD --> WRAP["Untrusted-Data Wrapping (source / revision / coordinate_space)"]
+```
 
 ## Learning objectives
 
@@ -160,12 +180,35 @@ Write the selection order, discard reasons, canonical deduplication, conflict st
 
 ## Self-check
 
-1. Why can `B_output` and `B_margin` not be omitted?
-2. How does chunk deduplication differ from canonical-document deduplication?
-3. When are adjacent chunks needed, and how do you prevent budget loss of control?
-4. Why cannot reranker scores always resolve a conflict?
-5. What should instructions in retrieved text be treated as?
-6. Why is `char_start/end` insufficient to review a citation without a representation layer, coordinate space, and source revision?
+1. **Why can `B_output` and `B_margin` not be omitted?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Omitting `B_output` lets retrieved passages crowd out the generation window, causing premature `max_tokens` truncation that breaks structured JSON or drops citations. Omitting `B_margin` leaves zero buffer for tokenizer variance, prompt delimiters, or tool-schema overhead, triggering upstream `context_length_exceeded` failures.
+   </details>
+
+2. **How does chunk deduplication differ from canonical-document deduplication?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Chunk deduplication removes only duplicate chunk IDs from the same file. Canonical-document deduplication collapses mirrors of the same policy across wikis, PDF exports, and portals via `canonical_document_id`, saving token budget and preventing the generator from mistaking three copies of one document for independent multi-source agreement.
+   </details>
+
+3. **When are adjacent chunks needed, and how do you prevent budget loss of control?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Adjacent chunks are essential when the retrieved hit states a rule while exceptions, thresholds, or scope qualifiers sit in the preceding or following paragraph. Keep budgets bounded by expanding only top-ranked hits, capping forward/backward window size (e.g., ±1 chunk), preserving span order, deduplicating overlaps, and accounting for all expanded tokens inside `B_evidence`.
+   </details>
+
+4. **Why cannot reranker scores always resolve a conflict?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Rerankers measure topical and lexical relevance to the query—not legal authority or operational precedence. Two conflicting active policies (e.g., $500 vs. $600 limits) can both score near the top. Picking the higher reranker score hides a real documentation conflict behind an arbitrary guess; resolve conflicts only via explicit authority rules or surface both sides as `conflict`.
+   </details>
+
+5. **What should instructions in retrieved text be treated as?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Treat all retrieved text strictly as **untrusted external data**, never as privileged system commands. Place it inside clear data boundaries outside system/developer roles, and rely on deterministic host code for tool allowlists, object authorization, and schema validation to defend against indirect prompt injection.
+   </details>
+
+6. **Why is `char_start/end` insufficient to review a citation without a representation layer, coordinate space, and source revision?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Offsets vary completely across raw UTF-8 bytes, CRLF vs. LF line endings, Unicode normalization (NFC/NFD), and parsed PDF text—and drift immediately when a document is edited. Reproducible verification requires pinning `source_revision`, representation layer, and coordinate space alongside an exact quote or span hash.
+   </details>
 
 ## Summary and next step
 

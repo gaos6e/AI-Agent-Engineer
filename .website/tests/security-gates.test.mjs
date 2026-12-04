@@ -290,7 +290,7 @@ test("weekly freshness workflow has a pinned, least-privilege rolling issue cont
   const workflow = readFileSync(
     new URL("../../.github/workflows/freshness.yml", import.meta.url),
     "utf8",
-  )
+  ).replace(/\r\n?/g, "\n")
   assert.match(workflow, /schedule:\s*\n\s*- cron: "17 3 \* \* 1"/)
   assert.match(workflow, /workflow_dispatch:/)
   assert.match(workflow, /^permissions:\s*\{\}\s*$/m)

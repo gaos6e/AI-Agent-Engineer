@@ -9,14 +9,16 @@ tags:
 aliases:
   - 三家 Provider 合同项目
   - OpenAI Anthropic Gemini 合同测试
-source_checked: 2026-07-21
+source_checked: 2026-12-04
+difficulty: advanced
+estimated_minutes: 55
 source_baseline:
   - OpenAI Responses API Reference and openai-python 2.46.0
   - Anthropic Messages API and anthropic-python 0.117.0
   - Gemini Interactions v1 and google-genai 2.12.1
 content_origin: original
 content_status: validated
-execution_verified: 2026-07-21
+execution_verified: 2026-12-04
 lang: zh-CN
 translation_key: LLM API集成/08-项目-三家Provider合同测试.md
 translation_route: en/llm-api-integration/08-project-provider-contract-tests
@@ -24,6 +26,11 @@ translation_default_route: zh-CN/LLM-API集成/08-项目-三家Provider合同测
 ---
 
 # 项目：三家 Provider 合同测试
+
+> [!abstract] 核心心智模型
+> - **没有无损通用的三家工具调用 Wire JSON**：OpenAI Responses（`output` Items + `call_id`）、Anthropic Messages（`content` blocks + `tool_use_id`）和 Gemini Interactions v1（`steps` + `call_id`）在流式身份关联、终态判定、有状态句柄与存储默认值上各自独立，不能靠字段重命名强行抹平。
+> - **三层释放门禁不可跳过**：`provisional 分片到达` ≠ `Provider 合法终态` ≠ `宿主可安全执行`。并发调用交错或截断时，必须整轮归集到终态后再统一进入宿主 Execution Ledger。
+> - **离线 99 项合同测试守住协议边界，但不冒充线上兼容性**：离线 fixture 能毫秒级拦截解析漂移、重放攻击和资源越界，但上线前仍须叠加锁定 SDK 的集成测试与低风险 live smoke test。
 
 > [!important] 证据边界
 > 本项目完全离线，不读取密钥、不导入供应商 SDK、也不调用真实 API。它证明的是：在 **2026-07-21 固定的官方 API Reference 与 SDK 类型基线**下，事件投影解析、身份关联、终态门禁和续接 payload 满足本地合同；查阅机器 schema 时还必须单独核对其 API version，不能把 v1beta union 混入稳定 v1。OpenAI/Gemini fixture 是 `typed-sse-projection`，Anthropic 是 `wire-sse-envelope-projection`；它们不是真实 SSE 字节、SDK 实例或 live conformance 证据。
@@ -92,13 +99,24 @@ SDK 自动重试 ≠ 服务端去重 ≠ 工具副作用幂等 ≠ exactly-once
 
 ## 运行项目
 
-只使用 Python 3.11 标准库。从同时包含 `docs/` 与 `.website/` 的项目根目录执行：
+只使用 Python 标准库（兼容 Python 3.11+，推荐 Python 3.12+）。从仓库根目录分别用 **Bash（macOS/Linux）** 或 **PowerShell（Windows）** 执行：
+
+**Bash（macOS / Linux）：**
+
+```bash
+pushd "content/example-resources/zh-CN/LLM API集成/examples/provider_contracts" >/dev/null
+python3 -B -W error -m unittest -v test_provider_contracts.py
+python3 -O -B -W error -m unittest -v test_provider_contracts.py
+popd >/dev/null
+```
+
+**PowerShell（Windows）：**
 
 ```powershell
-Push-Location -LiteralPath 'docs\LLM API集成\examples\provider_contracts'  # 进入 Provider 合同示例目录，确保测试按预期导入 fixture。
-py -3.11 -B -W error -m unittest -v test_provider_contracts.py  # 在普通模式运行三家 Provider 的离线合同回归测试。
-py -3.11 -O -B -W error -m unittest -v test_provider_contracts.py  # 在优化模式复跑，证明关键检查不依赖裸 assert。
-Pop-Location  # 恢复调用前的工作目录。
+Push-Location -LiteralPath 'content\example-resources\zh-CN\LLM API集成\examples\provider_contracts'
+python -B -W error -m unittest -v test_provider_contracts.py
+python -O -B -W error -m unittest -v test_provider_contracts.py
+Pop-Location
 ```
 
 `-B` 禁止生成 bytecode，`-W error` 把 warning 当失败；`-O` 证明关键门禁不依赖会被优化器移除的裸 `assert`。测试不会访问网络，也没有真实等待。
@@ -291,7 +309,10 @@ OpenAI 的默认值还必须按 API family 区分：Responses function tool 省�
 | Continuation | call ID 精确集合、三家原生 tool shape、caller controls、防字段覆盖、Anthropic system 能力门禁与 `is_error`、OpenAI/Gemini 前序存储证明和本轮 `store` 分离 |
 | 数据边界 | 非 UTF-8、非有限值、过深/过大/过长 JSON、畸形 URL、事件/分片上限、解析后嵌套快照变异、caller-owned config 防变异、protected audit 不被构造器添加 |
 
-这些测试检查真实 seam，而不只断言“程序没崩溃”。不过，最后一项只证明构造器不会自行添加 protected audit；调用者仍必须像 [[Tool Calling（含 Function Calling）/05-结果、错误与不可信数据|Tool Result 双投影]] 那样，先把内部审计与模型可见结果分开。若把秘密直接放入 `ModelVisibleToolResult.output`，任何序列化器都无法替调用者恢复正确的数据分类。
+这些测试检查真实 seam，而不只断言“程序没崩溃”。不过，最后一项只证明构造器不会自行添加 protected audit；调用者仍必须像 [[Tool Calling/05-结果、错误与不可信数据|Tool Result 双投影]] 那样，先把内部审计与模型可见结果分开。若把秘密直接放入 `ModelVisibleToolResult.output`，任何序列化器都无法替调用者恢复正确的数据分类。
+
+> [!note] OpenAI-Compatible 网关与本地推理引擎的合同分歧
+> 若团队接入自托管 vLLM、Ollama 或 LiteLLM 等 OpenAI-compatible 网关，切勿直接假设它们完全满足本项目的 OpenAI Responses 合同：多数网关仍以传统 Chat Completions 为主力接口，其工具调用事件名、`strict` 行为、reasoning Item 和缓存用量字段均可能与原生 Responses 存在差异。应为网关维护独立的能力矩阵与录制 fixture，遇到不支持的能力显式 fail closed。
 
 ## 项目没有证明什么
 
@@ -321,15 +342,54 @@ OpenAI 的默认值还必须按 API family 区分：Responses function tool 省�
 
 ## 自测题
 
-1. 为什么 OpenAI `response.completed` 可能仍然不是最终用户答案？
-2. Responses 的 function-call Item `id` 与 `call_id` 分别用于什么？
-3. Anthropic 为什么必须重放完整 assistant content，而不能只保存 `tool_use`？thinking、server tool 与 client tool 混合时会丢什么？
-4. `message_stop`、`content_block_stop` 和 `stop_reason=tool_use` 各证明了什么？
-5. Gemini `status_update` 为什么既不是必需事件，也不能覆盖 terminal status？
-6. `previous_interaction_id` 为什么要分别证明前序已存储和决定本轮 `store`，又为什么不能省略 tools/system/config？
-7. Gemini SSE step `index` 为什么不能直接当作最终 `steps` 数组下标？
-8. SDK 默认重试、Provider call ID 与业务幂等键为什么是三类不同机制？
-9. 何时应允许未知字段，何时必须对未知 event/block/status fail closed？
+1. **为什么 OpenAI `response.completed` 可能仍然不是最终用户答案？**
+   <details><summary>查看参考答案与解析</summary>
+   `response.completed` 只表示“这一轮 Response 模型推理步骤已完整结束”，但它的 `output` 列表里可能只包含一个或多个 `function_call` Item 而没有面向用户的最终文本。编排器必须检查 `output` 中是否存在待执行工具调用，执行并回传 `function_call_output` 后继续下一轮，直到收到经过业务校验的最终 `message` 或 `refusal`。
+   </details>
+
+2. **Responses 的 function-call Item `id` 与 `call_id` 分别用于什么？**
+   <details><summary>查看参考答案与解析</summary>
+   Item `id` 用于在当前流式响应内把 `output_item.added`、`arguments.delta`、`arguments.done` 与 `output_item.done` 精确关联到同一个输出项；而 `call_id` 才是跨回合把执行结果（`function_call_output.call_id`）绑回原始工具调用的权威键。错把 Item `id` 填进 `function_call_output.call_id` 会导致续接失败或关联错乱。
+   </details>
+
+3. **Anthropic 为什么必须重放完整 assistant content，而不能只保存 `tool_use`？thinking、server tool 与 client tool 混合时会丢什么？**
+   <details><summary>查看参考答案与解析</summary>
+   Anthropic Messages 是无状态完整历史重放协议。若只保留 `tool_use` 而丢弃同轮中的普通文本、`thinking` / `redacted_thinking` 及其加密签名、以及 `server_tool_use` / 服务端工具结果块，不仅会破坏服务端思考链签名校验导致 API 报错，还会让模型丢失前置推理和服务端检索上下文，引发重复调用或语义漂移。
+   </details>
+
+4. **`message_stop`、`content_block_stop` 和 `stop_reason=tool_use` 各证明了什么？**
+   <details><summary>查看参考答案与解析</summary>
+   - `content_block_stop`：只证明**单个内容块**的分片已结束，此时可以安全解析该块参数 JSON，但还不能执行工具。
+   - `stop_reason=tool_use`（位于 `message_delta`）：证明模型结束本轮的意图是请求调用工具，而非因 `max_tokens` 截断或 `refusal` 中止。
+   - `message_stop`：证明整条 SSE 消息流合法终止。只有三者同时满足，宿主才可释放客户端工具执行。
+   </details>
+
+5. **Gemini `status_update` 为什么既不是必需事件，也不能覆盖 terminal status？**
+   <details><summary>查看参考答案与解析</summary>
+   在 Gemini Interactions v1 中，`interaction.status_update` 只是可选的中间进度通知，完全可能不出现，且只反映发出瞬间的过渡状态。整轮的权威结论必须以 `interaction.completed` 终态对象中的 `status`（如 `requires_action` 或 `completed`）为准。
+   </details>
+
+6. **`previous_interaction_id` 为什么要分别证明前序已存储和决定本轮 `store`，又为什么不能省略 tools/system/config？**
+   <details><summary>查看参考答案与解析</summary>
+   前序 Interaction 只有在服务端已存储且未过保留期时才能被 `previous_interaction_id` 检索；而本轮 `store` 独立控制新生成的 Interaction 是否落盘（从已存前序续接但本轮 `store=false` 完全合法）。此外官方规定 `previous_interaction_id` 不继承 `tools`、`system_instruction` 和生成配置，因此每轮必须显式重发以防策略静默丢失。
+   </details>
+
+7. **Gemini SSE step `index` 为什么不能直接当作最终 `steps` 数组下标？**
+   <details><summary>查看参考答案与解析</summary>
+   Interactions v1 仅把 `index` 定义为同一条流内关联 `step.start / step.delta / step.stop` 的键，并未承诺它从 0 开始、连续或等于最终 `interaction.steps` 的数组位置（甚至允许 int32 范围内的非连续或负值）。正确做法是按 `index` 聚合同一步骤的分片，并按 `call_id` / `interaction_id` 做持久化关联。
+   </details>
+
+8. **SDK 默认重试、Provider call ID 与业务幂等键为什么是三类不同机制？**
+   <details><summary>查看参考答案与解析</summary>
+   - SDK 默认重试只负责重发 HTTP 传输层请求，并不保证服务端不重复推理；
+   - Provider call ID 由模型每次生成时新分配，超时重发后会变成全新的 call ID；
+   - 业务幂等键由宿主针对真实外部副作用（扣款、建单、发信）生成并持久化落账，才能在跨超时与崩溃恢复时保证最多生效一次。
+   </details>
+
+9. **何时应允许未知字段，何时必须对未知 event/block/status fail closed？**
+   <details><summary>查看参考答案与解析</summary>
+   Provider 经常向现有对象添加向后兼容的可选元数据字段，对此应宽容保留并记录 diff，避免无谓故障；但当遇到**未知且可能改变控制流或执行语义**的新事件、新内容块类型（如 `fallback` block）、未知终止 `status` 或未知托管工具 step 时，必须 fail closed 阻断自动执行，防止客户端在错误假设下释放危险副作用。
+   </details>
 
 ## 掌握检查
 
@@ -376,4 +436,4 @@ OpenAI 的默认值还必须按 API family 区分：Responses function tool 省�
 
 ## 下一步
 
-把本项目产生的 provider call identity 与 [[Tool Calling（含 Function Calling）/07-工具调用评测与离线项目|Tool Result v2]] 的可信 execution context 绑定；需要持久化时再进入 [[Tool Calling（含 Function Calling）/08-项目-SQLite持久化幂等与Outbox恢复|SQLite 幂等与 Outbox 恢复]]。返回 [[LLM API集成/00-目录|LLM API 集成学习目录]]。
+把本项目产生的 provider call identity 与 [[Tool Calling/07-工具调用评测与离线项目|Tool Result v2]] 的可信 execution context 绑定；需要持久化时再进入 [[Tool Calling/08-项目-SQLite持久化幂等与Outbox恢复|SQLite 幂等与 Outbox 恢复]]。返回 [[LLM API集成/00-目录|LLM API 集成学习目录]]。

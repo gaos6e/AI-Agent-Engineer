@@ -9,243 +9,44 @@ lang: zh-CN
 translation_key: examples/nanobot/05-运行表面/02-HTTP-API与Python-SDK.md
 translation_route: en/examples/nanobot/05-runtime-surfaces/02-http-api-and-python-sdk
 translation_default_route: zh-CN/examples/nanobot/05-运行表面/02-HTTP-API与Python-SDK
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
 ---
 
-# HTTP API 与 Python SDK
+# HTTP API 与 Python SDK：相似入口，不同契约
 
-## 对应源码
+## HTTP API 只兼容一个明确子集
 
-| 主题 | 源码 |
-|---|---|
-| HTTP 路由和 OpenAI-compatible response | `nanobot/api/server.py::handle_chat_completions`、`create_app` |
-| Python facade | `nanobot/nanobot.py::Nanobot` |
-| SDK 客户端 | `nanobot/sdk/clients.py`、`nanobot/sdk/runtime.py` |
-| SDK stream | `nanobot/sdk/streaming.py::RunStream`、`SDKStreamingHook` |
-| SDK 类型 | `nanobot/sdk/types.py` |
+`serve` 提供 `/v1/chat/completions`、`/v1/models` 和 health。当前 JSON 请求**只接受一条 user 消息**；不能把任意 OpenAI 完整对话原样发送。历史由服务端 Session 保持，无 session_id 时使用默认 API Session，指定时路由到 `api:<session_id>`。多租户应用需要另外设计身份与 Session 隔离，字符串 session_id 本身不是授权证明。
 
-## 学习目标
-
-读完后，你应当能够：
-
-- 说明 HTTP API 和 SDK 如何复用 `process_direct()`；
-- 解释 API session lock 和 SSE 生命周期；
-- 区分 SDK `run`、`run_streamed` 和 `stream`；
-- 判断问题属于入口适配还是核心 Agent。
-
-## 前置知识
-
-- 理解 AgentLoop direct path；
-- 知道 HTTP JSON、SSE 和 Python async iterator 的基本概念。
-
-## 1. HTTP API
-
-实现：
-
-- `nanobot/api/server.py`
-- 使用 `aiohttp.web`。
-
-主要端点：
-
-| 端点 | 作用 |
-|---|---|
-| `POST /v1/chat/completions` | 普通或 stream 对话 |
-| `GET /v1/models` | 当前模型信息 |
-| `GET /health` | 健康检查 |
-
-## 2. 请求解析
-
-Chat Completions 支持：
-
-- JSON；
-- multipart/form-data；
-- 文本；
-- media；
-- `session_id`；
-- model override；
-- `stream`。
-
-输入层负责把 OpenAI-compatible 请求转换成 nanobot 的 direct call 参数，而不是直接调用 Provider SDK。
-
-## 3. API Session
-
-默认：
-
-```text
-api:default
+```json
+{"model":"nanobot","messages":[{"role":"user","content":"Hello"}],"session_id":"learning","stream":false}
 ```
 
-提供 `session_id` 后：
+model 是服务公布的名称，必须与 server 配置匹配；不是客户端随意指定底层供应商模型。示例先用 `/v1/models` 查询，不保证每个服务都叫 nanobot。支持 data URL 图片和 multipart 上传；远程 image URL 被拒绝，不能与模型厂商 API 的图片能力混淆。
 
-```text
-api:<session_id>
-```
+SSE 的 generation segment 结束回调不会立即关闭整个 HTTP 流；`process_direct` 完成后才写最终完成标记。服务的 request timeout 是额外边界，与 Provider stream idle timeout 不同。客户端断连、鉴权与错误状态需要读集成测试，不能只看正常回答。
 
-API server 维护：
+## SDK 在本进程拥有资源
 
-```python
-session_locks: dict[str, asyncio.Lock]
-```
+高层入口是 `nanobot.nanobot.Nanobot`，不是 `sdk/clients.py` 中的 SessionClient。`Nanobot.from_config()` 构建包装 runtime；async with/`aclose()` 管理资源。`run()` 返回结构化结果，`run_streamed()` 返回可消费的 RunStream，`stream()` 提供更简洁的流式使用；中途退出消费者应触发关闭/取消路径。
 
-同一 API Session 串行，不同 Session 可并发。AgentLoop 自身也有 Session lock，API 这层锁保护 HTTP 请求和 SSE adapter 的完整生命周期。
+SessionClient 的 get/list 给显示快照；export 是可信完整快照，可能包含模型内部 runtime context，不能随意暴露。ingest 不调用模型；恢复/清空/删除有具体的空 Session 与状态清理契约。SDK 运行覆盖由 runtime controller 协调，不能在并发请求中直接改全局 provider/model。
 
-## 4. 非流式 API
+**选择依据：**本进程 Python 集成用 SDK；需要跨语言服务用 API。先以 fake loop 验证一次输入、Session Key、流完成和提前退出，再考虑真实模型。页末 API/SDK 文档与测试供进一步对照；本次未验证真实远程 API 请求。
 
-```mermaid
-sequenceDiagram
-    participant C as HTTP Client
-    participant A as API server
-    participant L as AgentLoop
+## 源码核对
 
-    C->>A: POST JSON
-    A->>A: 解析 + session lock
-    A->>L: process_direct
-    L-->>A: response
-    A->>A: 转为 chat.completion
-    A-->>C: JSON
-```
+以下链接固定到 v0.3.5 的 commit；测试链接是进一步验证入口，是否实际运行见版本记录。
 
-API 会把 `process_direct()` 的返回值归一化为 assistant text，并封装 OpenAI-compatible response 和 usage。
-
-## 5. SSE
-
-stream 模式：
-
-1. 创建 SSE response；
-2. 为 `on_stream` 注册 delta callback；
-3. 后台运行 `process_direct()`；
-4. 每个 delta 写出 `chat.completion.chunk`；
-5. 运行完成后写 finish chunk 和 `[DONE]`；
-6. 关闭连接。
-
-关键事实：
-
-> HTTP SSE 不能只等待 `on_stream_end` 就关闭，因为 stream segment 结束后 Agent 可能继续调用工具。必须等待完整 `process_direct()` 返回。
-
-## 6. API 的空响应重试
-
-非流式路径对空响应有入口层补救逻辑。调试空回复时要同时区分：
-
-- Runner 的空响应恢复；
-- AgentLoop 的统一空响应文本；
-- API 层的再次 direct call；
-- response text 归一化。
-
-不要只在最外层加无限重试。
-
-## 7. Python SDK
-
-高层类：
-
-- `nanobot/nanobot.py::Nanobot`
-
-创建：
-
-```python
-bot = Nanobot.from_config(...)
-```
-
-内部：
-
-```text
-Config
-  → AgentLoop.from_config
-  → Nanobot(loop)
-```
-
-## 8. `run()`
-
-`run()`：
-
-- 获取 SDK 侧 Session lock；
-- 构造 `process_direct` kwargs；
-- 支持 session/channel/chat/sender/media；
-- 支持 ephemeral；
-- 支持 hooks；
-- 支持单次 model/preset override；
-- 返回统一 `RunResult`。
-
-适合只关心最终结果的调用方。
-
-## 9. `run_streamed()`
-
-返回 `RunStream`：
-
-- 后台 Task 运行完整 Turn；
-- Queue 接收 `StreamEvent`；
-- 事件包括 run started、text/reasoning/tool 等流事件、run completed 或 failed；
-- 可以同时消费事件和最终等待结果；
-- `aclose()` 可取消未完成运行。
-
-## 10. `stream()`
-
-`stream()` 是更简洁的 async iterator：
-
-```python
-async for event in bot.stream("Hello"):
-    ...
-```
-
-内部仍调用 `run_streamed()`，并在 finally 中确保未完成运行被关闭。
-
-## 11. 资源清理
-
-SDK 使用完成后应调用：
-
-```python
-await bot.aclose()
-```
-
-或：
-
-```python
-async with Nanobot.from_config(...) as bot:
-    ...
-```
-
-这会释放 MCP 等由 AgentLoop 持有的资源。
-
-## API 与 SDK 对照
-
-| 特性 | HTTP API | Python SDK |
-|---|---|---|
-| 传输 | HTTP JSON/SSE | Python 调用/async iterator |
-| 核心入口 | `process_direct` | `process_direct` |
-| Session | `api:<id>` | 调用方指定，默认 SDK key |
-| Stream | SSE chunk | typed `StreamEvent` |
-| 错误 | HTTP/JSON | Python exception + failed event |
-| 生命周期 | server 管理 | 宿主程序管理 |
-| 适合 | 跨语言调用 | Python 内嵌 |
-
-## 调试边界
-
-如果 CLI direct 正常：
-
-- API 400：检查 body parser；
-- API stream 卡住：检查 SSE writer 和完整 Turn 等待；
-- SDK event 缺失：检查 emitter/adapter；
-- 两者最终回答都错：回到 AgentLoop/Runner；
-- Session 串线：检查入口 key 和 lock。
-
-## 源码与测试
-
-- `nanobot/api/server.py`
-- `nanobot/nanobot.py`
-- `nanobot/sdk/streaming.py`
-- `nanobot/sdk/types.py`
-- `nanobot/sdk/runtime.py`
-- `tests/test_openai_api.py`
-- `tests/test_api_stream.py`
-- `tests/test_api_attachment.py`
-- 使用 `rg -n "Nanobot\\(" tests` 定位 SDK 行为测试
-
-## 自检
-
-1. API 为什么不是直接调用 Provider？
-2. SSE 为什么必须等待 `process_direct()` 返回？
-3. API session lock 与 AgentLoop lock 各保护什么？
-4. `run_streamed()` 与 `stream()` 有什么关系？
-5. SDK 为什么需要 `aclose()`？
-
-## 下一步
-
-阅读 [[examples/nanobot/05-运行表面/03-WebSocket与WebUI|WebSocket 与 WebUI]]。
+- [nanobot/api/server.py::_parse_json_content](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/api/server.py#L192)
+- [nanobot/api/server.py::handle_chat_completions](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/api/server.py#L293)
+- [nanobot/nanobot.py::Nanobot](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/nanobot.py#L68)
+- [nanobot/sdk/streaming.py::RunStream](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/sdk/streaming.py#L26)
+- [nanobot/sdk/clients.py::SessionClient](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/sdk/clients.py#L23)
+- [docs/openai-api.md](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/docs/openai-api.md)
+- [docs/python-sdk.md](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/docs/python-sdk.md)
+- [tests/test_sdk_streaming.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/test_sdk_streaming.py)

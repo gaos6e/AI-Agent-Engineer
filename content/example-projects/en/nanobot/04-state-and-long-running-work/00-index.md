@@ -8,80 +8,25 @@ tags:
   - Subagent
 lang: en
 translation_key: "examples/nanobot/04-状态与长期运行/00-状态与长期运行.md"
-translation_source_hash: b9b82d55710c7285df3b9a23d85b0aeec3292d91b829d9ba8439773dadf8a8f7
 translation_route: zh-CN/examples/nanobot/04-状态与长期运行/00-状态与长期运行
 translation_default_route: zh-CN/examples/nanobot/04-状态与长期运行/00-状态与长期运行
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 676a730cb3ef37add7b16d8208274e29a0c50eb5bc690a26419c6ad9b66350ae
 ---
 
-# State and long-running work
+# State reference: Sessions before long-running work
 
-This stage explains how nanobot retains information across Turns and how long tasks, scheduled work, and background Subagents re-enter the core Agent flow.
+The core path requires [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/01-session-files-and-replay-boundaries|Sessions and replay]] and the session experiment. Select the remaining material by question; it is not a prerequisite for your first tool call.
 
-## Corresponding source
+| Question | Continue with |
+| --- | --- |
+| Why is history omitted, and how is long-term memory updated? | [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/02-compaction-memory-and-dream\|Compaction, Memory, and Dream]] |
+| Why can `/goal` keep working, and when does it stop? | [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/03-goals-and-continuations\|Goals and continuations]] |
+| When does scheduled work run and where is it delivered? | [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/04-cron-and-heartbeat\|Cron and heartbeat]] |
+| Does delegated work share the main conversation, and how do results return? | [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/05-subagent-lifecycle\|Subagent lifecycle]] |
+| How do local events and restart recovery enter execution? | [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/04-state-and-long-running-work/06-local-triggers-and-restart-recovery\|Local triggers and recovery]] |
 
-| Subject | Source |
-|---|---|
-| Session and replay | `nanobot/session/manager.py`, `nanobot/session/keys.py` |
-| Compaction, Memory, and Dream | `nanobot/agent/memory.py`, `nanobot/agent/autocompact.py`, `nanobot/templates/agent/dream.md` |
-| Goals and Continuations | `nanobot/session/goal_state.py`, `nanobot/session/turn_continuation.py` |
-| Cron and Heartbeat | `nanobot/cron/`, `nanobot/agent/cron_turns.py` |
-| Subagents | `nanobot/agent/subagent.py`, `nanobot/agent/tools/spawn.py` |
-
-## Learning objectives
-
-After this stage, you should be able to distinguish:
-
-- Session messages;
-- Session metadata;
-- ContextBuilder's context for the current Turn;
-- `memory/history.jsonl`;
-- `memory/MEMORY.md`;
-- AutoCompact;
-- token consolidation;
-- Dream;
-- Goal;
-- Continuation;
-- Cron;
-- Subagent.
-
-## Reading order
-
-1. [[examples/nanobot/04-state-and-long-running-work/01-session-files-and-replay-boundaries|Session files and replay boundaries]]
-2. [[examples/nanobot/04-state-and-long-running-work/02-compaction-memory-and-dream|Compaction, Memory, and Dream]]
-3. [[examples/nanobot/04-state-and-long-running-work/03-goals-and-continuations|Goals and Continuations]]
-4. [[examples/nanobot/04-state-and-long-running-work/04-cron-and-heartbeat|Cron and Heartbeat]]
-5. [[examples/nanobot/04-state-and-long-running-work/05-subagent-lifecycle|Subagent lifecycle]]
-
-## Overall relationships
-
-```mermaid
-flowchart TD
-    T["One Turn"] --> S["Session JSONL"]
-    S --> H["Session history for the next Turn"]
-    S --> C["Consolidator"]
-    C --> J["memory/history.jsonl"]
-    J --> D["Dream"]
-    D --> M["SOUL.md / USER.md / MEMORY.md"]
-    M --> CTX["ContextBuilder"]
-    H --> CTX
-
-    G["Goal state<br/>Session metadata"] --> CTX
-    G --> CONT["Internal Continuation"]
-    CONT --> T
-
-    CR["Cron / Heartbeat"] --> IN["InboundMessage"]
-    IN --> T
-
-    SA["Subagent"] --> R["Independent AgentRunner"]
-    R --> ANN["Result InboundMessage"]
-    ANN --> T
-```
-
-## Most important boundary
-
-> [!important] “Long-running work” is not one large subsystem
-> Goal, Cron, and Subagent use different mechanisms. Goal is Session metadata; Continuation is an internal inbound message; Cron is persistent scheduling; Subagent is a background AgentRunner. Do not describe them collectively as a “multi-agent scheduler.”
-
-## Next step
-
-Read [[examples/nanobot/04-state-and-long-running-work/01-session-files-and-replay-boundaries|Session files and replay boundaries]].
+Separate in-memory Tasks, persisted Sessions, current model-request context, and workspace Memory. Data in one layer is not evidence of success in another.

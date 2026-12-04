@@ -8,61 +8,25 @@ tags:
   - WebUI
 lang: en
 translation_key: "examples/nanobot/05-运行表面/00-运行表面.md"
-translation_source_hash: 50e1520d1f7c8ccecb04a3d697a2e75bd5f57f20c32757963714131f3878e42c
 translation_route: zh-CN/examples/nanobot/05-运行表面/00-运行表面
 translation_default_route: zh-CN/examples/nanobot/05-运行表面/00-运行表面
+
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 59dfba2d9ef67ad3dbd54373d8eb6a8d3de52ee66caab194554cbba3bf929ffe
 ---
 
-# Runtime surfaces
+# Runtime surfaces: choose by integration need
 
-A runtime surface is one way in which a user or program interacts with the same Agent runtime. This stage does not repeat the official usage manual. It explains how each surface reaches the core, where it creates unique state, and where debugging should begin.
+Read after understanding one turn. You do not need every page in sequence.
 
-## Corresponding source
+- Chat platforms, background processes, or delivery failures: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/05-runtime-surfaces/01-channels-and-gateway|Channels and Gateway]].
+- Python application calls or HTTP integration: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/05-runtime-surfaces/02-http-api-and-python-sdk|HTTP API and SDK]].
+- Browser connections, streaming display, and reconnection: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/05-runtime-surfaces/03-websocket-and-webui|WebSocket and WebUI]].
+- Model matching, switching, and backups: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/05-runtime-surfaces/04-provider-resolution-and-fallback|Provider resolution]].
+- Images, audio, or documents missing from model input: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/05-runtime-surfaces/05-media-and-attachments|Media and attachments]].
 
-| Runtime surface | Source |
-|---|---|
-| Channels and Gateway | `nanobot/channels/`, `nanobot/gateway/` |
-| HTTP API and SDK | `nanobot/api/server.py`, `nanobot/nanobot.py`, `nanobot/sdk/` |
-| WebSocket and WebUI | `nanobot/channels/websocket.py`, `nanobot/session/webui_turns.py`, `nanobot/webui/`, `webui/` |
-| Provider resolution and fallback | `nanobot/providers/registry.py`, `factory.py`, `fallback_provider.py` |
-
-## Reading order
-
-1. [[examples/nanobot/05-runtime-surfaces/01-channels-and-gateway|Channels and Gateway]]
-2. [[examples/nanobot/05-runtime-surfaces/02-http-api-and-python-sdk|HTTP API and Python SDK]]
-3. [[examples/nanobot/05-runtime-surfaces/03-websocket-and-webui|WebSocket and WebUI]]
-4. [[examples/nanobot/05-runtime-surfaces/04-provider-resolution-and-fallback|Provider resolution and fallback]]
-
-## Overall relationships
-
-```mermaid
-flowchart TD
-    USER["User / program"] --> CLI["CLI"]
-    USER --> CH["Chat Channel"]
-    USER --> WEB["WebUI"]
-    USER --> API["HTTP API"]
-    USER --> SDK["Python SDK"]
-
-    CLI --> LOOP["AgentLoop"]
-    CH --> GW["Gateway + MessageBus"]
-    WEB --> WS["WebSocket Channel"]
-    WS --> GW
-    GW --> LOOP
-    API --> LOOP
-    SDK --> LOOP
-
-    LOOP --> PS["Provider snapshot"]
-    PS --> P["LLM Provider / fallback"]
-```
-
-## Learning boundary
-
-- Use representative Channels to understand the shared contract.
-- Do not cover every platform SDK.
-- Do not repeat the API parameter reference.
-- Do not attempt a complete React course.
-- For Providers, focus on resolution and shared contracts rather than vendor configuration.
-
-## Next step
-
-Read [[examples/nanobot/05-runtime-surfaces/01-channels-and-gateway|Channels and Gateway]].
+Reuse working Provider/Tool/Session behavior before adding a surface. Verify its inputs, permissions, event projection, and shutdown. Browser state and backend Session are related but distinct models.

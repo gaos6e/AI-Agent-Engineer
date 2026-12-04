@@ -8,18 +8,25 @@ tags:
 aliases:
   - Source to Citation Provenance Project
   - RAG Provenance Project
-source_checked: 2026-07-22
-execution_verified: 2026-07-22
+difficulty: advanced
+estimated_minutes: 50
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 content_origin: original
 content_status: validated
 lang: en
 translation_key: RAG/09-项目-从来源到引用证据链.md
-translation_source_hash: 11c0ba9ab39f4a40296b9fa2ec88e14d4e2ca3a0fd7f342b11006fb24992d503
+translation_source_hash: e569e764e710074b025d248deb84ea813bb9255ebd9f4898c68ec62ce2ae8fa6
 translation_route: zh-CN/RAG/09-项目-从来源到引用证据链
 translation_default_route: zh-CN/RAG/09-项目-从来源到引用证据链
 ---
 
 # Project: Offline Source-to-Citation Provenance
+
+> [!abstract] Core Mental Model
+> - **Every citation must be recomputable from the published generation back to an exact text span**: across `source event -> canonical -> parse -> element -> chunk -> index entry -> staged/published generation`, any upstream text, config, or ACL change invalidates stale derived identities.
+> - **Keep serving old content on failed updates, but fail closed immediately on revocations and deletions**: availability and security obey different rules—failed content rebuilds can retain the last valid generation, while ACL tightening, auth-revision mismatch, or tombstones must immediately block stale projections.
+> - **A keyless self-hash proves internal consistency, never external authenticity**: cross-trust-boundary release gates must either rerun `evaluate_fixture()` in a trusted environment or bind digests out of band with MACs or digital signatures.
 
 ## Project goal
 
@@ -29,16 +36,16 @@ The project uses only the Python 3 standard library to implement a narrow but co
 
 ```mermaid
 flowchart LR
-    E["source event<br/>sequence + raw SHA-256"] --> C["canonical revision<br/>LF + NFC"]
-    C --> P["parse revision<br/>parser + config"]
-    P --> L["element<br/>exact character span"]
-    L --> K["chunk<br/>content / retrieval dual representations"]
-    K --> I["index entry<br/>retrieval hash + ACL"]
-    I --> G["staged generation<br/>snapshot + tombstone + auth"]
+    E["source event (sequence + raw SHA-256)"] --> C["canonical revision (LF + NFC)"]
+    C --> P["parse revision (parser + config)"]
+    P --> L["element (exact character span)"]
+    L --> K["chunk (content / retrieval dual representations)"]
+    K --> I["index entry (retrieval hash + ACL)"]
+    I --> G["staged generation (snapshot + tombstone + auth)"]
     G -->|validation gate| U["published generation"]
-    U --> R["ACL before score → lexical retrieval"]
+    U --> R["ACL before score -> lexical retrieval"]
     R --> Q["extractive claim + public citation"]
-    Q --> V["protected generation binding<br/>and span reconstruction"]
+    Q --> V["protected generation binding & span reconstruction"]
 ```
 
 It addresses lineage, integrity, and lifecycle contracts rather than a search-quality competition. Lexical scoring is only a deterministic candidate baseline; the project has no embeddings, ANN, LLM, network, or API key.
@@ -50,7 +57,7 @@ It addresses lineage, integrity, and lifecycle contracts rather than a search-qu
 
 ## Why the four existing projects are not yet an end-to-end evidence chain
 
-[[document-parsing/00-index|Document Parsing]], [[knowledge-base-construction/00-index|Knowledge Base Construction]], [[chunking-strategies/00-index|Chunking Strategies]], and [[rag/08-project-offline-cited-qa|Offline Cited Q&A]] each verify local contracts, but local green lights do not automatically establish cross-layer conclusions:
+[[data-and-document-engineering/00-index|Data Engineering and Document Parsing]], [[knowledge-base-and-retrieval/00-index|Knowledge Bases, Chunking, and Vector Retrieval]], and [[rag/08-project-offline-cited-qa|Offline Cited Q&A]] each verify local contracts, but local green lights do not automatically establish cross-layer conclusions:
 
 | Local capability | Still needs to be connected |
 | --- | --- |
@@ -112,8 +119,8 @@ Public citations retain the source URI/version, raw hash, canonical/parse/elemen
 
 ```mermaid
 flowchart TD
-    O["validated retrieval outcome"] --> P["public response<br/>claim + source/span identity"]
-    O --> A["protected_audit<br/>global generation + selected entry set<br/>filter summary + auth revision"]
+    O["validated retrieval outcome"] --> P["public response (claim + source/span identity)"]
+    O --> A["protected_audit (global generation + selected entries + filter summary + auth revision)"]
     P --> X["user-visible citation"]
     A --> Y["operator-only reconstruction"]
 ```
@@ -176,33 +183,62 @@ stateDiagram-v2
 
 ## Run the project
 
-Run from this project root:
+Run from the repository root:
+
+**Bash (macOS / Linux):**
+
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONIOENCODING=utf-8
+SCRIPT="content/example-resources/en/rag/examples/provenance/offline_provenance_pipeline.py"
+FIXTURE="content/example-resources/en/rag/examples/provenance/provenance-fixture.json"
+
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" demo
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" ask --query-id Q-refund
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" inspect --query-id Q-refund --operator-view
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" manifest --operator-view
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" evaluate
+python3 -B -W error "$SCRIPT" --fixture "$FIXTURE" evaluate --failure retrieval_unavailable
+```
+
+**PowerShell (Windows):**
 
 ```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # Prevent provenance-chain experiments from creating __pycache__.
-$env:PYTHONIOENCODING = 'utf-8'  # Pin CLI encoding so output and JSON can be reread reproducibly.
-$script = '.\docs-EN\rag\examples\provenance\offline_provenance_pipeline.py'  # Store the Lesson 9 provenance-pipeline script path.
-$fixture = '.\docs-EN\rag\examples\provenance\provenance-fixture.json'  # Store this project's independent strict provenance fixture.
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$script = '.\content\example-resources\en\rag\examples\provenance\offline_provenance_pipeline.py'
+$fixture = '.\content\example-resources\en\rag\examples\provenance\provenance-fixture.json'
 
-python -B -W error $script --fixture $fixture demo  # Run every built-in source/citation/publication scenario.
-python -B -W error $script --fixture $fixture ask --query-id Q-refund  # View the public citation projection.
-python -B -W error $script --fixture $fixture inspect --query-id Q-refund --operator-view  # View the refund case's protected trace.
-python -B -W error $script --fixture $fixture manifest --operator-view  # View generation, authorization, and publication diagnostics.
-python -B -W error $script --fixture $fixture evaluate  # Run normal trusted recomputation and generate a PASS artifact.
-python -B -W error $script --fixture $fixture evaluate --failure retrieval_unavailable  # Inject a fault and verify BLOCK prevents publication.
+python -B -W error $script --fixture $fixture demo
+python -B -W error $script --fixture $fixture ask --query-id Q-refund
+python -B -W error $script --fixture $fixture inspect --query-id Q-refund --operator-view
+python -B -W error $script --fixture $fixture manifest --operator-view
+python -B -W error $script --fixture $fixture evaluate
+python -B -W error $script --fixture $fixture evaluate --failure retrieval_unavailable
 ```
 
 Normal `evaluate` outputs `PASS` and returns `0`; injected retrieval failure outputs `BLOCK` and returns `1`. `ask/demo` output only public projections; `inspect --operator-view` shows the protected teaching trace and `manifest --operator-view` shows generation, authorization, and publication diagnostics. Both flags are safeguards against teaching misuse, not authentication.
 
 ## Run regression in four interpreter modes
 
-```powershell
-$tests = '.\docs-EN\rag\examples\provenance'  # Point to the provenance project's adjacent unit-test directory.
+**Bash (macOS / Linux):**
 
-python -B -m unittest discover -s $tests -p 'test_offline_provenance_pipeline.py' -v  # Run all 72 provenance-chain tests verbosely in normal mode.
-python -O -B -m unittest discover -s $tests -p 'test_offline_provenance_pipeline.py'  # Verify checks do not depend on assert in optimized mode.
-python -B -W error -m unittest discover -s $tests -p 'test_offline_provenance_pipeline.py'  # Surface runtime warnings in warnings-as-errors mode.
-python -O -B -W error -m unittest discover -s $tests -p 'test_offline_provenance_pipeline.py'  # Run optimized + strict-warning together.
+```bash
+TESTS="content/example-resources/en/rag/examples/provenance"
+python3 -B -m unittest discover -s "$TESTS" -p 'test_offline_provenance_pipeline.py' -v
+python3 -O -B -m unittest discover -s "$TESTS" -p 'test_offline_provenance_pipeline.py'
+python3 -B -W error -m unittest discover -s "$TESTS" -p 'test_offline_provenance_pipeline.py'
+python3 -O -B -W error -m unittest discover -s "$TESTS" -p 'test_offline_provenance_pipeline.py'
+```
+
+**PowerShell (Windows):**
+
+```powershell
+$tests = '.\content\example-resources\en\rag\examples\provenance'
+python -B -m unittest discover -s $tests -p 'test_offline_provenance_pipeline.py' -v
+python -O -B -m unittest discover -s $tests -p 'test_offline_provenance_pipeline.py'
+python -B -W error -m unittest discover -s $tests -p 'test_offline_provenance_pipeline.py'
+python -O -B -W error -m unittest discover -s $tests -p 'test_offline_provenance_pipeline.py'
 ```
 
 Tests cover:
@@ -256,17 +292,38 @@ Passing under `-O` proves only that critical validation does not depend on bare 
 6. Connect traces, metrics, and logs to one pipeline/generation/evidence identity; external logs still apply data minimization.
 7. Establish independent control planes for signed manifests, key management, retention, legal hold, and physical erasure.
 
+## Self-check questions & reference answers
+
+1. **Why does this project keep global `index_generation_id` inside `protected_audit` instead of exposing it in public user citations?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Global `index_generation_id` changes whenever *any* document in the corpus—including restricted documents invisible to the caller—is updated or republished. Exposing it publicly creates a corpus-activity side channel where unprivileged users can detect private edits simply by watching the generation ID rotate. Confining it to `protected_audit` keeps public responses byte-identical across unauthorized changes.
+   </details>
+
+2. **Why may a failed content update keep serving the prior published generation, whereas ACL tightening or deletion must fail closed immediately?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   A failed content rebuild affects freshness only—the previous generation remains authorized for current readers. By contrast, ACL tightening, revocation, or tombstones are **security invariants**: continuing to serve stale projections leaks restricted content, so the system must block immediately until an authorized replacement generation publishes atomically.
+   </details>
+
+3. **Why retain both `content_sha256` and `retrieval_sha256`? What breaks if only `content_sha256` is tracked?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   `content_sha256` anchors exact quoted spans, while `retrieval_sha256` covers retrieval enrichments such as heading paths or parent summaries. If a heading changes without editing body text, tracking only `content_sha256` silently reuses stale embeddings or lexical entries. Feeding `retrieval_sha256` into `index_entry_id` forces clean index invalidation whenever retrieval representations change.
+   </details>
+
+4. **Why is passing `validate_artifact()` with a valid keyless `artifact_sha256` still insufficient as a cross-service release approval?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   A keyless SHA-256 verifies internal integrity against accidental corruption only—any attacker who alters cases can trivially recompute a matching `artifact_sha256`. Across trust boundaries, release gates must either rerun `evaluate_fixture()` in a trusted runtime or verify an out-of-band trusted digest, MAC, or digital signature.
+   </details>
+
 ## Relationship to other knowledge bases
 
 | Knowledge base | How this lesson connects |
 | --- | --- |
-| [[document-parsing/00-index\|Document Parsing]] | raw hash, parse revision, element identity, and location contract |
-| [[knowledge-base-construction/00-index\|Knowledge Base Construction]] | source sequence, canonical revision, publication pointer, ACL, and tombstones |
-| [[chunking-strategies/00-index\|Chunking Strategies]] | original/retrieval dual representation, element span, and index-entry invalidation identity |
+| [[data-and-document-engineering/00-index\|Data Engineering and Document Parsing]] | raw hash, parse revision, element identity, and location contract |
+| [[knowledge-base-and-retrieval/00-index\|Knowledge Bases, Chunking, and Vector Retrieval]] | source sequence, canonical revision, publication pointer, ACLs, tombstones, dual representations, and index invalidation |
 | [[rag/05-citations-generation-and-abstention\|Citations, Generation, and Abstention]] | upgrades claim-level citations from labels to recomputable source spans |
 | [[rag/07-end-to-end-evaluation-and-monitoring\|End-to-End Evaluation and Monitoring]] | evaluation artifact binds snapshot, tombstone, auth, and index manifest |
-| [[ai-safety/00-index\|AI Safety]] | untrusted sources, unauthorized retrieval, poisoning, revocation, and deletion propagation |
-| Observability | correlates traces, metrics, and logs through generation/evidence identity |
+| [[ai-safety/00-index\|Agent Security, Red-Teaming, and Defense in Depth]] | untrusted sources, unauthorized retrieval, poisoning, revocation, and deletion propagation |
+| [[observability-and-monitoring/00-index\|Observability, OTel GenAI Tracing, and Monitoring]] | correlates traces, metrics, and logs through generation/evidence identity |
 
 ## Main references
 

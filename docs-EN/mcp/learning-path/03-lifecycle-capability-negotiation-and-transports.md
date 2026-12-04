@@ -6,213 +6,311 @@ aliases:
 tags:
   - MCP
   - JSON-RPC
-source_checked: 2026-07-21
+  - Streamable-HTTP
+difficulty: intermediate
+estimated_minutes: 50
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: en
-translation_key: "MCP/学习路线/03-生命周期能力协商与传输.md"
-translation_source_hash: 4f104b67462b8a58460ad445cf384ac9986b8d4bbe1aa1acc913f795644e77d7
+translation_key: MCP/学习路线/03-生命周期能力协商与传输.md
+translation_source_hash: a41dcc80642914a16f324dd7ca930452c419e284d1d71778073b03c1441a4410
 translation_route: zh-CN/MCP/学习路线/03-生命周期能力协商与传输
 translation_default_route: zh-CN/MCP/学习路线/03-生命周期能力协商与传输
 ---
 
 # MCP Lifecycle, Capability Negotiation, and Transports
 
-## Learning objectives
+> [!abstract] Core Mental Model
+> - **`2026-07-28` Stateless Core is the cloud-native default**: removes mandatory `initialize` handshakes and `Mcp-Session-Id`, relying on self-describing `_meta` metadata, optional `server/discover`, and `Mcp-Method`/`Mcp-Name` HTTP headers for zero-body-parsing gateway routing and round-robin load balancing.
+> - **`2025-11-25` Stateful Lifecycle remains the legacy compatibility baseline**: existing servers still require the 3-step handshake, `Mcp-Session-Id`, and `MCP-Protocol-Version`; keep both tracks cleanly separated so contracts never bleed across versions.
+> - **Transport disconnect does not equal business cancellation**: dropping a `stdio` pipe or closing an SSE stream only ends byte delivery—true cancellation requires an explicit cancellation signal or `tasks/cancel`, and safe write retries require business idempotency keys.
 
-After this lesson, you should be able to:
+## Problem and Intuition: Why Stateful MCP Kept Dropping Sessions in Kubernetes
 
-- Distinguish JSON-RPC requests, responses, and notifications, and manage IDs correctly.
-- Explain a session through its initialization, operation, and shutdown phases.
-- Check capabilities according to message direction rather than by looking only at the top-level version.
-- Compare stdio and Streamable HTTP, and locate framing, session, version, and timeout failures.
+In late 2025, dozens of teams deployed their first remote MCP server into Kubernetes—three replicas behind a standard AWS ALB or Nginx Ingress. Everything worked flawlessly on `localhost`, then immediately failed in staging with `404 Session not found` or `-32000 Server not initialized`.
 
-## JSON-RPC is the message envelope
+The culprit was simple: `2025-11-25` Streamable HTTP bound negotiated protocol versions and capabilities to an in-memory `Mcp-Session-Id` created during `initialize`. Request #1 landed on Pod A; Request #2 (`tools/call`) was round-robined to Pod B, which had never seen that session ID and rejected it outright. Teams ended up maintaining sticky-session workarounds, shared Redis session stores, and brittle Lua gateway scripts just to parse JSON-RPC bodies for per-tool rate limits.
 
-MCP represents data-layer messages with JSON-RPC 2.0:
+**MCP `2026-07-28` eliminates that entire operational tax** by rebuilding the core around stateless, self-contained requests.
 
-| Type | Key fields | Expects a reply? | Core constraint |
+## JSON-RPC 2.0 Message Envelope (Shared Across Both Versions)
+
+Every MCP data-layer message uses JSON-RPC 2.0:
+
+| Message Type | Required Fields | Expects Reply? | Key Engineering Invariants |
 | --- | --- | --- | --- |
-| request | `jsonrpc`, `id`, `method`, optional `params` | Yes | The same sender must not reuse an ID before its request completes |
-| response | `jsonrpc`, `id`, either `result` or `error` | No | Its ID matches the original request; exactly one of result/error is present |
-| notification | `jsonrpc`, `method`, optional `params` | No | It must not contain an ID |
+| **Request** | `jsonrpc: "2.0"`, `id`, `method`, optional `params` | Yes | A sender must not reuse an `id` while in flight; `id` must be a string or integer (explicitly reject booleans—remember `isinstance(True, int)` is `True` in Python!) |
+| **Response** | `jsonrpc: "2.0"`, `id`, either `result` or `error` | No | `id` matches the originating request; `result` and `error` are mutually exclusive |
+| **Notification** | `jsonrpc: "2.0"`, `method`, optional `params` | No | **Must never carry an `id`**; adding an `id` turns it into a Request expecting a reply |
 
-```json
-{"jsonrpc":"2.0","id":7,"method":"tools/list"}
-{"jsonrpc":"2.0","id":7,"result":{"tools":[]}}
-{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
-```
+In bidirectional transports (`stdio` or full-duplex SSE), both Client and Server can send requests concurrently. Always correlate in-flight requests by **`(direction, type(id), id)`**—Client `id: 5` and Server `id: 5` are distinct spaces, and integer `5` is not string `"5"`.
 
-An ID belongs to the correlation space of the request sender. Both sides can send requests at the same time, so an implementation should correlate by “sending direction + ID,” rather than assuming one global ID sequence across a bidirectional connection. In Python, booleans are subclasses of integers, but an MCP RequestId must not treat `true` as an integer ID.
+## Track 1: `2026-07-28` Stateless Core and Header-Based Routing (Recommended)
 
-> [!note] Boundary of the teaching validator
-> This course's offline validator uses a stricter profile than general JSON-RPC: it rejects unknown top-level fields, duplicate JSON keys, and NaN/Infinity, and supports only the parameter objects used in the course. This helps reveal errors early; it is not complete official conformance.
-
-## Lifecycle stage 1: initialization
+In `2026-07-28`, remote calls follow a clean **Optional Discovery + Self-Describing Request + L7 Header Routing** flow:
 
 ```mermaid
 sequenceDiagram
-    participant H as Host / Client
-    participant S as Server
-    H->>S: initialize(version, client capabilities, clientInfo)
-    S-->>H: result(selected version, server capabilities, serverInfo)
-    H->>H: Validate version and required capabilities
+    participant C as MCP Client
+    participant GW as L7 API Gateway (Envoy / Kong)
+    participant S1 as Stateless Server Pod #1
+    participant S2 as Stateless Server Pod #2
+
+    opt Optional Discovery (Cold Start or Cache Expiry)
+        C->>GW: POST /mcp [Mcp-Method: server/discover]
+        GW->>S1: Forward to any healthy replica
+        S1-->>C: 200 OK (supported versions, capabilities, extensions)
+    end
+
+    C->>GW: POST /mcp [Mcp-Method: tools/list]
+    GW->>S2: Round-robin to Pod #2
+    S2-->>C: 200 OK (tools + ttlMs: 300000)
+
+    Note over C: Reuse cached tool catalog for 300s (ttlMs)
+
+    C->>GW: POST /mcp [Mcp-Method: tools/call, Mcp-Name: query_order]
+    GW->>GW: Enforce routing, quotas, and coarse RBAC via headers (no body parse)
+    GW->>S1: Forward to Pod #1
+    S1->>S1: Verify header == JSON body + OAuth + inspect _meta
+    S1-->>C: 200 OK (application/json or text/event-stream)
+```
+
+### 1. Self-Describing Request Metadata (`_meta`)
+
+Because mandatory handshakes and `Mcp-Session-Id` are gone, every request carries namespaced context under `params._meta`:
+
+- `io.modelcontextprotocol/protocolVersion` (e.g., `"2026-07-28"`);
+- `io.modelcontextprotocol/clientInfo` (client name and version);
+- `io.modelcontextprotocol/clientCapabilities` (supported reverse primitives and extensions such as `io.modelcontextprotocol/ui` and `io.modelcontextprotocol/tasks`);
+- `io.modelcontextprotocol/logLevel` (optional per-request diagnostic verbosity).
+
+### 2. Optional `server/discover` and `ttlMs` Caching
+
+Clients can invoke the stateless `server/discover` method once on startup or cache miss to inspect server versions, primitives, and extensions. Subsequent `tools/list`, `resources/list`, and `prompts/list` responses include `ttlMs` so clients and edge caches avoid hammering backend replicas on every prompt turn.
+
+### 3. Header-Based Routing (`Mcp-Method` and `Mcp-Name`)
+
+`2026-07-28` lifts routing metadata directly into HTTP headers:
+
+- **`Mcp-Method`**: carries the JSON-RPC method name (`tools/call`, `resources/read`, `server/discover`, etc.);
+- **`Mcp-Name`**: carries the target tool, prompt, or resource identifier (such as `query_order`).
+
+Infrastructure teams gain immediate L7 visibility without deserializing JSON bodies:
+- **Workload routing**: send `Mcp-Name: run_sql_analytics` to high-memory read replicas and `Mcp-Name: create_ticket` to low-latency transactional pods;
+- **Per-tool rate limiting and circuit breaking**: cap expensive tools independently at the edge;
+- **Zero-overhead telemetry**: emit `mcp_method` and `mcp_name` dimensions directly from Envoy/Nginx access logs.
+
+> [!warning] Mandatory Defense: Reject Header/Body Desync on the Server
+> Gateway policies built on `Mcp-Method`/`Mcp-Name` are a **defense-in-depth layer, never your sole guard**. An attacker can send `Mcp-Name: read_public_doc` in the HTTP header to slip past the gateway while placing `"name": "delete_production_db"` inside the JSON-RPC body. Every MCP server **must verify exact parity between HTTP routing headers and the parsed JSON-RPC body**, returning `400 Bad Request` on any mismatch.
+
+## Track 2: `2025-11-25` Stateful Lifecycle (Compatibility Baseline & Lab Track)
+
+When integrating with `2025-11-25` servers—or running Lessons 06 and 08—you must obey the classic three-step handshake state machine:
+
+```mermaid
+sequenceDiagram
+    participant C as MCP Client
+    participant S as 2025-11-25 Server
+    C->>S: 1. initialize (protocolVersion, clientCapabilities, clientInfo)
+    S-->>C: 2. InitializeResult (selected version, serverCapabilities) + Mcp-Session-Id
+    C->>C: Validate negotiated version & required capabilities
     alt Incompatible
-        H--xS: Close connection; do not enter operation
+        C--xS: Close connection; never enter operation phase
     else Accepted
-        H-)S: notifications/initialized
-        H->>S: Negotiated requests such as tools/list
-        S-->>H: Response or supported notification
-        opt Timeout or user cancellation
-            H-)S: notifications/cancelled(requestId)
+        C-)S: 3. notifications/initialized (Mcp-Session-Id & MCP-Protocol-Version)
+        C->>S: tools/list / tools/call / resources/read
+        S-->>C: application/json or text/event-stream
+        opt Session Teardown
+            C->>S: HTTP DELETE /mcp (explicitly terminate session)
         end
     end
 ```
 
-*Figure 1. Initialization and constrained operation for a stable MCP session. Text alternative: the client first sends `initialize`; the server returns its selected version and capabilities; the client validates locally, closes if incompatible, and otherwise sends `initialized` before normal requests begin. Cancellation refers to an already sent request and does not itself disconnect the session. The diagram is based on MCP `2025-11-25` lifecycle and JSON-RPC 2.0; the Mermaid source is the regeneration method.*
+Four hard invariants govern `2025-11-25`:
+1. Before the handshake completes, clients should not send ordinary requests beyond `ping`;
+2. Every post-handshake HTTP request must carry both `MCP-Protocol-Version` and `Mcp-Session-Id`;
+3. `Mcp-Session-Id` is a session pointer, **never an authentication credential**—every HTTP call still requires `Authorization: Bearer`;
+4. Upon `404` (expired or explicitly `DELETE`d session), clients must restart from `initialize` rather than retrying a dead session ID.
 
-Initialization must be the first interaction between client and server:
+## Standard Transports Compared
 
-1. client → server: an `initialize` request containing the supported `protocolVersion`, client capabilities, and `clientInfo`.
-2. server → client: a response with the same ID, returning the selected protocol version, server capabilities, and `serverInfo`.
-3. The client checks whether it supports the version selected by the server. If it does not, it should disconnect.
-4. client → server: `notifications/initialized`.
-5. Normal operation begins.
+### 1. `stdio` (Local IDE and CLI Workhorse)
 
-Before the server responds to `initialize`, the client should not send another request except ping. Before the server receives the initialized notification, the server should not send another request except ping and logging. To make its state machine clearer, the course project applies the stricter rule that all three handshake steps must finish consecutively.
+- Client launches the server as a subprocess and exchanges newline-delimited UTF-8 JSON-RPC over `stdin`/`stdout` (no unescaped newlines inside messages).
+- **Golden rule: keep `stdout` 100% pure JSON-RPC.** One stray `print("Server ready")` breaks framing on line 1. Send all diagnostics to `stderr`.
+- **Cross-platform gotchas**: GUI IDEs frequently inherit a different `PATH` and working directory (`cwd`) than your interactive shell. Always configure absolute paths and pass only minimal environment variables.
 
-### Version negotiation is not “both sides say latest”
+### 2. Streamable HTTP (Remote & Cloud-Native Standard)
 
-The client sends the version it supports. The server may return that version or select another version it supports; the client ultimately decides whether to accept it. Protocol version, SDK version, host product version, and server package version are four separate fields.
+Replaces the legacy `2024-11-05` dual-endpoint HTTP+SSE transport with a single `/mcp` endpoint:
 
-On 2026-07-21, the first-party version page still marked `2025-11-25` as latest. `2026-07-28` was still an explicitly marked Draft release candidate, dated after this review, and removes initialization. Its message shape must not be applied to the stable state machine in this page. A `2025-11-25` session must still follow the value negotiated in the initialize response; over HTTP, the client must also send the `MCP-Protocol-Version` header on subsequent requests.
+- Every client-to-server JSON-RPC message uses `HTTP POST` with `Accept: application/json, text/event-stream`;
+- Responses return either a single `application/json` body or upgrade to `text/event-stream` for streaming progress/results;
+- Stateful `2025-11-25` deployments also use `HTTP GET` for server-initiated SSE streams (`Last-Event-ID` resume) and `HTTP DELETE` for session teardown; stateless `2026-07-28` deployments prefer durable `io.modelcontextprotocol/tasks` over fragile long-lived SSE sockets.
+- **Security floor**: validate `Origin` against DNS rebinding; bind local HTTP listeners strictly to `127.0.0.1` (never `0.0.0.0`); enforce HTTPS and OAuth resource binding remotely.
 
-## Lifecycle stage 2: capability-constrained operation
+## Concrete Code: Dual-Version Middleware with Header/Body Parity Check
 
-Capabilities are bidirectional and declared by their owner:
+This Python 3.12+ server gateway/dispatcher handles both `2026-07-28` stateless calls and `2025-11-25` stateful compatibility while blocking header/body desync attacks:
 
-```jsonc
-{ // Illustration of the capability subset actually negotiated by both sides after initialization
-  "clientCapabilities": { // Reverse capabilities that the client/host offers the server, not permissions the server may automatically exercise
-    "roots": {"listChanged": true}, // The client supports roots/list_changed notifications, used to report changes in available roots
-    "sampling": {"tools": {}}, // The client supports the tools shape within sampling, but each request still requires control and authorization
-    "elicitation": {"form": {}, "url": {}} // The client supports form and URL elicitation; user consent is a separate decision
-  }, // End client capabilities
-  "serverCapabilities": { // Capabilities exposed by the server to the client; they do not mean a user or tenant has resource authorization
-    "tools": {"listChanged": true}, // The server offers tools and can notify a tool-list change
-    "resources": {"subscribe": true, "listChanged": true}, // The server supports resource subscriptions and resource-list changes
-    "prompts": {} // The server supports the base prompts feature; an empty object means no additional sub-capability is declared
-  } // End server capabilities
-}
+```python
+from dataclasses import dataclass
+from typing import Any
+
+SUPPORTED_VERSIONS = {"2026-07-28", "2025-11-25"}
+
+@dataclass(frozen=True)
+class DispatchContext:
+    mode: str                 # "stateless_2026" | "stateful_2025"
+    protocol_version: str
+    method: str
+    target_name: str | None
+
+def validate_and_classify_request(
+    headers: dict[str, str],
+    body: dict[str, Any],
+) -> DispatchContext:
+    """Validate version track and enforce Mcp-Method / Mcp-Name body parity."""
+    norm_headers = {k.lower(): v.strip() for k, v in headers.items()}
+    method = body.get("method")
+    if not isinstance(method, str) or not method:
+        raise ValueError("JSON-RPC body missing valid 'method'")
+
+    params = body.get("params") or {}
+    meta = params.get("_meta") if isinstance(params, dict) else {}
+    meta_ver = meta.get("io.modelcontextprotocol/protocolVersion") if isinstance(meta, dict) else None
+
+    # Track A: 2026-07-28 stateless self-describing request
+    if meta_ver == "2026-07-28" or "mcp-method" in norm_headers:
+        hdr_method = norm_headers.get("mcp-method")
+        if hdr_method and hdr_method != method:
+            # Block header/body desync attempts aimed at bypassing gateway RBAC
+            raise PermissionError(
+                f"Header/Body desync detected: Mcp-Method={hdr_method!r} vs body.method={method!r}"
+            )
+
+        body_name = params.get("name") if isinstance(params, dict) else None
+        hdr_name = norm_headers.get("mcp-name")
+        if hdr_name is not None and hdr_name != body_name:
+            raise PermissionError(
+                f"Header/Body desync detected: Mcp-Name={hdr_name!r} vs body.params.name={body_name!r}"
+            )
+        return DispatchContext(
+            mode="stateless_2026",
+            protocol_version="2026-07-28",
+            method=method,
+            target_name=body_name if isinstance(body_name, str) else None,
+        )
+
+    # Track B: 2025-11-25 stateful compatibility path
+    hdr_ver = norm_headers.get("mcp-protocol-version", "2025-11-25")
+    if hdr_ver not in SUPPORTED_VERSIONS:
+        raise ValueError(f"Unsupported protocol version header: {hdr_ver!r}")
+    if method != "initialize" and not norm_headers.get("mcp-session-id"):
+        raise PermissionError("Stateful 2025-11-25 requests after initialize require Mcp-Session-Id")
+
+    return DispatchContext(
+        mode="stateful_2025",
+        protocol_version=hdr_ver,
+        method=method,
+        target_name=params.get("name") if isinstance(params, dict) else None,
+    )
 ```
 
-> [!note] JSONC used for teaching
-> This object explains negotiation semantics line by line. Remove the `//` comments for an actual `initialize` JSON-RPC payload.
+### Quick Stateless Discovery Probe (Bash & PowerShell)
 
-Check in this order:
+Test a local `2026-07-28` MCP endpoint from your shell (inject credentials via environment variables):
 
-1. Is the method direction correct? For example, `tools/call` is normally client → server, while `roots/list` is server → client.
-2. Did the receiver declare the top-level capability?
-3. Is a sub-capability also required? Tool-enabled sampling requires `sampling.tools`; URL elicitation requires `elicitation.url`.
-4. In the stable `2025-11-25` specification, if a request carries experimental `task` data, did the receiver declare the corresponding `tasks.requests...` capability? Does the tool's `execution.taskSupport` also allow it? The newer Tasks extension is a separate contract under observation and must not be mixed in.
-5. Are business identity, scope, and user consent satisfied? Capability negotiation cannot replace this step.
+**Bash (macOS / Linux)**
 
-Lists, subscriptions, and notifications also require the right sub-capability. A server should send `notifications/tools/list_changed` only when it declares `tools.listChanged: true`. In Resources, `listChanged` and `subscribe` are independent: the former permits list-change notifications, and the latter permits subscribe/unsubscribe and per-item updated notifications after a successful subscription. The same principle applies to the client's Roots-change notification. A capability is still not data authorization: business identity, scope, URI ACL, and revocation state must be checked for every relevant operation.
+```bash
+export MCP_TOKEN="YOUR_API_KEY"
+curl -sS -X POST "http://127.0.0.1:8080/mcp" \
+  -H "Authorization: Bearer ${MCP_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Method: server/discover" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
+```
 
-## Lifecycle stage 3: shutdown
+**PowerShell (Windows)**
 
-MCP has no dedicated shutdown message:
+```powershell
+$env:MCP_TOKEN = "YOUR_API_KEY"
+$headers = @{
+    "Authorization" = "Bearer $env:MCP_TOKEN"
+    "Content-Type"  = "application/json"
+    "Accept"        = "application/json, text/event-stream"
+    "Mcp-Method"    = "server/discover"
+}
+$body = '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/mcp" -Headers $headers -Body $body
+```
 
-- With stdio, the client normally closes the server's stdin, waits for exit, and terminates through the operating system only after a timeout.
-- With HTTP, closing the relevant connections represents the end.
+## Engineering Tradeoffs and Common Pitfalls
 
-“Closing an SSE stream” is not the same as “cancelling a request.” A Streamable HTTP connection can break at any time; cancellation still requires an MCP cancellation notification. A production implementation must also release subprocesses, sessions, tasks, temporary files, and downstream connections.
+| Dimension | `stdio` | Streamable HTTP (`2025-11-25` Stateful) | Streamable HTTP (`2026-07-28` Stateless) |
+| --- | --- | --- | --- |
+| Primary Deployment | Local IDE / CLI tooling | Legacy remote servers, single-node gateways | Cloud-native K8s fleets, serverless, multi-tenant SaaS |
+| Load Balancing | N/A (1:1 subprocess) | Hard (sticky sessions or shared session store) | Trivial (standard round-robin LB) |
+| L7 Gateway Visibility | None | Poor (requires body parsing) | Native (`Mcp-Method` / `Mcp-Name` headers) |
+| Long-Running Recovery | Tied to process lifetime | SSE + `Last-Event-ID` (fragile across pods) | Durable `io.modelcontextprotocol/tasks` extension |
 
-## Standard transport 1: stdio
+**Frequent Failure Traps**:
+- **`stdio` JSON parse errors**: almost always caused by a logging library or debug `print()` writing to `stdout`; redirect all logs to `stderr`.
+- **Blindly retrying write calls after timeout**: safe for read-only lookups, catastrophic for mutations without idempotency keys and post-timeout state reconciliation.
+- **Confusing SSE disconnect with cancellation**: proxies drop idle streams all the time while backend workers keep running; send explicit cancellation or call `tasks/cancel`.
 
-stdio is suitable for a local server:
+## Self-Check
 
-- The client starts the server subprocess.
-- stdin/stdout exchange UTF-8 JSON-RPC. Each message is separated by a newline, and a message must not contain an embedded newline.
-- The server's stdout may contain only valid MCP messages.
-- Diagnostic logs go to stderr; stderr output does not necessarily mean the protocol failed.
+1. Why must a JSON-RPC 2.0 Notification never include an `id` field?
 
-Common Windows issues:
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-- The host's working directory differs from the directory used for manual execution; use absolute paths in configuration.
-- A GUI host inherits a different `PATH` than the PowerShell session.
-- The server writes `print("started")` to stdout and contaminates the first JSON message.
-- A file uses the wrong encoding, or formatted JSON is written across multiple stdio lines.
-- Real secrets are stored in shared configuration; use host secret management and minimal environment variables instead.
+In JSON-RPC 2.0, the presence or absence of `id` is the structural discriminator between a **Request** (which requires a correlated Response) and a **Notification** (fire-and-forget, must not receive a Response). Attaching an `id` tricks the receiver into sending a reply, corrupting the sender's correlation state machine.
 
-## Standard transport 2: Streamable HTTP
+</details>
 
-The current Streamable HTTP transport replaces the old HTTP+SSE transport from `2024-11-05`. The new transport:
+2. If your API gateway already blocks high-risk tools using `Mcp-Method` and `Mcp-Name` headers, why must the backend MCP server still verify that those headers match the JSON-RPC body?
 
-- Exposes one MCP endpoint that supports both POST and GET.
-- Uses a new HTTP POST for every JSON-RPC message sent by the client.
-- May respond with `application/json` or `text/event-stream`; the client must handle both.
-- Lets the client open an SSE stream with HTTP GET for server-initiated messages.
-- May use `Mcp-Session-Id` for a session, but the session ID is not an identity credential.
-- May support recovery after a disconnect using SSE event IDs; duplicate delivery and business idempotency still need higher-layer design.
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-Minimum security rules:
+To prevent **Header/Body Desync** bypasses. An attacker can send benign headers (`Mcp-Method: tools/call`, `Mcp-Name: list_public_items`) to pass edge allowlists while putting `"name": "delete_customer_records"` inside the JSON body. Without strict server-side parity enforcement, the gateway policy is completely bypassed.
 
-- Validate `Origin` and reject an invalid value to defend against DNS rebinding.
-- Bind a local HTTP server to `127.0.0.1` by default; do not accidentally listen on `0.0.0.0`.
-- Use HTTPS and correct authorization remotely.
-- Do not treat a disconnect as cancellation or a session ID as authorization.
+</details>
 
-See [[mcp/learning-path/08-project-loopback-streamable-http-and-oauth-resource-boundaries|the Loopback Streamable HTTP and OAuth Resource Boundaries project]] for executable evidence. It validates POST/GET/DELETE, JSON/SSE, version and session headers, Origin, recovery cursors, and session termination on `127.0.0.1`. Its requirement that a request use `Content-Type: application/json` is a deliberate hardening rule of this teaching profile, not a claim about the stable specification.
+3. When both `stdio` and Streamable HTTP appear to hang without returning a result, what is the first transport-specific evidence you inspect in each?
 
-## Timeouts, cancellation, progress, and Tasks
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-The specification recommends a configurable timeout for every sent request. After a timeout:
+- For **`stdio`**: inspect raw `stdout` bytes (checking for accidental `print()` logs, embedded newlines, or non-UTF-8 output) and read `stderr` diagnostics.
+- For **Streamable HTTP**: inspect response `Content-Type` (`application/json` vs. `text/event-stream`), verify whether a reverse proxy is buffering SSE chunks until timeout, and inspect any JSON-RPC `error` or `isError: true` payloads.
 
-1. Send a cancellation notification.
-2. Stop waiting for the original response.
-3. Record the request ID, method, duration, and cancellation outcome.
-4. Decide whether to retry based on whether the action is idempotent.
+</details>
 
-Progress can extend the ordinary timeout judgment, but an absolute limit is still needed so that a malicious or uncontrolled peer cannot occupy resources indefinitely. Tasks provide persistent, pollable execution state; they should not replace every ordinary timeout. They still need TTLs, ownership binding, polling intervals, and final-result handling. For the boundary between experimental Tasks in the stable specification and the newer Tasks extension, see [[mcp/learning-path/07-frontier-extensions-apps-and-version-compatibility|Frontier Topic: Extensions, Apps, and Version Compatibility]].
+4. During a migration from `2025-11-25` to `2026-07-28`, why is it dangerous to "just make the server silently ignore missing `Mcp-Session-Id` headers" for backward compatibility?
 
-## Layered troubleshooting table
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-| Evidence | More likely layer | Next step |
-| --- | --- | --- |
-| Program absent, connection refused | Startup/transport | Check absolute command, cwd, port, and TLS |
-| First stdout line is not JSON | stdio framing | Move logs to stderr |
-| Initialize IDs do not match | JSON-RPC/lifecycle | Save raw bidirectional messages and correlate by direction |
-| `-32602 Invalid params` | Schema or capability | Check the initialize exchange, method direction, and parameters |
-| HTTP POST has no expected response | HTTP/SSE/timeout | Check Content-Type, SSE stream, session, and proxy logs |
-| Tool returns `isError: true` | Tool execution/business | Give the actionable error to the model or user; do not rebuild the connection |
+`2025-11-25` clients rely on handshake-negotiated session state (active resource subscriptions, negotiated capability subsets, legacy experimental Tasks shapes). Silently dropping session checks without routing onto an explicit versioned track causes subtle contract mismatches—for example, returning `2026-07-28` fields to legacy parsers or letting clients assume expired subscriptions are still alive. Always dispatch explicitly by protocol version track until legacy traffic is retired.
 
-## Hands-on exercise
+</details>
 
-1. Write an initialize request, response, and initialized notification by hand, and label the direction and ID of each.
-2. On paper, send a client request with ID `5` and a server request with ID `5` at the same time, then explain why they do not conflict.
-3. Design a capability gate: if the server has not declared tools, how should the client report that to its upper layer rather than still sending `tools/list`?
-4. Write a stdio server's “started” log to stdout and stderr separately, and predict client behavior.
-5. For a remote tool call, write three timeout strategies: a read-only query, a write with an idempotency key, and a write whose outcome cannot be determined.
+## Next Step
 
-## Self-check
+Proceed to [[mcp/learning-path/04-authorization-and-security-boundaries|Authorization and Security Boundaries]] to design defense-in-depth across OAuth resource boundaries, gateway policies, local `stdio` supply chains, and indirect prompt injection.
 
-1. Why must a notification not contain an ID?
-2. How do the current protocol version and negotiated version differ?
-3. Why does seeing `sampling` not permit a tool-enabled sampling request?
-4. Why is an HTTP disconnect not cancellation?
-5. In Streamable HTTP, SSE is an optional carrier. Why must it not be treated as the same version as the old HTTP+SSE transport?
+## Verified References
 
-You have mastered the lesson when you can draw the three-stage sequence and explain the direction, ID, capability, and transport evidence for any message.
+All sources below are primary MCP or protocol standards verified on `2026-12-04`.
 
-## Next step
-
-Continue to [[mcp/learning-path/04-authorization-and-security-boundaries|Authorization and Security Boundaries]] to separate protocol availability from real permission.
-
-## References
-
-The following are first-party or original protocol sources, retrieved or checked on 2026-07-21.
-
-- [MCP Lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
-- [MCP Transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
-- [MCP Schema Reference](https://modelcontextprotocol.io/specification/2025-11-25/schema)
+- [MCP 2026-07-28 Specification](https://modelcontextprotocol.io/specification/2026-07-28)
+- [MCP 2025-11-25 Lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+- [MCP 2025-11-25 Transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 - [Protocol Versioning](https://modelcontextprotocol.io/docs/learn/versioning)
 - [JSON-RPC 2.0 Specification](https://www.jsonrpc.org/specification)

@@ -9,160 +9,34 @@ lang: zh-CN
 translation_key: examples/nanobot/08-源码实践/02-跟踪ToolCall与Session.md
 translation_route: en/examples/nanobot/08-source-practice/02-trace-a-tool-call-and-session
 translation_default_route: zh-CN/examples/nanobot/08-源码实践/02-跟踪ToolCall与Session
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
 ---
 
-# 跟踪 Tool Call 与 Session
+# 练习2：工具结果怎么改变下一次请求
 
-## 实践目标
-
-跟踪一次 `read_file` Tool Call，观察 Provider response、ToolRegistry、checkpoint、下一轮模型输入和最终 Session 之间的数据变化。
-
-## 前置知识
-
-- 完成上一个无工具 Turn；
-- 理解 OpenAI function schema；
-- 使用独立实验 workspace。
-
-## 需要阅读的代码
-
-1. `nanobot/agent/tools/filesystem.py::ReadFileTool`
-2. `nanobot/agent/tools/registry.py::ToolRegistry.execute`
-3. `nanobot/agent/runner.py::_execute_tools`
-4. `nanobot/agent/runner.py::_run_tool`
-5. `nanobot/agent/runner.py::_emit_checkpoint`
-6. `nanobot/agent/loop.py::_state_save`
-7. `tests/agent/test_runner_tool_execution.py`
-8. `tests/agent/test_runner_persistence.py`
-
-## 先写下预测
-
-- Provider 第一次 response 中 Tool Call 长什么样？
-- tool result 以哪个 role 加入 messages？
-- Tool 执行后是否立即保存完整 Session？
-- 第二次 Provider 请求比第一次多哪些消息？
-- 最终用户会不会同时收到 tool result 和自然语言答复？
-
-## 实践步骤
-
-### 1. 准备只读 fixture
+先预测：tool 与 invalid 都会请求几次？参数校验失败会不会调用 execute？
 
 ```powershell
-$nanobotLab = Join-Path $env:TEMP "nanobot-learning"
-$fixture = Join-Path "$nanobotLab\workspace" "turn-observation.txt"
-Set-Content -LiteralPath $fixture -Encoding utf8 -Value "marker=NANOBOT_TOOL_OK"
+python (Join-Path $nbExamples "offline_lab.py") --scenario tool
+python (Join-Path $nbExamples "offline_lab.py") --scenario invalid
+python (Join-Path $nbExamples "offline_lab.py") --scenario session
 ```
 
-这里只写实验 workspace，不修改 nanobot 源码。
+tool 的第二次请求应包含 assistant.tool_calls 与 role=tool；tool_call_id 都是 call-1；结果 characters=3；tool_executions=1。invalid 也有第二次请求，但工具结果是错误且 tool_executions=0。解释为何这是给模型反馈、不是模型 HTTP 重试。跟到 Registry.prepare_call 的拒绝点和 execution.py 的回填点。
 
-### 2. 设置断点
+在实验副本里将 ToolCallRequest 的 name 改为 CountText，预期不会执行 count_text；Registry 可能给建议，但不能自动改名执行。再把第二个 scripted response 删除，预期脚本暴露额外请求，说明工具结果不是直接等于最终回答。
 
-- `AgentRunner._request_model()` 返回后；
-- `_execute_tools()`；
-- `ToolRegistry.execute()` 校验前后；
-- `ReadFileTool.execute()`；
-- `_emit_checkpoint()`；
-- 下一次 `_request_model()`；
-- `_state_save()`。
+session 输出应包含 user/assistant/user/assistant 四条持久消息和第二次请求中的第一次 user。断点设在 SessionManager.save 与 JsonlSessionStore.save，对比 JSONL metadata/message/provider_state 的结构；实验临时目录在退出后删除，因此需要在断点时观察，不能退出后寻找已删除文件。不要把原始文件每一行都当成一条模型消息。
 
-### 3. 发出明确请求
+**完成依据：**标注两次请求的差异和 ID；合法/非法的执行次数；同 key 重载成功；说明换 key 为什么没有同一历史。提示：scripted 答案不靠历史推理，真正的证据是 requests 和重载 Session，不是答案37。
 
-```powershell
-python -m nanobot agent `
-  --config "$nanobotLab\config.json" `
-  --workspace "$nanobotLab\workspace" `
-  --session "learning:tool-call" `
-  --message "必须使用 read_file 读取 turn-observation.txt，然后只回复 marker 的值。"
-```
+## 源码核对
 
-真实模型仍可能不按预期调用。若发生，保留该观察，再用测试中的 fake Provider 完成确定性跟踪。
+以下链接固定到 v0.3.5 的 commit；测试链接是进一步验证入口，是否实际运行见版本记录。
 
-### 4. 做一张消息形态表
-
-| 时刻 | role | 关键字段 |
-|---|---|---|
-| 初始 | user | content |
-| 第一次 Provider response | assistant | tool_calls |
-| 工具执行后 | tool | tool_call_id、name、content |
-| 第二次 Provider response | assistant | final content |
-
-不要复制全部 prompt；只记录结构和简短摘要。
-
-### 5. 查看 checkpoint
-
-在 `_emit_checkpoint()` 后检查 Session metadata 中运行 checkpoint：
-
-- phase；
-- iteration；
-- model；
-- assistant_message；
-- completed_tool_results；
-- pending_tool_calls。
-
-然后在正常 SAVE 后确认 checkpoint 是否被清理或物化为正式历史。
-
-### 6. 查看 Tool schema
-
-在第一次 Provider 请求前查看：
-
-```python
-spec.tools.get_definitions()
-```
-
-找到 `read_file`，比较其 schema 与模型返回 arguments。
-
-## 预期观察
-
-```mermaid
-sequenceDiagram
-    participant P as Provider
-    participant R as AgentRunner
-    participant T as ToolRegistry
-    participant S as Session
-
-    R->>P: messages + tool schemas
-    P-->>R: assistant(tool_calls)
-    R->>S: checkpoint awaiting_tools
-    R->>T: execute read_file
-    T-->>R: marker=NANOBOT_TOOL_OK
-    R->>S: checkpoint tools_completed
-    R->>P: + assistant tool_call + tool result
-    P-->>R: final text
-    R-->>S: SAVE final turn
-```
-
-关键结论：
-
-- Tool schema 在模型请求前生成；
-- Registry 在 Python 侧再次校验参数；
-- Tool result 是下一轮模型的观察，不是默认直接回复用户；
-- checkpoint 支持取消/中断恢复；
-- 正常 SAVE 将本轮合法消息写入 Session。
-
-## 完成条件
-
-- 能指出两次 Provider 请求的 messages 差异；
-- 能从 Tool Call id 关联 assistant call 与 tool result；
-- 能解释 checkpoint 和最终 Session 的区别；
-- 最终答复为 `NANOBOT_TOOL_OK`；
-- 没有修改源码。
-
-## 验证方法
-
-运行确定性测试：
-
-```powershell
-Set-Location "example\nanobot\code-EN"
-python -m pytest tests\agent\test_runner_tool_execution.py -q
-python -m pytest tests\agent\test_runner_persistence.py -q
-```
-
-选择一个 test 用调试器单步，与真实 DeepSeek 调用的对象结构对照。
-
-## 复盘问题
-
-1. Tool schema 为什么既给模型看，又在本地校验？
-2. 如果 Tool 已经写文件后 Runner 取消，checkpoint 能否回滚文件？
-3. 为什么 final assistant message 不能省略？
-4. Tool result 过大时会怎样影响下一次模型请求？
-
-下一篇：[[examples/nanobot/08-源码实践/03-复现流式、取消与重试|复现流式、取消与重试]]
+- [nanobot/agent/tools/registry.py::ToolRegistry.prepare_call](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/registry.py#L110)
+- [nanobot/agent/tools/execution.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/execution.py)
+- [nanobot/session/manager.py::JsonlSessionStore.save](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L1211)

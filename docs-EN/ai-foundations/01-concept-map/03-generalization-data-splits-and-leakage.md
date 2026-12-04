@@ -1,136 +1,206 @@
 ---
 title: "Generalization, Data Splits, and Leakage"
 tags:
-  - ai-agent-engineer
+  - AI-Agent-Engineer
   - ai-foundations
   - generalization
 aliases:
-  - Introduction to training, validation, and test sets
-  - Introduction to data leakage
+  - Train Val Test Primer
+  - Data Leakage Primer
+difficulty: beginner
+estimated_minutes: 25
 content_origin: original
 content_status: validated
-source_checked: 2026-07-22
+source_checked: 2026-12-04
 lang: en
 translation_key: AI基础认知/01-概念地图/03-泛化数据划分与泄漏.md
-translation_source_hash: 41fac8084216c8f76ebcd99b463895a81789da5cb5531cff925ddef6fb006f0d
+translation_source_hash: 967da9e39fa961b06317447e3034275c9fddd58e6cf739e33eeb0adde67947cc
 translation_route: zh-CN/AI基础认知/01-概念地图/03-泛化数据划分与泄漏
 translation_default_route: zh-CN/AI基础认知/01-概念地图/03-泛化数据划分与泄漏
 ---
 
 # Generalization, Data Splits, and Leakage
 
-## Learning objective
+> [!abstract] Core Mental Model
+> - **Acing memorized questions is not competence; handling unseen inputs is generalization**: Overfitting does not require gradient updates—repeatedly tweaking prompts and rules while inspecting the same test set causes "prompt overfitting."
+> - **Split along real-world independence boundaries**: Naive random row splits let the same customer, adjacent document chunks, or future timestamps bleed across sets, manufacturing fake offline accuracy.
+> - **LLM apps introduce system-level leakage**: Even if model weights never saw a test item, leaking its answer into few-shot examples, a RAG index, semantic caches, or chat history invalidates the evaluation.
 
-After this lesson, you should be able to explain generalization, overfitting, training sets, validation sets, test sets, and data leakage; design an independent test for a simple scenario; and recognize leakage through time, users, documents, and prompts.
+## Problem and Intuition: How a 97% Offline Classifier Dropped Below 65% in Week One
 
-## Knowing practiced questions is not enough
+A support engineering team built an automated ticket-routing assistant. They exported 10,000 tickets from the prior year, ran a textbook random 80/20 row split, and celebrated a 97.4% offline accuracy score. Two weeks after launch, support leads reported a flood of misrouted tickets.
 
-Good performance on seen data may only mean that a model memorized examples or used clues that should not have been present. Engineering instead cares about **generalization**: whether a system can still perform acceptably on new inputs from its intended context of use that did not participate in development.
+A post-mortem uncovered two classic self-inflicted flaws:
 
-**Overfitting** occurs when a system adapts too much to development data and performs worse on new inputs. It does not happen only while training parameters: repeatedly changing a prompt, rule, or RAG system against a fixed evaluation set can overfit that set as well.
+1. **Target leakage**: The exported table included `assigned_team_note`, a column populated *after* agents closed a ticket. Live incoming tickets always arrived with that field empty, yet during offline testing the system silently cheated off post-hoc notes.
+2. **Duplicate and temporal leakage**: During a single outage, one customer filed six near-identical tickets; random row splitting put four into the retrieval example pool and two into the test set. Worse, two new product lines launched the next quarter, and the random split never tested forward-in-time generalization.
 
-## Training, validation, and test sets
+In AI engineering, **a contaminated 97% score is far more dangerous than an honest 78% score**, because false confidence pushes broken systems straight to 100% production traffic.
 
-| Dataset | Primary purpose | May you modify the solution from it? |
+## Architecture and Mechanism: Leak-Resistant Splits and Contamination Boundaries
+
+### 1. Separating Training/Asset, Development, and Holdout Sets
+
+```mermaid
+flowchart LR
+    RAW["Raw Timestamped Data with Entity IDs"] --> GROUP["Group by Independent Unit (User / Document / Project / Session)"]
+    GROUP --> SPLIT["Split by Time or Entity (Zero cross-group overlap)"]
+    SPLIT --> TR["Train / Asset Set (Weights, rules, RAG corpus, few-shot pool)"]
+    SPLIT --> VAL["Dev / Validation Set (Iterate prompts, thresholds, models)"]
+    SPLIT --> TEST["Locked Holdout Test Set (Pre-launch gate; never tune directly on it)"]
+    VAL -. "Track iteration count and version" .-> ITER["Controlled Iteration"]
+    ITER -.-> TR
+    TEST --> REP["Independent Generalization Report (With risk slices)"]
+```
+
+| Dataset Split | Role in Classic ML | Counterpart in LLM / Agent Systems | Safe to Inspect Errors and Tune On? |
+| --- | --- | --- | --- |
+| **Train / Asset Set** | Fit model parameters | Fine-tuning sets, RAG corpus baseline, few-shot candidate pool | Yes |
+| **Dev / Validation Set** | Tune hyperparameters and features | Tune prompts, chunking, tool descriptions, and model selection | Yes, while logging versions |
+| **Locked Holdout Test** | Unbiased estimate of generalization error | Final pre-release regression gate and benchmark check | **Never repeatedly tune against it** |
+
+The moment a team reads failure traces from the holdout test set, edits prompts to patch those exact cases, re-runs the same holdout, and announces an "8% accuracy jump," that holdout has quietly turned into a dev set. Label it consumed and curate a fresh blind holdout.
+
+### 2. Six High-Frequency Data Leakage Modes
+
+**Data leakage** occurs whenever development or evaluation uses information that is unavailable at true prediction time or violates independence between development and test populations.
+
+| Leakage Type | Concrete Failure Example | Fast Sanity Check |
 | --- | --- | --- |
-| Training set | Learn model parameters or build retrieval/rule assets | Yes |
-| Validation/development set | Choose features, prompts, thresholds, hyperparameters, and candidate solutions | Yes, but record the number of uses and versions |
-| Test set | Independently estimate final performance after the solution is substantially frozen | It should not be repeatedly used for tuning |
+| **Target leakage** | Input includes ticket closure status, final refund amount, or internal label codes | "Does this exact field exist at the millisecond a live request arrives?" |
+| **Temporal leakage** | Shuffling a year of docs randomly so December policy updates help predict March tickets | "Are all reference assets strictly older than the test window?" |
+| **Group / Duplicate leakage** | Splitting one contract into 20 chunks with 15 in retrieval examples and 5 in test | "Do the same user, session, template, or document span multiple splits?" |
+| **Preprocessing leakage** | Computing normalization stats, vocabularies, or cluster centroids across the entire dataset before splitting | "Were all scalers and statistics fit exclusively on the training split?" |
+| **System-level contamination** | Test cases (or paraphrases) sneak into few-shot prompts, RAG stores, caches, or pre-training corpora | "Did we check exact hashes and near-duplicate similarity across splits?" |
+| **Annotation leakage** | Labeling UI exposes post-hoc outcomes or model confidence scores to human raters | "Do annotators see only what the system will see at runtime?" |
 
-If you change the solution immediately after inspecting test errors and then announce improvement on the same test set, it is gradually becoming a development set. Keep a new independent test set, or clearly report that the test set was used for development.
+## Engineering Practice: Replacing Random Row Splits with Grouped Temporal Splits
 
-## A random split is not always correct
+The Python 3.12+ snippet below illustrates leak-resistant splitting for a meeting action-item extractor, verifying both forward-in-time generalization and transfer to unseen project templates:
 
-The unit of splitting must match real independence:
+```python
+from dataclasses import dataclass
+from datetime import date
 
-- Multiple emails from the same user can have highly similar language, so group by user.
-- Adjacent chunks from one document cannot be split between training and testing.
-- When predicting future events, split by time; do not leak future records into the past.
-- Synthetic examples from one template should be grouped by template or generation seed.
-- Multi-turn conversations should be split as whole sessions rather than separating earlier and later turns.
 
-Randomly splitting by row is convenient, but can put near-duplicates in different sets and produce overly optimistic results.
+@dataclass(frozen=True)
+class MeetingRecord:
+    meeting_id: str
+    project_id: str
+    held_on: date
+    text: str
 
-## What data leakage is
 
-**Data leakage** occurs when development or evaluation uses information that would be unavailable during real prediction, or that should have remained independent, and therefore inflates results. Common types include:
+# Bad pattern: naive slicing lets recurring templates from the same project span dev and test
+def naive_split(records: list[MeetingRecord], ratio: float = 0.8):
+    cut = int(len(records) * ratio)
+    return records[:cut], records[cut:]
 
-| Type | Example | How to check |
+
+# Production pattern: enforce temporal cutoff + held-out projects + exact duplicate assertions
+def leak_resistant_split(
+    records: list[MeetingRecord],
+    cutoff_date: date,
+    unseen_projects: set[str],
+) -> dict[str, list[MeetingRecord]]:
+    dev_set: list[MeetingRecord] = []
+    time_holdout: list[MeetingRecord] = []
+    unseen_project_holdout: list[MeetingRecord] = []
+
+    for rec in records:
+        if rec.project_id in unseen_projects:
+            # Entire project isolated to measure cross-template transfer
+            unseen_project_holdout.append(rec)
+        elif rec.held_on < cutoff_date:
+            dev_set.append(rec)
+        else:
+            time_holdout.append(rec)
+
+    # Hard assertion: block exact text overlap between dev and either holdout bucket
+    dev_texts = {r.text.strip() for r in dev_set}
+    for name, bucket in (("time_holdout", time_holdout), ("unseen_project", unseen_project_holdout)):
+        overlap = [r.meeting_id for r in bucket if r.text.strip() in dev_texts]
+        if overlap:
+            raise ValueError(f"Detected duplicate leakage into {name}: {overlap}")
+
+    return {
+        "dev": dev_set,
+        "time_holdout": time_holdout,
+        "unseen_project_holdout": unseen_project_holdout,
+    }
+```
+
+### Why Averages Hide Disasters: Risk-Based Slicing
+
+Even a spotless split captures only one snapshot in time, channel, and user base. After launch, **distribution shift** sets in immediately: new product terminology, holiday traffic slang, updated policies, and novel injection attacks.
+
+Aggregate scores mask critical failures. Suppose a 1,000-case eval has 960 routine questions (99% pass rate) and 40 prompt-injection or missing-field edge cases (20% pass rate). The overall average still reads a comforting **95.8%**, yet the system fails catastrophically on security and edge handling on day one.
+
+Report results across 5–8 explicit slices tied to real failure hypotheses:
+- High-frequency routine queries vs. long-tail phrasing;
+- Complete inputs vs. missing fields vs. conflicting dates/numbers;
+- Primary language vs. multilingual/code-switched/messy table formatting;
+- Read-only queries vs. high-impact write actions;
+- Adversarial and prompt-injection probes;
+- Healthy dependencies vs. tool timeouts and empty retrieval returns.
+
+## Engineering Tradeoffs and Common Pitfalls
+
+| Common Pitfall | Why It Fails | Engineering Fix |
 | --- | --- | --- |
-| Target leakage | A feature directly includes the final label or a post-event field | Ask of each field: “Would it be available at prediction time?” |
-| Temporal leakage | Using post-completion state to predict whether something will complete | Draw the data flow by event time |
-| Duplicate leakage | The same document, user, or paraphrased copy crosses sets | Hashing, near-duplicate checks, and grouping |
-| Preprocessing leakage | Computing normalization or a vocabulary from all data | Fit preprocessing only on the training portion |
-| Evaluation contamination | Test questions enter training data, few-shot examples, or a retrieval collection | Record data lineage and check overlap |
-| Human leakage | Annotators see answers or future information they should not receive | Review the annotation interface and guidelines |
+| "We didn't fine-tune, so we can't overfit" | Adding special-case prompt patches for 30 dev items collapses on fresh wording | Maintain strict dev vs. blind holdout separation for prompts, RAG, and rules |
+| "Always use an 80/10/10 ratio" | Small, temporal, or entity-clustered data leaks under arbitrary percentage cuts | Group by real independence units and size risk slices for meaningful signal |
+| "User thumbs-up clicks are free ground truth" | Selection bias and unverified approvals corrupt labels | Treat live clicks as leads; redact and audit before promoting to regression sets |
+| "Top public leaderboard score means best for us" | Public benchmarks suffer contamination and rarely match private data shapes | Use leaderboards only for candidate discovery; decide using private leak-free evals |
 
-LLM applications make it especially easy to overlook **system-level leakage**: test answers might not appear in model training data, yet could enter prompt examples, a knowledge base, a cache, or debugging traces. The evaluated object includes the model, prompt, retrieval, tools, and post-processing, so the full system must be isolated.
+## Practice and Self-Check
 
-## Distribution shifts and slices
+Hands-on exercise: Design three splits for a customer-email escalation classifier—random row split, grouped-by-customer split, and temporal split. State what each measures, what it risks leaking, and which combination best mirrors production deployment.
 
-A test set represents a particular time, channel, and population. After launch, input distributions can change: a new product, language, attack technique, or policy can appear. Even if the overall average does not change, one critical group may degrade substantially.
+Self-check questions:
 
-Alongside aggregate results, report slices based on risk-relevant dimensions:
+1. A team never touches model weights, yet iteratively edits prompts against the same 50-case evaluation set until accuracy climbs from 72% to 96%. Why is this still overfitting?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-- Common and long-tail tasks.
-- Different languages, regions, devices, or input formats.
-- Answerable, unanswerable, conflicting, and adversarial inputs.
-- High-impact versus read-only actions.
-- New versus returning users.
-- Healthy dependencies, timeouts, and degraded states.
+- Overfitting means the **entire system** has specialized to accidental patterns in a fixed sample at the expense of unseen inputs—it is not limited to gradient descent.
+- Adding bespoke instructions or few-shot examples tailored to those 50 items inflates scores on the known set while hurting performance on real-world phrasings. Always verify final gains on an untouched blind holdout.
+</details>
 
-More slices are not automatically better. Each slice should correspond to a real failure hypothesis and use a reasonable sample size and privacy treatment.
+2. When building a RAG test set, why is it dangerous to chunk a 40-page manual into 120 chunks and randomly place 20 chunks in test and 100 in dev?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-## A minimum split example
+- Neighboring chunks from the same document share terminology, structure, cross-references, and often literal overlapping boundary tokens.
+- Random chunk-level splitting causes severe **group/duplicate leakage**, giving an artificially rosy score that fails when the system faces truly unseen documents. Split at the full-document or product-line boundary instead.
+</details>
 
-Task: extract action items from meeting records. There are 1,000 records, and each project repeatedly uses its own templates.
+3. What distinguishes target leakage from temporal leakage? Provide one example of each.
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-An unreliable approach is to split by paragraph at random. Near-duplicate text from the same meeting or template can then appear in both training and test data.
+- **Target leakage** puts direct or proxy outcome data inside input features (e.g., feeding a post-closure `resolution_code` when predicting ticket priority).
+- **Temporal leakage** uses future information to evaluate past events (e.g., letting November policy updates inform predictions on March tickets). Both violate the rule that evaluation inputs must strictly reflect what is knowable at real inference time.
+</details>
 
-A more reasonable design is:
+4. Even with a perfectly leak-free offline split, why is post-launch sliced monitoring still mandatory?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-1. Group first by project and complete meeting.
-2. Use earlier meetings for training/development and newer meetings for a temporal test.
-3. Hold out project templates never seen before as a transfer slice.
-4. Check exact and near duplicates in the text.
-5. Isolate test meetings from prompt examples, RAG documents, and human debugging records.
-6. Report results separately for no-action-item cases, conflicting dates, missing owners, and injection text.
+- Offline sets freeze a historical distribution, whereas live traffic continually drifts (**distribution shift**) due to new products, seasonal language, upstream schema changes, or new adversarial prompts.
+- Sliced production monitoring and periodic human audits catch silent regressions in specific user cohorts or high-risk flows long before aggregate averages collapse.
+</details>
 
-There is no fixed ratio here. Small-data, high-risk, and time-series tasks need a design based on available samples and consequences, not a mechanical `80/10/10` split.
+## Next Steps and Related Courses
 
-## Common misconceptions
-
-| Misconception | Why it fails | Improvement |
-| --- | --- | --- |
-| “The test set never trained the model, so it is absolutely independent.” | People may repeatedly inspect it to tune prompts or rules. | Isolate test access and record evaluation uses. |
-| “A random split is fairest.” | Related samples can cross sets. | Group by user, time, document, or entity. |
-| “A high average score means it generalizes.” | Long-tail and high-risk slices may fail. | Report slices and the worst plausible cases. |
-| “Online feedback is ground truth.” | Likes, acceptance, and edits have selection bias. | Form labels only after review. |
-| “A new version needs only a few smoke tests.” | Format, latency, and boundary behavior can change. | Run a frozen regression set and critical risk slices. |
-
-## Exercise
-
-For “customer-service email escalation classification,” design three splits: random rows, grouped users, and time. Explain what each estimates, what each can leak, and which best matches the launch context. Then list five critical slices and one sensitive field that must not enter logs.
-
-## Self-check
-
-1. Why can overfitting happen to prompts and rules as well?
-2. Why is it dangerous for adjacent chunks of one document to cross training and test sets?
-3. What is the difference between target leakage and temporal leakage?
-4. How should you report a test set that has been inspected many times?
-5. Why does distribution shift require online monitoring instead of offline tests alone?
-
-## Related concepts and next step
-
-- Formal definitions of supervised learning, overfitting, and metrics appear in [[machine-learning/00-index|Machine Learning]].
-- Near duplicates, missing values, and outlier handling appear in [[data-cleaning/00-index|Data Cleaning]].
-- Next, [[ai-foundations/01-concept-map/04-evaluation-evidence-and-feedback-loops|Evaluation Evidence and Feedback Loops]] turns independent data into release gates and evidence for continuous improvement.
+- Formalize bias-variance trade-offs and classic evaluation metrics in [[math-and-ml-intuition/00-index|Math and Machine Learning Intuition]].
+- Master deduplication, cleaning, and document parsing in [[data-and-document-engineering/00-index|Data Engineering and Document Parsing]].
+- Learn contamination-resistant benchmark construction in [[benchmark-design/00-index|Benchmark Design and Contamination-Resistant Evals]].
+- Continue to [[ai-foundations/01-concept-map/04-evaluation-evidence-and-feedback-loops|04 Evaluation Evidence and Feedback Loops]] to connect clean data splits to launch gates and continuous improvement.
 
 ## References
 
-Accessed **2026-07-22**.
-
-- Kaufman et al., [Leakage in Data Mining: Formulation, Detection, and Avoidance](https://doi.org/10.1145/2382577.2382579)
-- Koh et al., [WILDS: A Benchmark of in-the-Wild Distribution Shifts](https://arxiv.org/abs/2012.07421)
-- Gebru et al., [Datasheets for Datasets](https://doi.org/10.1145/3458723)
-- [NIST AI Risk Management Framework 1.0](https://doi.org/10.6028/NIST.AI.100-1)
+- [Kaufman et al.: Leakage in Data Mining: Formulation, Detection, and Avoidance](https://doi.org/10.1145/2382577.2382579)
+- [Koh et al.: WILDS: A Benchmark of in-the-Wild Distribution Shifts](https://arxiv.org/abs/2012.07421)
+- [Gebru et al.: Datasheets for Datasets](https://doi.org/10.1145/3458723)
+- [NIST: AI Risk Management Framework 1.0](https://doi.org/10.6028/NIST.AI.100-1)

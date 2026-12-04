@@ -1,16 +1,17 @@
 .aae-account {
-  width: min(92vw, 40rem);
+  width: min(92vw, 36rem);
   max-height: 88vh;
   padding: 0;
-  border: 1px solid var(--aae-hairline);
+  border: 1px solid var(--aae-hairline-strong);
   border-radius: var(--aae-radius-lg);
-  background: var(--aae-canvas);
+  background: var(--aae-surface);
   color: var(--aae-ink-soft);
-  box-shadow: 0 1.5rem 5rem rgba(0, 0, 0, 0.24);
+  box-shadow: var(--aae-shadow-lg);
 }
 
 .aae-account::backdrop {
-  background: rgba(0, 0, 0, 0.62);
+  background: rgba(7, 10, 16, 0.64);
+  backdrop-filter: blur(5px);
 }
 
 .aae-account [hidden],
@@ -23,20 +24,21 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.2rem 1.35rem;
+  padding: 1.15rem 1.35rem;
   border-bottom: 1px solid var(--aae-hairline);
+  background: var(--aae-surface-soft);
 }
 
 .aae-account__head > div {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .aae-account__head span,
 .aae-progress > div:first-child > span {
-  color: var(--aae-ink);
-  font: 700 0.72rem/1 var(--aae-font-mono);
-  letter-spacing: 0.09em;
+  color: var(--aae-accent);
+  font: 700 0.7rem/1 var(--aae-font-mono);
+  letter-spacing: 0.08em;
 }
 
 .aae-account h2,
@@ -44,87 +46,106 @@
   margin: 0;
   color: var(--aae-ink);
   font-family: var(--aae-font-display);
-  font-weight: 650;
-  letter-spacing: -0.025em;
+  font-weight: 700;
+  letter-spacing: -0.024em;
 }
 
 .aae-account__head > button {
-  width: 2.75rem;
-  min-height: 2.75rem;
+  width: 2.35rem;
+  min-height: 2.35rem;
   padding: 0;
   border-radius: 50%;
-  font-size: 1.4rem;
+  font-size: 1.25rem;
 }
 
 .aae-account > section,
 .aae-account > p {
   margin: 0;
-  padding: 1.25rem 1.35rem;
+  padding: 1.1rem 1.35rem;
 }
 
 .aae-account > section {
   display: grid;
-  gap: 1rem;
+  gap: 0.85rem;
 }
 
 .aae-account label,
 .aae-account legend {
   color: var(--aae-ink);
+  font-size: 0.88rem;
   font-weight: 650;
 }
 
 .aae-account input,
 .aae-account select {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 2.55rem;
   padding: 0 0.8rem;
   border: 1px solid var(--aae-hairline);
   border-radius: var(--aae-radius-sm);
   background: var(--aae-canvas);
   color: var(--aae-ink);
-  font: 1rem/1 var(--aae-font-sans);
+  font: 0.94rem/1 var(--aae-font-sans);
   box-sizing: border-box;
+}
+
+.aae-account input:focus,
+.aae-account select:focus {
+  border-color: var(--aae-accent);
 }
 
 .aae-account button,
 .aae-progress button {
-  min-height: 2.75rem;
-  padding: 0 1rem;
-  border: 1px solid var(--aae-hairline);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.4rem;
+  padding: 0 0.95rem;
+  border: 1px solid var(--aae-hairline-strong);
   border-radius: var(--aae-pill);
-  background: var(--aae-canvas);
+  background: var(--aae-surface);
   color: var(--aae-ink);
-  font: 650 0.94rem/1 var(--aae-font-sans);
+  font: 600 0.86rem/1 var(--aae-font-sans);
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .aae-account button:hover,
-.aae-progress button:hover,
+.aae-progress button:hover {
+  border-color: var(--aae-accent);
+  color: var(--aae-accent);
+}
+
 .aae-progress button[aria-pressed="true"] {
-  border-color: var(--aae-ink);
-  background: var(--aae-ink);
-  color: var(--aae-canvas);
+  border-color: var(--aae-accent);
+  background: var(--aae-accent);
+  color: #fff;
+}
+
+:root[saved-theme="dark"] .aae-progress button[aria-pressed="true"] {
+  color: #0b0e14;
 }
 
 .aae-account button:disabled,
 .aae-progress button:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.48;
 }
 
 .aae-account form,
 .aae-account fieldset {
   display: grid;
-  gap: 0.7rem;
+  gap: 0.65rem;
   min-width: 0;
   margin: 0;
-  padding: 1rem;
+  padding: 0.95rem;
   border: 1px solid var(--aae-hairline);
   border-radius: var(--aae-radius-sm);
+  background: var(--aae-surface-soft);
 }
 
 .aae-account fieldset {
-  border-color: color-mix(in srgb, #b3261e 45%, var(--aae-hairline));
+  border-color: var(--aae-rose-border);
 }
 
 .aae-account__row,
@@ -133,7 +154,7 @@
 .aae-progress__actions {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.55rem;
 }
 
 .aae-account__row > :first-child,
@@ -147,63 +168,101 @@
 }
 
 .aae-account__unavailable {
-  background: var(--aae-cream);
-  color: #201b10;
+  background: var(--aae-amber-soft);
+  color: var(--aae-amber);
+  font-size: 0.88rem;
+  border-bottom: 1px solid var(--aae-amber-border);
 }
 
 .aae-account__status {
-  min-height: 1.5rem;
+  min-height: 1.4rem;
   border-top: 1px solid var(--aae-hairline);
-  font-size: 0.92rem;
+  font-size: 0.86rem;
 }
 
 .aae-account__privacy {
   border-top: 1px solid var(--aae-hairline);
   text-align: right;
+  font-size: 0.86rem;
 }
 
 .aae-account__privacy a {
-  color: var(--aae-ink);
-  font-weight: 650;
+  color: var(--aae-accent);
+  font-weight: 600;
 }
 
 .aae-account__status[data-state="error"],
 .aae-progress output[data-state="error"] {
-  color: #b3261e;
+  color: var(--aae-rose);
 }
 
+/* Course Index Progress Card */
 .aae-progress {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1.25rem;
-  margin: 0 0 1.5rem;
-  padding: 1.1rem 1.25rem;
+  margin: 0 0 1.65rem;
+  padding: 1.05rem 1.2rem;
   border: 1px solid var(--aae-hairline);
-  border-radius: var(--aae-radius-lg);
-  background: var(--aae-surface-soft);
+  border-radius: var(--aae-radius-md);
+  background: var(--aae-surface);
+  box-shadow: var(--aae-shadow-xs);
 }
 
-.aae-progress > div:first-child {
+.aae-progress__info {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.3rem;
+  flex: 1;
+}
+
+.aae-progress__meter {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 0.35rem;
+}
+
+.aae-progress__bar {
+  flex: 1;
+  max-width: 14rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: var(--aae-surface-soft);
+  border: 1px solid var(--aae-hairline);
+  overflow: hidden;
+}
+
+.aae-progress__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--aae-accent), var(--aae-emerald));
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.aae-progress__meter small {
+  font: 600 0.74rem/1 var(--aae-font-mono);
+  color: var(--aae-ink-muted);
 }
 
 .aae-progress h2 {
-  font-size: 1.25rem;
+  font-size: 1.12rem;
 }
 
 .aae-progress p,
 .aae-progress output {
   margin: 0;
-  font-size: 0.92rem;
+  color: var(--aae-ink-muted);
+  font-size: 0.86rem;
 }
 
 .aae-progress output:not(:empty) {
   display: block;
+  color: var(--aae-emerald);
 }
 
-@media (max-width: 700px) {
+@media (max-width: 720px) {
   .aae-account__row,
   .aae-account form > div,
   .aae-progress,

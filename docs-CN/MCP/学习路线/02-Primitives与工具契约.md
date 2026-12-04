@@ -6,7 +6,12 @@ aliases:
 tags:
   - MCP
   - Tool-Calling
-source_checked: 2026-07-19
+  - contracts
+difficulty: intermediate
+estimated_minutes: 45
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: zh-CN
 translation_key: MCP/学习路线/02-Primitives与工具契约.md
 translation_route: en/mcp/learning-path/02-primitives-and-tool-contracts
@@ -15,198 +20,268 @@ translation_default_route: zh-CN/MCP/学习路线/02-Primitives与工具契约
 
 # MCP Primitives 与工具契约
 
-## 本节目标
+> [!abstract] 核心心智模型
+> - **不要把万物都写成 Tool**：动作与副作用走 `Tool`，可寻址、可缓存的只读上下文走 `Resource`，用户显式触发的标准化流程模板走 `Prompt`，反向依赖宿主的范围/模型/用户输入走 `Roots`/`Sampling`/`Elicitation`。
+> - **Schema 是机器契约，Description 是模型路由，两者都不是权限**：`inputSchema` 和 `outputSchema` 保证结构确定性，`description` 帮助模型选对工具，但真正能否执行永远由身份、Scope 与业务 ACL 决定。
+> - **2026 契约进化——`ttlMs` 缓存与正式扩展分层**：`2026-07-28` 为列表接口引入可显式缓存的 `ttlMs`，同时把异步长任务（`io.modelcontextprotocol/tasks`）与交互式界面（`io.modelcontextprotocol/ui`）抽离为清晰、可独立演进的正式扩展。
 
-学完后，你应能：
+## 问题与直觉：一个把所有东西都做成 Tool 的灾难现场
 
-- 为需求选择 tool、resource、prompt、root、sampling 或 elicitation。
-- 写出能确定性验证的 tool 输入/输出契约。
-- 区分协议错误与工具执行错误。
-- 解释分页、变更通知、用户同意和实验性 Tasks 为什么属于契约的一部分。
+新手接入 MCP 时，90% 的团队都会走同一条弯路：不管三七二十一，把所有外部能力全注册成 `tools`。读数据库表结构叫 `get_schema` tool，读 500 行日志文件叫 `read_log` tool，获取团队代码审查规范叫 `get_review_checklist` tool，跑一个耗时 12 分钟的大数据聚合任务叫 `run_etl_sync` tool。
 
-## 先按能力拥有者分类
+上线不到两周，系统就会暴露出四种典型病症：
 
-“Primitive”经常被笼统翻译为“原语”。对初学者更有用的问法是：**这项能力由哪一方提供、谁控制、解决什么问题？**
+1. **工具列表膨胀与模型错选**：上下文里塞了 60 个“读取类工具”，模型的工具选择准确率骤降，Token 账单暴涨。
+2. **上下文失控与无法缓存**：因为每个请求都伪装成“有潜在副作用的 Tool Call”，Host 不敢缓存结果，也不敢直接交给用户预览或按需折叠。
+3. **长任务把 HTTP 连接拖死**：同步 `tools/call` 挂起 12 分钟，被 Nginx/Cloudflare 60 秒网关超时直接掐断，客户端盲目重试导致后台跑了 3 份重复 ETL。
+4. **敏感交互硬塞进自由对话**：工具缺少一个生产 API Token，竟然在报错文本里诱导模型问用户“请把你的生产密钥发在聊天框里”，直接把高危凭据写进了模型训练/审计日志。
 
-### server features
+MCP 把交互原语（Primitives）拆分成清晰的边界，就是为了从源头消灭这些反模式。
 
-| 能力 | 适合什么 | 示例 | 主要控制主体 |
+## 架构与原语选型决策树
+
+面对一项新需求，先别急着写代码，沿着下面这棵决策树走一遍：
+
+```mermaid
+flowchart TD
+    Q0["新能力需求进入设计"] --> Q1{"能力由谁提供?"}
+    Q1 -- "Server 提供给 Host" --> S1{"是否产生计算/动作/外部副作用?"}
+    Q1 -- "Server 反向请求 Host/用户" --> C1{"需要宿主提供什么?"}
+
+    S1 -- "否: 只读、可寻址、可复用上下文" --> RES["Resource (URI + MIME + 可缓存/订阅)"]
+    S1 -- "否: 供用户选择的固定提示模板" --> PRM["Prompt (参数化模板)"]
+    S1 -- "是: 动作/查询/写入" --> S2{"执行时长或交互形态?"}
+
+    S2 -- "短平快、可单次返回" --> TOOL["Tool (inputSchema + outputSchema)"]
+    S2 -- "需长时异步或中途 HITL 补参" --> TASK["Tool + MCP Tasks 扩展 (io.modelcontextprotocol/tasks)"]
+    S2 -- "需在对话中渲染表单/图表交互" --> APP["Tool + MCP Apps 扩展 (ui:// + 文本降级)"]
+
+    C1 -- "工作区建议范围 (非沙箱)" --> ROOT["Roots (file:// URI)"]
+    C1 -- "借用 Host 模型推理" --> SAMP["Sampling (Host 掌控模型与预算)"]
+    C1 -- "向用户补充输入或外部授权" --> ELIC{"是否涉及密码/密钥/OAuth?"}
+    ELIC -- "否: 普通选项/参数" --> EFORM["Form Elicitation (受限扁平 Schema)"]
+    ELIC -- "是: 凭据或第三方授权" --> EURL["URL Elicitation (外部 HTTPS 页面)"]
+```
+
+### Server Features（Client → Server）
+
+| 原语 | 适用场景 | 典型案例 | 控制主体与关键契约 |
 | --- | --- | --- | --- |
-| tools | 一次计算或动作，可能产生副作用 | 查询订单、创建 issue、运行分析 | 模型可建议，host 制定确认策略，server 执行并校验 |
-| resources | 可寻址、可读取的上下文 | 文件、数据库 schema、日志、知识条目 | 应用选择读取和注入方式 |
-| prompts | server 提供的可复用提示模板 | 周报模板、代码审查流程 | 通常由用户或应用显式选择 |
+| **Tools** | 一次带参数的计算、检索或外部写动作 | 查订单、创建 Issue、执行受控 SQL | 模型提议，Host 审批策略，Server 校验 `inputSchema` 并执行 |
+| **Resources** | 可寻址（URI）、可分页、可缓存的上下文数据 | 文件内容、数据库 Schema、近期告警日志 | 应用/用户决定何时读取并注入多少到 Context；内容永远视为**不可信数据** |
+| **Prompts** | 团队沉淀的可复用交互工作流模板 | 周报模板、故障复盘模板、安全审查清单 | 通常由用户显式触发（如 `/` 命令），不可越权覆盖 Host 系统安全指令 |
 
-### client features
+### Client Features（Server → Client）
 
-| 能力 | 适合什么 | 示例 | 主要控制主体 |
+| 原语 | 适用场景 | 典型案例 | 安全红线 |
 | --- | --- | --- | --- |
-| roots | 声明 host 希望 server 关注的根范围；不是授权或沙箱边界 | `file:///D:/project` | host/用户决定协调范围；系统权限执行真实限制 |
-| sampling | server 请求 host 的模型生成 | 让 host 选择模型总结结果 | host 保留模型、权限和审查 |
-| elicitation | server 经 client 向用户要额外信息 | 选择输出语言、打开外部授权页 | 用户可接受、拒绝或取消 |
+| **Roots** | Host 告知 Server 当前工作区关注的目录范围 | `file:///workspace/payments` | **仅是协作范围提示，绝不是 OS 沙箱或 ACL**；Server 仍须规范化路径并防符号链接逃逸 |
+| **Sampling** | Server 请 Host 用其模型完成局部推理 | Server 读完 10 个文件后请求 Host 摘要 | Host 保留模型选型、Token 配额与人工审查；携带工具必须显式声明 `sampling.tools` |
+| **Elicitation** | Server 经 Host 向用户索要缺失参数或外部操作 | 询问导出格式（Form）或跳转第三方授权页（URL） | **Form 模式严禁索要密码、API Key 或支付凭据**；敏感输入必须走 URL 模式绕开模型与 Client 日志 |
 
-这两组能力不能互换。比如 resource 让 client 读取 server 的内容；root 则让 server 查询 client 建议其关注的文件范围。Roots 不能代替操作系统权限、沙箱、路径校验或授权策略。
+## 写出生产级 Tool 契约
 
-## 如何选择 server feature
+在 MCP 中，一个合格的工具定义不是随手写两行注释，而是面向机器与模型的双重契约：
 
-### Tool：动作或计算
+- **`name`**：稳定唯一标识，建议 1–128 位 ASCII 字母、数字、`_`、`-`、`.`；在 `2026-07-28` 中，它还会直接出现在 HTTP Header `Mcp-Name` 中供网关路由与审计。
+- **`description`**：写清“做什么、何时用、关键副作用与前置边界”。不要写成“万能数据库工具”，而要写成“按订单 ID 查询只读订单状态；不返回支付卡号，也不执行退款”。
+- **`inputSchema`**：严格 JSON Schema 对象，显式列出 `required`、枚举值、长度/数值上下界以及 `"additionalProperties": false`（防止模型幻觉出未定义字段悄悄扩大能力面）。
+- **`outputSchema` + `structuredContent`**：如果你希望下游代码可靠消费工具结果，不要让模型去正则抠自然语言文本！声明 `outputSchema` 后，Server 返回的 `structuredContent` 必须通过严格 Schema 校验，同时在 `content` 文本块中保留可读摘要以兼容旧客户端。
 
-当需求有明确参数、执行边界和返回结果时用 tool。一个教学级描述至少包含：
+### 生产级 Tool 定义与 `ttlMs` 缓存响应示例
 
-- `name`：会话内唯一、稳定，当前规范建议 1–128 个 ASCII 字母、数字、`_`、`-`、`.`；
-- `description`：做什么、什么时候用、关键副作用；
-- `inputSchema`：JSON Schema 对象；
-- 可选 `outputSchema`：结构化输出的 JSON Schema；
-- 可选 `annotations` 与 `execution.taskSupport`。
+在 `2026-07-28` 中，`tools/list`、`resources/list` 和 `prompts/list` 支持返回 `ttlMs` 字段，告知客户端与网关这份目录快照可以安全缓存多久。在无状态架构下，这能避免每一轮对话都对后端集群发起一次发现风暴：
 
-```jsonc
-{ // 一个 server 对 tools/list 等响应中可声明的教学工具契约
-  "name": "lookup_weather", // 工具稳定名称；模型只可建议，host/server 仍决定是否允许调用
-  "description": "读取离线样例天气；不访问网络。", // 描述能力与边界，帮助选择而不构成授权
-  "inputSchema": { // 调用方必须提供的参数 JSON Schema
-    "type": "object", // 顶层参数必须是对象，避免位置参数歧义
-    "properties": { // 声明每个允许字段的约束
-      "city": {"type": "string", "minLength": 1}, // 城市必须为非空文本
-      "unit": {"type": "string", "enum": ["celsius", "fahrenheit"]} // 单位只能从两个明确枚举中选择
-    }, // 结束参数字段定义
-    "required": ["city"], // city 缺失时请求应在执行前被拒绝
-    "additionalProperties": false // 禁止未声明参数悄悄扩大工具的能力面
-  }, // 结束输入 schema
-  "outputSchema": { // server 返回结果也采用可验证的输出契约
-    "type": "object", // 返回值必须为对象，而不是自由文本
-    "properties": { // 声明可由 client/host 读取的结果字段
-      "temperature": {"type": "number"}, // 温度允许小数等数值
-      "conditions": {"type": "string"}, // 天气描述是文本
-      "unit": {"type": "string"} // 回显单位，避免调用方猜测数值的量纲
-    }, // 结束输出字段定义
-    "required": ["temperature", "conditions", "unit"], // 三项都存在才构成完整成功结果
-    "additionalProperties": false // 输出也不应夹带未审阅字段或提示注入载荷
-  } // 结束输出 schema
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 42,
+  "result": {
+    "ttlMs": 300000,
+    "tools": [
+      {
+        "name": "refund_order_preview",
+        "description": "Compute a read-only refund quote for an order without charging or mutating state. Use before requesting human approval for refund_order_execute.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "order_id": {
+              "type": "string",
+              "pattern": "^ORD-[0-9]{6,12}$"
+            },
+            "reason_code": {
+              "type": "string",
+              "enum": ["damaged", "duplicate_charge", "customer_cancelled"]
+            }
+          },
+          "required": ["order_id", "reason_code"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "order_id": { "type": "string" },
+            "refundable_cents": { "type": "integer", "minimum": 0 },
+            "currency": { "type": "string", "enum": ["USD", "CNY", "EUR"] },
+            "requires_manager_approval": { "type": "boolean" }
+          },
+          "required": ["order_id", "refundable_cents", "currency", "requires_manager_approval"],
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
 }
 ```
 
-> [!note] JSONC 教学表示
-> 行尾 `//` 解释 schema 的控制边界；发送给只接受严格 JSON 的实现前，请删除这些注释。
+> [!tip] `ttlMs` 与审批指纹的配合
+> 缓存列表能省下 90% 的发现往返，但千万别忘了：**缓存过期或工具列表变更时，必须按工具的 Schema 指纹而非仅凭工具名重做安全校验**。如果某次发布悄悄给同名工具加了一个高危参数，而 Host 仍沿用旧缓存直接放行，就会产生严重的契约漂移。
 
-若定义了 `outputSchema`，server 必须让 `structuredContent` 符合它，client 应验证。为兼容旧客户端，规范建议同时在文本 content 中提供序列化结果。Schema 解决“结构是否可处理”，description 解决“模型是否选对工具”，两者都不等于权限控制。
+### 两层错误语义：别让业务失败把连接打断
 
-工具错误有两层：
+MCP 将工具相关失败严格分成两层，客户端对它们的处理截然不同：
 
-| 错误 | 适用情形 | 表达方式 | 模型是否通常能自修复 |
+| 错误层次 | 触发场景 | 报文形态 | 正确处理策略 |
 | --- | --- | --- | --- |
-| JSON-RPC 协议错误 | 方法未知、请求结构不合法、server 内部错误 | response 的 `error` | 较难 |
-| tool execution error | 参数值越界、下游 API 失败、业务规则拒绝 | tool result 中 `isError: true` 与可操作 content | 较可能 |
+| **JSON-RPC 协议错误** | 未知方法（`-32601`）、消息信封损坏（`-32600`）、Schema 级非法参数（`-32602`）、Server 内部未捕获异常（`-32603`） | 顶层 `response.error` | 属于契约或系统缺陷：记录告警、中断当前步或降级，**不要指望模型反复瞎猜重试** |
+| **Tool 执行错误** | 业务规则拒绝（如“订单已超过 30 天退款窗口”）、下游 API 临时超时、资源不存在 | `response.result` 内 `isError: true`，附带可操作说明的 `content` | 属于正常业务反馈：交给模型阅读后修正参数、换路径或向用户解释，**不要断开或重建 MCP 连接** |
 
-### Resource：可寻址的上下文
+下面用 Python 3.12+ 展示如何在 Server 端清晰分离这两类错误并强制校验输出契约：
 
-当内容需要浏览、读取、分页、缓存、订阅或复用时，resource 比“一个返回大段文本的 tool”更清晰。注意：
+```python
+from dataclasses import dataclass
+from typing import Any
 
-- URI 是身份边界，不要靠显示名称唯一标识。
-- 稳定 `2025-11-25` 的核心方法是 `resources/list`、`resources/read`、`resources/templates/list`、`resources/subscribe`、`resources/unsubscribe`；不存在通用 `resources/delete`。
-- list 与 templates/list 都可能返回 opaque `nextCursor`，不能假设一次得到全部资源，也不能解析 cursor 的内部含义。
-- `resources.listChanged` 与单项 `resources.subscribe` 是两个独立 sub-capability；前者通知“可见列表可能变化”，后者只允许对成功订阅的 URI 接收 `notifications/resources/updated`。
-- subscribe request 发出不等于订阅已经生效，必须等成功 response；failed unsubscribe 也不能提前删除本地状态。
-- updated URI 可能是已订阅资源的 sub-resource，但协议不提供“字符串前缀就是父子”的授权规则；生产系统应使用服务端资源模型或显式关系。
-- resource 内容是不可信输入，可能含提示注入；保留来源并限制进入模型的内容。
-- capability 只说明协议功能可用，不证明当前 subject 对某 URI 获得授权；仍要检查 token、scope、tenant/owner 与撤销状态。
+@dataclass(frozen=True)
+class ToolResponse:
+    content: list[dict[str, Any]]
+    structured_content: dict[str, Any] | None = None
+    is_error: bool = False
 
-### Prompt：可复用交互模板
+class ProtocolParamError(ValueError):
+    """映射为 JSON-RPC -32602 Invalid params。"""
 
-Prompt 适合“用户选择一种工作方式”，例如“按团队模板做代码审查”。它不是绕过 host 系统指令的后门，也不是存放密钥的地方。模板参数仍需验证，server 返回的 prompt messages 仍受 host 策略控制。
+def handle_refund_preview(arguments: dict[str, Any], order_repo: Any) -> ToolResponse:
+    # 1. 严格契约边界检查：拒绝未知字段与非法类型 -> 协议错误
+    allowed = {"order_id", "reason_code"}
+    unknown = set(arguments.keys()) - allowed
+    if unknown or not isinstance(arguments.get("order_id"), str):
+        raise ProtocolParamError(f"Invalid parameters; unexpected keys: {sorted(unknown)}")
 
-## 如何选择 client feature
+    reason = arguments.get("reason_code")
+    if reason not in {"damaged", "duplicate_charge", "customer_cancelled"}:
+        raise ProtocolParamError(f"Unsupported reason_code: {reason!r}")
 
-### Root：工作范围提示，不是沙箱
+    # 2. 业务执行检查：订单找不到或已过期 -> 工具执行错误 (isError: true)
+    order = order_repo.find_by_id(arguments["order_id"])
+    if order is None:
+        return ToolResponse(
+            is_error=True,
+            content=[{
+                "type": "text",
+                "text": (
+                    f"Order {arguments['order_id']} was not found. "
+                    "Verify the ORD-prefixed ID with the user before retrying."
+                ),
+            }],
+        )
 
-当前规范中的 root URI 必须是 `file://`。client 可声明 `roots.listChanged`，server 再发 `roots/list`。实现时仍需：
+    # 3. 构造同时满足 outputSchema 与人类可读摘要的响应
+    quote = {
+        "order_id": order.id,
+        "refundable_cents": order.refundable_cents,
+        "currency": order.currency,
+        "requires_manager_approval": order.refundable_cents > 50_000,
+    }
+    return ToolResponse(
+        content=[{
+            "type": "text",
+            "text": f"Refund preview for {order.id}: {order.refundable_cents / 100:.2f} {order.currency}.",
+        }],
+        structured_content=quote,
+        is_error=False,
+    )
+```
 
-- 规范化路径后再判断是否在允许根下；
-- 处理 `..`、大小写、junction 与 symlink；
-- 不把“出现在 root 中”解释为“任意读写均获授权”；
-- root 改变后刷新缓存和权限判断。
+### Resources、Pagination 与隐蔽的授权边界
 
-### Sampling：借用 host 的模型能力
+设计 `Resources` 时，有四个在生产环境中反复踩坑的工程铁律：
 
-server 发送 `sampling/createMessage`，host 保留模型选择、访问控制和用户审查。当前规范还允许 sampling 请求携带 tools，但 client 必须显式声明 `sampling.tools`。`includeContext` 的 `thisServer`/`allServers` 已软弃用；除非 client 声明 `sampling.context`，server 不应依赖它们。
+1. **URI 是唯一身份，不是显示名称**：不要靠 `name: "Q3 Report"` 做去重或缓存，必须使用规范化 URI（例如 `kb://tenant-a/docs/q3-report.md`）。
+2. **永远假设存在分页**：`resources/list`、`resources/templates/list` 和 `tools/list` 都可能返回不透明的 `nextCursor`；客户端不能假设单次拉全，更不能自行解析或拼接 `cursor` 内部字符串。
+3. **字符串前缀不等于父子授权关系**：在 `2025-11-25` 的订阅场景里，收到 `notifications/resources/updated` 时，绝不能用 `uri.startswith(parent_uri)` 判定归属（比如 `file:///app/handbookish` 并不是 `file:///app/handbook` 的子资源），必须基于显式资源图或服务端对象模型判定。
+4. **Resource 内容永远是不可信输入**：读回来的 Markdown、日志、工单正文可能夹带间接提示注入，Host 必须保留来源标签、做长度/MIME 预算控制，且不能让读取结果自动提升工具权限。
 
-Sampling 的关键边界是：server 提出生成请求，不拥有 host 的模型、上下文和最终批准权。
+### 长任务与交互 UI 的 2026 分界线
 
-### Elicitation：向用户补充信息
+- **不要把 10 分钟的任务伪装成同步 Tool**：如果操作需要长时间异步执行或中途等待人类输入，请采用正式扩展 **`io.modelcontextprotocol/tasks`**（详见 [[MCP/学习路线/07-前沿专题-扩展Apps与版本兼容|第 07 课]]），通过持久 Task ID 与 `tasks/get`、`tasks/update`、`tasks/cancel` 管理生命周期；同时注意它与 `2025-11-25` 实验性 Core Tasks 的 **wire 契约不兼容**，不能混用。
+- **不要把复杂表格和表单硬塞进纯文本 Markdown**：当用户需要在对话内直接筛选图表或提交多字段表单时，采用 **`io.modelcontextprotocol/ui`（MCP Apps）** 返回 `ui://` 沙箱资源，并强制附带等价的文本/结构化降级输出。
 
-`elicitation/create` 有两种模式：
+## 工程权衡与常见误区
 
-- **form**：在 MCP 内收集扁平、受限 JSON Schema 的普通结构化信息。不得索要密码、API key、access token、支付凭据等秘密。
-- **url**：让用户在外部 HTTPS 页面完成敏感输入或第三方授权。秘密不应穿过 client/LLM；它也不能替代 client → MCP server 自身的 MCP Authorization。
+| 反模式 | 真实后果 | 正确做法 |
+| --- | --- | --- |
+| “瑞士军刀”超级 Tool（一个工具同时查数据、改库、发邮件） | 无法区分读/写权限，重试一次就多发一封邮件 | 按副作用拆分：`preview`（只读）与 `execute`（带幂等键和审批）分离 |
+| `inputSchema` 只写 `{"type": "object"}` | 模型乱填字段名，调用端陷入无限报错循环 | 显式声明 `properties`、`required`、`enum` 与 `additionalProperties: false` |
+| 用 Form Elicitation 问用户要 API Key | 凭据明文经过 Client 日志、内存甚至模型上下文 | 密钥、密码与第三方 OAuth 一律走 **URL Elicitation**（外部 HTTPS 页面） |
+| 把 `roots` 当文件系统沙箱 | 路径里的 `../` 或符号链接轻松逃逸到 `/etc` 或 `.ssh` | `roots` 只是关注范围提示；Server 必须 `realpath` 规范化并配合 OS/容器隔离 |
 
-Client 要清楚展示是哪个 server 在请求，允许用户 accept、decline 或 cancel。URL 模式是 `2025-11-25` 新能力，接入前应核对实际 SDK 支持。
+## 自测题
 
-## Tasks：给请求套上持久执行壳
+1. 下面四个需求应该分别映射到哪类 MCP 原语或扩展：① 查询数据库只读表结构文档；② 删除一条生产消息队列订阅；③ 让用户选择“周报/故障复盘”写作框架；④ 向用户收集第三方 GitHub OAuth 授权？
 
-Tasks 在 `2025-11-25` 引入，当前仍标记为实验性。它不是新的业务 primitive，而是给已有请求增加“立即返回任务、随后轮询状态/获取结果”的执行方式：
+<details>
+<summary>查看参考答案与解析</summary>
 
-1. 请求参数带 `task`，例如 TTL。
-2. receiver 立即返回 `CreateTaskResult`，而非最终工具结果。
-3. requestor 用 `tasks/get` 轮询状态，并用 `tasks/result` 取得最终原请求结果。
+1. **数据库只读表结构文档** → **Resource**（可按 URI 寻址、可配合 `ttlMs` 缓存、由 Host 按需注入上下文）；
+2. **删除生产消息队列订阅** → **Tool**（带严格 `inputSchema`、幂等键与 Host 侧人工审批的高危写动作）；
+3. **周报/故障复盘写作框架** → **Prompt**（团队沉淀的参数化交互模板，供用户显式选用）；
+4. **第三方 GitHub OAuth 授权** → **URL Elicitation**（涉及敏感凭据与外部授权，严禁使用 Form Elicitation，必须通过外部 HTTPS 页面绕开 Client 与模型上下文）。
 
-双方必须声明精确 task capability；tool 还要通过 `execution.taskSupport` 声明 `forbidden`、`optional` 或 `required`。只看到顶层 `tasks` 不足以证明某个 `tools/call` 可任务化。
+</details>
 
-## 一个选择决策树
+2. 为什么定义了 `outputSchema` 后，规范要求同时提供 `structuredContent` 和文本 `content`？
 
-面对需求时依次问：
+<details>
+<summary>查看参考答案与解析</summary>
 
-1. 是读取可复用上下文，还是执行一次动作？前者优先 resource，后者优先 tool。
-2. 是 server 给 host 能力，还是 server 需要 host/用户提供能力？后者考虑 root、sampling、elicitation。
-3. 是否需要固定提示模板供用户选择？考虑 prompt。
-4. 是否长时间运行且需要持久状态？在双方明确支持时考虑 Tasks，而不是把长任务误包装成普通同步调用。
-5. 无论选择什么：谁同意、谁校验、谁最小授权、谁记录审计？
+- `structuredContent` 面向确定性程序与支持结构化校验的新版 Client，保证字段类型、单位和枚举可被机器直接验证，无需脆弱的正则提取；
+- 文本 `content` 面向尚不支持 `outputSchema` 的旧版 Client 或直接展示给模型/用户的降级路径。两者配合既保证了向前兼容，又守住了契约严谨性。
 
-## 贯穿练习
+</details>
 
-需求：“用户选择一个代码项目，读取 README，生成审查摘要，询问输出语言，并在确认后创建 issue。”
+3. 下游工单系统返回“工单 #8821 已被同事锁定，无法修改”，MCP Server 应该返回 JSON-RPC `error (-32603)` 还是工具结果的 `isError: true`？为什么？
 
-- 项目范围：root。
-- README：resource。
-- 摘要生成：host 自己调用模型，或 server 在明确支持时请求 sampling。
-- 输出语言：form elicitation。
-- 创建 issue：tool。
-- 团队审查格式：prompt。
-- 若创建报告耗时很长：在 capability 与工具级支持都满足时用 task augmentation。
+<details>
+<summary>查看参考答案与解析</summary>
 
-为每一项再写出输入 schema、输出 schema、同意点和失败方式，才算完成设计。
+应该返回工具结果中的 **`isError: true`**，并在 `content` 中给出清晰、可操作的提示（如“工单 #8821 当前被锁定，请稍后再试或告知用户”）。
+因为协议格式、方法名、参数 Schema 与 Server 运行本身完全合法，失败属于**业务领域事实**。返回 `isError: true` 能让模型理解原因并向用户合理汇报，而不会误导 Client 以为 MCP 连接或协议坏掉了而盲目断连重连。
 
-## 常见错误
+</details>
 
-- 一个 tool 同时查询、修改、发消息，导致权限与重试无法推理。
-- `inputSchema` 只有 `type: object`，没有必填、枚举和未知字段策略。
-- 定义了 `outputSchema`，却只返回自由文本。
-- 把 annotation 中的“只读”当成事实；规范要求不可信 server 的 annotations 必须视为不可信。
-- 用 form elicitation 索要秘密。
-- server 未检查 client capability 就发 roots/sampling/elicitation 请求。
-- 把 Tasks 当成稳定、普遍可用的队列系统。
+4. `2026-07-28` 在 `tools/list` 中引入 `ttlMs` 后，客户端缓存工具列表带来哪些潜在风险？如何防范？
 
-## 自测与掌握标准
+<details>
+<summary>查看参考答案与解析</summary>
 
-1. “数据库 schema”“删除记录”“周报模板”“用户选择的项目目录”分别属于哪项能力？
-2. 为什么 resource 内容和 tool annotation 都必须按不可信输入处理？
-3. `outputSchema` 与 `structuredContent` 各自承担什么责任？
-4. 为什么 `sampling.tools` 需要独立 sub-capability？
-5. form elicitation 与 URL elicitation 的秘密边界是什么？
-6. Tasks 为什么需要会话 capability 和 tool-level support 两层判断？
+主要风险是**缓存窗口内的契约漂移或权限过期**：服务端可能已下线某工具、收紧了枚举参数，或管理员撤销了当前用户对某工具的访问权，但客户端仍在 TTL 内向模型展示旧 Schema。
+防范手段包括：① 对工具审批绑定 **Schema 指纹**而非仅绑定工具名；② 收到服务端权限拒绝或 `-32602` 参数错误时主动失效本地列表缓存并重拉；③ `ttlMs` 仅缓存“目录元数据”，绝不缓存用户授权结论，每次调用仍由网关与 Server 实时鉴权。
 
-能独立完成上面的贯穿练习，并对每项选择说明“方向、控制主体、契约、失败方式”，才算掌握。
+</details>
 
 ## 下一步
 
-进入 [[MCP/学习路线/03-生命周期能力协商与传输|生命周期、能力协商与传输]]，把这些能力放进真实会话顺序。
+进入 [[MCP/学习路线/03-生命周期能力协商与传输|生命周期、能力协商与传输]]，拆解 `2026-07-28` 无状态自描述请求、Header 路由与 `2025-11-25` 有状态 Streamable HTTP 的完整报文与传输细节。
 
 ## 参考资料
 
-以下均为 MCP 第一方资料。规范链接获取/复核于 2026-07-14；Roots 的非安全边界说明于 2026-07-19 复核。
+以下均为 MCP 第一方规范与协议原始资料，核验日期：`2026-12-04`。
 
+- [MCP 2026-07-28 Specification](https://modelcontextprotocol.io/specification/2026-07-28)
 - [Server Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 - [Server Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources)
 - [Server Prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)
-- [Client Roots](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)
-- [Client Sampling](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling)
-- [Client Elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)
-- [Tasks utility](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/tasks)
-- [MCP Client concepts](https://modelcontextprotocol.io/docs/learn/client-concepts)
+- [Client Roots / Sampling / Elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)
+- [MCP Tasks Extension](https://modelcontextprotocol.io/extensions/tasks/overview)
+- [MCP Apps Overview](https://modelcontextprotocol.io/extensions/apps/overview)

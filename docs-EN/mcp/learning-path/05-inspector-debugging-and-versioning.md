@@ -6,212 +6,225 @@ aliases:
 tags:
   - MCP
   - debugging
-source_checked: 2026-07-19
+  - versioning
+difficulty: intermediate
+estimated_minutes: 40
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: en
-translation_key: "MCP/学习路线/05-Inspector调试与版本管理.md"
-translation_source_hash: 6f6ba83db319ee909288a57820bfb1e1957e085d3f739ed2deb63d49ec5f7a12
+translation_key: MCP/学习路线/05-Inspector调试与版本管理.md
+translation_source_hash: 98b59a53f93b0f7b22b454531d7151d310ce91b41be18a47a3bc3899277867a0
 translation_route: zh-CN/MCP/学习路线/05-Inspector调试与版本管理
 translation_default_route: zh-CN/MCP/学习路线/05-Inspector调试与版本管理
 ---
 
 # MCP Inspector, Debugging, and Version Management
 
-## Learning objectives
+> [!abstract] Core Mental Model
+> - **Isolate the failing layer before editing code**: walk systematically down seven layers—Process/Config → Transport/Gateway → JSON-RPC Envelope → Version/Lifecycle → Capabilities/Extensions → Schema/Cache → Business Downstream—to pinpoint root cause in minutes instead of blindly restarting processes.
+> - **"We support the latest MCP" is operationally meaningless**: every bug report and release gate needs a four-dimensional version ledger covering core spec date, actual negotiated/request version, negotiated extensions, and Host/SDK/Server builds.
+> - **Debugging is never an excuse to leak secrets**: enforce field-level allowlist logging (`request_id`, `Mcp-Method`, `Mcp-Name`, latency, redacted arg digests) and strip bearer tokens, cookies, PII, and raw resource bodies by default.
 
-After this lesson, you should be able to:
+## Problem and Intuition: Seven Totally Different Bugs Behind One "Connection Failed" Toast
 
-- Use Inspector to verify a connection, capabilities, resources/prompts/tools, and notifications.
-- Collect the smallest useful evidence by layer instead of attributing every failure to “version incompatibility.”
-- Design structured logs and issue reports that do not expose secrets.
-- Distinguish specification, negotiated, SDK, and application versions, and create an upgrade gate.
+At 2:00 AM, on-call gets paged: "The IDE assistant can't talk to the new ticketing MCP server—users just see `Connection failed`."
 
-## What Inspector is good at answering
+The classic panic loop starts: restart the IDE → bump the MCP SDK → blame the LLM → paste a live bearer token into a debug log. An hour later, someone finally discovers that the corporate API gateway stripped the `Mcp-Method` header—or a teammate left a single `print("db connected")` writing to `stdout` in a local `stdio` server.
 
-The official MCP Inspector is an interactive development tool. It can connect to a stdio or Streamable HTTP server and show:
+To leave guesswork behind, combine two disciplined practices: **interactive evidence capture with MCP Inspector** and **seven-layer fault isolation**.
 
-- The connection command, arguments, environment, and transport.
-- Resources, prompts, and tools exposed after initialization.
-- Resource contents and subscriptions.
-- Prompt arguments and generated messages.
-- Tool schemas, manually entered arguments, and execution results.
-- Server logs and notifications.
+## Architecture: The Seven-Layer Triage Flowchart
 
-It is particularly useful for answering “what did the server actually declare, and what did it actually return?” rather than guessing from configuration. By itself, it cannot prove that:
+```mermaid
+flowchart TD
+    S["MCP Failure Reported"] --> L1{"Layer 1: Process / Network reachable?"}
+    L1 -- "No (ENOENT / ECONNREFUSED / TLS)" --> F1["Check absolute path, cwd, PATH, DNS, and TLS certs"]
+    L1 -- "Yes" --> L2{"Layer 2: Transport & Gateway framing intact?"}
+    L2 -- "No (dirty stdout / 401 / 403 / 406 / buffered SSE)" --> F2["Check stderr, Origin, Accept, proxy buffering, header forwarding"]
+    L2 -- "Yes" --> L3{"Layer 3: JSON-RPC envelope valid?"}
+    L3 -- "No (parse error / ID mismatch / duplicate key)" --> F3["Capture redacted raw frame; check jsonrpc, id, direction"]
+    L3 -- "Yes" --> L4{"Layer 4: Version & Lifecycle aligned?"}
+    L4 -- "No (2026 _meta vs 2025 Session / Header Desync)" --> F4["Verify 2026-07-28 _meta or 2025-11-25 handshake state"]
+    L4 -- "Yes" --> L5{"Layer 5: Capabilities & Extensions negotiated?"}
+    L5 -- "No (missing sampling.tools / tasks or ui not enabled)" --> F5["Check server/discover or initialize flags and fallback path"]
+    L5 -- "Yes" --> L6{"Layer 6: Schema & ttlMs cache fresh?"}
+    L6 -- "No (-32602 / structuredContent mismatch / stale cache)" --> F6["Refresh list cache; validate inputSchema & outputSchema"]
+    L6 -- "Yes" --> L7["Layer 7: Downstream Business & ACL (isError: true / quotas / locks)"]
+```
 
-- Production identity and permission are correct.
-- Concurrency, timeout, retry, and recovery are reliable.
-- Every negative parameter is rejected.
-- A version upgrade has no regression.
-- The server or returned content is safe and trustworthy.
+### Minimal Sufficient Evidence per Layer
 
-Inspector is therefore an entry point for development evidence; it does not replace automated contract tests, integration tests, load tests, or security review.
+1. **Process & Config**: verify absolute executable paths, `cwd`, and runtime versions. GUI IDEs frequently inherit a stripped-down `PATH` compared to your terminal—"works in my shell" never proves Host launch works.
+2. **Transport & Gateway**:
+   - `stdio`: verify line 1 of `stdout` is pure JSON; **output on `stderr` is normal diagnostics, not automatically a failure**.
+   - Streamable HTTP: inspect status code, response `Content-Type` (`application/json` vs. `text/event-stream`), reverse-proxy SSE buffering settings (`proxy_buffering off`), and forwarding of `Mcp-Method`, `Mcp-Name`, and `Origin`.
+3. **JSON-RPC Envelope**: save the first redacted failing message; verify `jsonrpc: "2.0"`, bidirectional `id` pairing, notifications omitting `id`, and absence of duplicate keys or `NaN`.
+4. **Version & Lifecycle**: separate tracks—for `2026-07-28`, inspect `params._meta["io.modelcontextprotocol/protocolVersion"]` and `Mcp-Method`/`Mcp-Name` body parity; for `2025-11-25`, inspect handshake order, `MCP-Protocol-Version`, and `Mcp-Session-Id`.
+5. **Capabilities & Extensions**: inspect `server/discover` or `initialize` for top-level capabilities, sub-capabilities (`sampling.tools`, `elicitation.url`), and reverse-DNS extensions (`io.modelcontextprotocol/ui`, `io.modelcontextprotocol/tasks`). Never assume `-32602` is purely an argument bug—missing sub-capabilities can raise it too.
+6. **Contracts & Caching**: check whether a stale `ttlMs` tool catalog caused schema drift; verify required/enum/additionalProperties rules and `outputSchema` vs. `structuredContent`.
+7. **Downstream Business & ACL**: treat `isError: true` as domain feedback—check row-level ACLs, locks, rate limits, and idempotency keys without tearing down the MCP transport.
 
-## Start it on Windows 11 / PowerShell 7
+## Capturing Ground Truth with MCP Inspector
 
-The generic form in official documentation checked on 2026-07-14 is:
+The official **MCP Inspector** attaches directly to `stdio` or Streamable HTTP servers so you can inspect declared capabilities, tool schemas, `ttlMs` metadata, resource reads, prompts, and live notifications without guessing from config files.
+
+> [!warning] Supply-Chain Hygiene When Running Inspector
+> `npx` downloads and executes code from the registry. In enterprise or sensitive environments, pin an audited version, run inside an isolated workspace, and never place live production tokens in shell history or screenshots.
+
+**Bash (macOS / Linux)**
+
+```bash
+# Inspect a local read-only Python MCP server (replace with your verified script path)
+npx @modelcontextprotocol/inspector@latest python3 -B ./my_readonly_server.py
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-npx @modelcontextprotocol/inspector "<server-command>" "<arg1>" "<arg2>" # npx starts Inspector; replace angle-bracket placeholders with a verified real server command and arguments.
+# Inspect a local read-only Python MCP server (replace with your verified script path)
+npx @modelcontextprotocol/inspector@latest python -B .\my_readonly_server.py
 ```
 
-To inspect a local Python server, replace the final portion with the real, verified start command from that project's README. Do not copy an unknown package name or example path unchanged. `npx` may download dependencies from the network and execute code; in an enterprise or sensitive environment, review package, version, and source first, pin a version when necessary, and run it in isolation.
+**What Inspector proves vs. what it cannot prove**:
+- **Proves**: what the server actually advertises, schema shapes, `ttlMs` headers/fields, and single-user interactive request/response payloads.
+- **Cannot prove alone**: concurrency safety, production OAuth verification/revocation, header/body desync resistance, crash recovery, or multi-version regression stability—those require automated contract suites (Lessons 06 and 08).
 
-Safe startup procedure:
+## Redacted Structured Logging and OTel Correlation
 
-1. First verify the server command by itself in a terminal, and record its absolute path and working directory.
-2. Pass only required environment variables; do not put real tokens in a tutorial, command history, or screenshot.
-3. Start Inspector and select the correct transport.
-4. Save the initialized protocol version and capabilities from both sides.
-5. Begin with read-only list/read operations, then test writes using a test account and recoverable data.
+In remote production deployments, clients cannot read a remote server's `stderr`. Feed allowlisted MCP telemetry directly into your observability pipeline (see [[observability-and-monitoring/00-index|Observability, OTel GenAI Tracing, and Monitoring]]):
 
-## A seven-layer troubleshooting method
+```python
+import hashlib
+import json
+import time
+from typing import Any
 
-### 1. Configuration and process
+ALLOWED_LOG_FIELDS = {
+    "timestamp_ms", "server_name", "server_version", "transport",
+    "protocol_version", "mcp_method", "mcp_name", "request_id",
+    "extension_ids", "duration_ms", "outcome", "error_code",
+    "arg_keys", "args_sha256_prefix", "authz_decision",
+}
 
-Check whether the command exists, its absolute path, cwd, file permissions, and runtime version. A GUI host may have a different environment from the current PowerShell session; “it runs in my terminal” does not prove that the host can start it.
-
-### 2. Transport
-
-- stdio: stdin/stdout framing, UTF-8, newline handling, and stderr.
-- HTTP: URL, DNS, TLS, proxy, Origin, status code, Content-Type, and GET/SSE.
-
-First prove that bytes can make a correct round trip; only then examine the protocol.
-
-### 3. JSON-RPC
-
-Check `jsonrpc`, method, ID pairing, the result/error exclusive choice, that notifications have no ID, and whether any outstanding ID is duplicated. Save the first failing message after redaction rather than relying only on a UI phrase such as “connection failed.”
-
-### 4. Lifecycle and version
-
-Check whether initialize was first, which version the server selected, whether the client accepted it, and whether the initialized notification arrived. For HTTP, check whether subsequent requests carry the negotiated `MCP-Protocol-Version`.
-
-### 5. Capability and direction
-
-Confirm from the raw initialize exchange:
-
-- Whether the server declares tools/resources/prompts.
-- Whether the client declares roots/sampling/elicitation.
-- Whether required sub-capabilities are present: `listChanged`, `sampling.tools`, elicitation mode, or a Tasks request path.
-- Whether the method direction is correct.
-
-`-32602 Invalid params` has many causes. One is a server sending sampling/elicitation to a client that did not declare the feature. Do not infer the root cause from the error code alone.
-
-### 6. Contract
-
-Check the tool name, input schema, required fields, enums, unknown fields, output schema, `structuredContent`, and correct distinction between protocol and execution errors.
-
-### 7. Business and downstream systems
-
-Finally, check identity, scope, resource ownership, rate limiting, database state, third-party APIs, idempotency, and recovery. A business failure does not require blindly restarting the MCP session.
-
-## Logging strategy
-
-For a stdio server:
-
-- stdout contains only MCP JSON-RPC.
-- Diagnostics go to stderr.
-- A log on stderr does not automatically mean failure.
-
-For Streamable HTTP:
-
-- A client will usually not capture the remote server's stderr.
-- Use server-side log aggregation, HTTP tools, and MCP logging notifications.
-- Trace `Mcp-Session-Id` and SSE, but do not treat a session ID as identity.
-
-Suggested fields:
-
-```text
-timestamp, server_name, server_version, transport,
-negotiated_protocol, request_direction, request_id, method,
-capability_decision, duration_ms, outcome, retry_or_cancel
+def emit_safe_mcp_audit_log(
+    *,
+    server_name: str,
+    server_version: str,
+    transport: str,
+    protocol_version: str,
+    mcp_method: str,
+    mcp_name: str | None,
+    request_id: int | str | None,
+    extensions: list[str],
+    arguments: dict[str, Any],
+    duration_ms: float,
+    outcome: str,
+    authz_decision: str,
+    error_code: int | None = None,
+) -> str:
+    """Emit allowlisted audit telemetry without logging tokens or raw payloads."""
+    canonical = json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest_prefix = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
+    record = {
+        "timestamp_ms": int(time.time() * 1000),
+        "server_name": server_name,
+        "server_version": server_version,
+        "transport": transport,
+        "protocol_version": protocol_version,
+        "mcp_method": mcp_method,
+        "mcp_name": mcp_name,
+        "request_id": request_id,
+        "extension_ids": sorted(extensions),
+        "duration_ms": round(duration_ms, 2),
+        "outcome": outcome,
+        "error_code": error_code,
+        "arg_keys": sorted(arguments.keys()),
+        "args_sha256_prefix": digest_prefix,
+        "authz_decision": authz_decision,
+    }
+    safe_record = {k: v for k, v in record.items() if k in ALLOWED_LOG_FIELDS}
+    return json.dumps(safe_record, ensure_ascii=False)
 ```
 
-Redact tokens, cookies, prompt/resource bodies, personal data, and sensitive local paths by default. For reproduction, record a schema version, parameter field names, and irreversible digests; plaintext is not necessary.
+This structure correlates traces cleanly across gateway and server (`request_id`, `mcp_method`, `mcp_name`, `args_sha256_prefix`) while structurally blocking bearer tokens, customer PII, and sensitive file paths from reaching log storage.
 
-## Inspector's minimal test matrix
+## Version Management: Four-Dimensional Ledger and Upgrade Gates
 
-| Area | Positive | Negative | Evidence to save |
+With `2026-07-28` and `2025-11-25` coexisting in enterprise fleets, every incident ticket and release checklist must capture four separate facts:
+
+| Dimension | Meaning | Authoritative Source | Common Confusion |
 | --- | --- | --- | --- |
-| initialize | Supported version and capabilities | Unsupported version/missing capability | Version/capability from both sides |
-| tools | Valid arguments | Missing argument, wrong type, unknown field | Schema, result/error |
-| resources | list/read/templates; successful subscribe → updated → reread → unsubscribe | Invalid URI/template/cursor/Base64, out-of-scope access, total-size limit, missing sub-capability, failed subscription, old notification after revocation | URI/MIME/size, capability, subscription state, redacted authorization decision |
-| prompts | Valid arguments | Missing argument | Returned messages and provenance |
-| notifications | Received after declaration | Undeclared sub-capability | Direction and method |
-| security | Allowed test account | Wrong audience/resource/tenant/scope, expired token, old authorization revision, Roots pretending to be an ACL | Authorization decision and redacted audit |
+| **Core Spec Version** | Target specification baseline implemented | Official spec date (`2026-07-28` or `2025-11-25`) | Writing "latest MCP" |
+| **Active Request/Negotiated Version** | Exact wire contract used on this call | `_meta` version field (`2026-07-28`) or `InitializeResult` (`2025-11-25`) | Assuming an upgraded SDK always negotiates 2026 |
+| **Extensions & Versions** | Opted-in official or custom extensions | `server/discover` or `_meta.clientCapabilities.extensions` (e.g., `io.modelcontextprotocol/tasks@1.0`) | Treating optional extensions as guaranteed core features |
+| **SDK & App Builds** | Exact library and service artifacts | Lockfile, Git commit SHA, Host version | Assuming a higher SDK minor version implements every extension |
 
-For sampling, elicitation, roots, or Tasks, whether Inspector/the host implements the relevant client feature varies with tool version. When no matching UI or message is observed, record “not verified by the current tool”; do not infer that the protocol feature does not exist.
+### Six-Step MCP Upgrade Gate
 
-## Version record: four facts
+1. **Audit breaking deltas**: pay special attention to `2025-11-25` → `2026-07-28` changes (stateless requests replacing `Mcp-Session-Id`, `Mcp-Method`/`Mcp-Name` parity checks, wire-incompatible move from experimental core Tasks to `io.modelcontextprotocol/tasks`).
+2. **Run offline contract regressions**: cover both positive paths and negative rejections (unknown fields, header/body desync, missing-extension fallbacks, expired `ttlMs` refresh).
+3. **Validate proxy/gateway config**: confirm forwarding of `Mcp-Method`/`Mcp-Name`, disabled SSE buffering, `Origin` allowlists, and sensible timeouts.
+4. **Verify live with Inspector**: start read-only, then test mutations and approvals against a disposable test tenant.
+5. **Run multi-host interop**: test the server against at least two distinct hosts/SDKs, including one non-UI host to prove text fallback.
+6. **Keep a dual-track rollback window**: retain the `2025-11-25` compatibility path and a fast rollback toggle until legacy traffic drops to zero with clean error rates.
 
-| Field | Example meaning | Where to obtain it |
+## Engineering Tradeoffs and Common Pitfalls
+
+| Pitfall | Real Impact | Better Practice |
 | --- | --- | --- |
-| spec version | Which protocol document is currently being followed | Official version page, for example `2025-11-25` |
-| negotiated version | What this session actually uses | Initialize response |
-| SDK version | What the implementation library supports | Lockfile, package metadata, or SDK release |
-| app/server version | Which product and build | App About page, package version, or Git commit |
+| Treating any `stderr` output as server crash | Kills healthy `stdio` servers emitting normal info logs | Check process exit code and JSON-RPC status; `stderr` is the sanctioned log pipe |
+| Setting `ttlMs` to 24 hours without active invalidation | Clients hit `-32602` all day after a tool schema update | Keep TTLs modest (1–5 minutes) and trigger rate-limited refresh on `-32601`/`-32602` |
+| Enabling full raw payload capture in production | Leaks bearer tokens and PII into shared log indices | Stick to allowlisted metadata + SHA-256 argument prefixes; reproduce raw frames only in sanitized staging |
 
-Also record the document retrieval date. Do not write only “latest,” and do not infer that a larger SDK package number supports every optional feature in the newest specification.
+## Self-Check
 
-## Upgrade gate
+1. You verified a `tools/call` manually inside MCP Inspector and got valid JSON back. Why is that still insufficient to sign off on a production release?
 
-Before upgrading a protocol or SDK:
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-1. Read the target specification's key changes and the SDK release notes.
-2. List added, removed, and soft-deprecated fields and capabilities.
-3. Add regression examples for existing initialize, tools/resources/prompts, and client features.
-4. Run offline message/contract tests.
-5. Use Inspector to validate the real server.
-6. Run integration tests in the target host, especially for authorization, user consent, and error presentation.
-7. Test an old peer or deliberately stop compatibility, then record a rollback plan.
+Inspector tests a single interactive user happy path. It does not validate production OAuth signature/audience/revocation checks, gateway `Mcp-Method`/`Mcp-Name` routing and desync defense, concurrency limits, SSE proxy timeouts, idempotent retries, or automated cross-version regressions.
 
-In `2025-11-25`, boundaries such as URL elicitation, sampling tool use, and Tasks may not all be implemented by every SDK/host at once; Tasks are still experimental. Release decisions must use “both sides declare it + measured behavior,” not merely the feature's presence in a specification page.
+</details>
 
-## Reusable issue report
+2. Production logs show a spike in `-32602 Invalid params`. Why shouldn't you immediately assume the LLM is hallucinating argument types?
 
-```text
-host/client name and version:
-server package/commit:
-SDK and runtime:
-document retrieval date:
-requested protocol version / server-selected version:
-capabilities on both sides:
-transport and endpoint/command (redacted):
-minimal reproduction:
-expected / actual:
-first failing layer:
-first failing request ID and method:
-Inspector observation / redacted log:
-does it involve a real write, credential, or production data:
-```
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-## Hands-on exercise
+`-32602` can come from multiple layers: (1) genuinely bad model arguments, (2) a stale `ttlMs` tool catalog cached before a recent schema release, (3) a server invoking reverse requests (`sampling.tools` or `elicitation.url`) that the Client never declared, or (4) malformed `2026-07-28` `_meta` or extension parameters. Always inspect the redacted failing frame alongside the version and capability ledger.
 
-1. For “Inspector can list tools, but `tools/call` returns invalid params,” use the seven-layer method to write the next smallest piece of evidence.
-2. For “stdio JSON parse error,” independently test stdout contamination, encoding, and newline framing.
-3. Simulate a missing capability: compare initialization and explain why restarting the server cannot implement missing client sampling.
-4. Fill in the four-version table and regression matrix for one SDK upgrade.
-5. Rewrite a log containing a token and full body into a structure that remains correlatable without disclosing secrets.
+</details>
 
-## Self-check
+3. Why does a stray `print("Loading config...")` to `stdout` completely break a `stdio` MCP server, whereas writing the same line to `stderr` works cleanly?
 
-1. Why does one successful Inspector tool call not prove production readiness?
-2. Does stderr output mean a stdio server failed?
-3. Why can `-32602` not be attributed directly to schema?
-4. Where do specification version and negotiated version come from, respectively?
-5. Tasks appear in the current specification. Why must SDK/host capability and actual behavior still be checked?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-You have mastered the lesson when you can independently perform “seven-layer diagnosis + four-version record + minimal test matrix.”
+Under the `stdio` transport contract, `stdout` is strictly reserved for newline-delimited UTF-8 JSON-RPC frames. Any non-JSON text immediately triggers framing/parse errors and causes compliant clients to drop the subprocess. `stderr` is the out-of-band diagnostic stream and never interferes with protocol framing.
 
-## Next step
+</details>
 
-Continue to [[mcp/learning-path/06-project-offline-mcp-message-validation|Project: Offline MCP Message Validation]] to turn these checks into repeatable automated evidence.
+4. Why must incident tickets record both the **Core Spec Version** and the **Active Request/Negotiated Version**? When do they diverge?
 
-## References
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-The following are first-party MCP materials, retrieved or checked on 2026-07-14.
+The Core Spec Version describes what the codebase supports (e.g., `2026-07-28`), while the Active Version records which contract a live request actually ran on. They diverge whenever a `2026-07-28` server falls back to `2025-11-25` stateful sessions to serve an older IDE client—recording only the server's latest supported spec will mislead responders into debugging a stateful session issue as if it were stateless.
+
+</details>
+
+## Next Step
+
+Head into [[mcp/learning-path/06-project-offline-mcp-message-validation|Project: Offline MCP Message Validation]] to run and dissect 54 data-driven protocol cases and 108 automated regression tests.
+
+## Verified References
+
+All sources below are primary MCP developer docs and specifications verified on `2026-12-04`.
 
 - [MCP Inspector](https://modelcontextprotocol.io/docs/tools/inspector)
 - [Debugging MCP](https://modelcontextprotocol.io/docs/tools/debugging)
 - [Protocol Versioning](https://modelcontextprotocol.io/docs/learn/versioning)
-- [Lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
-- [Transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+- [MCP 2026-07-28 Specification](https://modelcontextprotocol.io/specification/2026-07-28)
+- [MCP 2025-11-25 Lifecycle and Transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)

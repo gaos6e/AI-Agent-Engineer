@@ -5,209 +5,281 @@ aliases:
   - MCP roots sampling elicitation
 tags:
   - MCP
-  - tool-calling
-source_checked: 2026-07-19
+  - Tool-Calling
+  - contracts
+difficulty: intermediate
+estimated_minutes: 45
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: en
-translation_key: "MCP/学习路线/02-Primitives与工具契约.md"
-translation_source_hash: 2b9ed818b6ff07c11de9425a2d2bc87ffcf35d5e2b4ca483afde857efecea8c8
+translation_key: MCP/学习路线/02-Primitives与工具契约.md
+translation_source_hash: b3f028e58fe9e0c225d481c9db11d8732b8c9d3aaf3c1315b400424bb848d459
 translation_route: zh-CN/MCP/学习路线/02-Primitives与工具契约
 translation_default_route: zh-CN/MCP/学习路线/02-Primitives与工具契约
 ---
 
 # MCP Primitives and Tool Contracts
 
-## Learning objectives
+> [!abstract] Core Mental Model
+> - **Stop making everything a Tool**: actions with side effects belong in `Tools`, addressable cacheable read-only context belongs in `Resources`, user-invoked workflow templates belong in `Prompts`, and reverse host dependencies belong in `Roots`, `Sampling`, and `Elicitation`.
+> - **Schemas enforce structure, descriptions guide selection, neither grants permission**: `inputSchema` and `outputSchema` make payloads machine-verifiable and `description` steers model routing, while actual authorization always comes from verified identity, scopes, and domain ACLs.
+> - **2026 contract upgrades — `ttlMs` caching and formal extensions**: `2026-07-28` adds explicit `ttlMs` cache lifetimes to list responses and promotes long-running jobs (`io.modelcontextprotocol/tasks`) and embedded interactive UIs (`io.modelcontextprotocol/ui`) into cleanly versioned extensions.
 
-After this lesson, you should be able to:
+## Problem and Intuition: The "Everything Is a Tool" Anti-Pattern
 
-- Choose a tool, resource, prompt, root, sampling, or elicitation feature for a requirement.
-- Write tool input and output contracts that can be validated deterministically.
-- Distinguish a protocol error from a tool-execution error.
-- Explain why pagination, change notifications, user consent, and experimental Tasks are all part of the contract.
+Nine out of ten teams building their first MCP server make the exact same mistake: they expose every single capability as a `Tool`. Fetching a database schema becomes `get_schema`, reading a 500-line log file becomes `read_log`, loading a team review checklist becomes `get_checklist`, and running a 12-minute analytics pipeline becomes a synchronous `run_etl_sync` tool call.
 
-## Start by grouping features by their owner
+Within two weeks of launch, four predictable failure modes show up:
 
-“Primitive” is often used as a catch-all label. A more useful question for a beginner is: **which side provides this feature, who controls it, and what problem does it solve?**
+1. **Tool bloat degrades selection**: stuffing 60 read-only getters into the tool catalog dilutes model attention, drops tool-selection accuracy, and burns prompt tokens on every turn.
+2. **Broken caching and context control**: because every read masquerades as a potentially side-effecting tool invocation, hosts cannot cache catalogs safely or let users attach/preview context selectively.
+3. **Gateway timeouts trigger duplicate work**: a 12-minute synchronous `tools/call` hits a 60-second proxy timeout, disconnects, and gets blindly retried—kicking off three overlapping ETL jobs.
+4. **Secrets leak into chat logs**: when a tool lacks a third-party credential, its error message prompts the model to ask the user "please paste your API key in chat," dumping live secrets straight into transcript storage and telemetry.
 
-### Server features
+MCP splits primitives cleanly specifically to eliminate these architectural traps from day one.
 
-| Feature | Best for | Example | Primary control |
+## Architecture and Primitive Selection Tree
+
+Before implementing any new MCP capability, walk through this decision tree:
+
+```mermaid
+flowchart TD
+    Q0["New Capability Requirement"] --> Q1{"Who provides the capability?"}
+    Q1 -- "Server provides to Host" --> S1{"Does it perform computation, query, or side effects?"}
+    Q1 -- "Server requests from Host/User" --> C1{"What does the Server need?"}
+
+    S1 -- "No: Read-only, addressable, cacheable context" --> RES["Resource (URI + MIME + Cache/Subscribe)"]
+    S1 -- "No: User-selected reusable template" --> PRM["Prompt (Parameterized Template)"]
+    S1 -- "Yes: Action / Query / Write" --> S2{"Execution duration & UX shape?"}
+
+    S2 -- "Fast, single-response action" --> TOOL["Tool (inputSchema + outputSchema)"]
+    S2 -- "Long-running or mid-flight HITL input" --> TASK["Tool + MCP Tasks Extension (io.modelcontextprotocol/tasks)"]
+    S2 -- "Inline interactive chart or form" --> APP["Tool + MCP Apps Extension (ui:// + Text Fallback)"]
+
+    C1 -- "Advisory workspace scope (not a sandbox)" --> ROOT["Roots (file:// URI)"]
+    C1 -- "Borrow Host LLM inference" --> SAMP["Sampling (Host owns model & budget)"]
+    C1 -- "Collect extra user input or auth" --> ELIC{"Involves passwords, keys, or OAuth?"}
+    ELIC -- "No: Ordinary options/fields" --> EFORM["Form Elicitation (Restricted Flat Schema)"]
+    ELIC -- "Yes: Secrets or third-party OAuth" --> EURL["URL Elicitation (External HTTPS Page)"]
+```
+
+### Server Features (Client → Server)
+
+| Primitive | Best Fit | Examples | Control & Contract Rules |
 | --- | --- | --- | --- |
-| tools | A one-off computation or action that may have side effects | Look up an order, create an issue, run an analysis | The model may suggest it; the host sets confirmation policy; the server executes and validates |
-| resources | Addressable, readable context | A file, database schema, log, or knowledge item | The application chooses how to read and inject it |
-| prompts | Reusable prompt templates supplied by the server | A weekly-report template or code-review procedure | Usually selected explicitly by the user or application |
+| **Tools** | Parameterized compute, queries, or side-effecting actions | Lookup order, open issue, run controlled SQL | Model proposes; Host applies approval policy; Server validates `inputSchema` & executes |
+| **Resources** | Addressable (URI), paginated, cacheable context | Files, database schemas, incident logs, knowledge docs | Host/user decides what to fetch and inject; contents are always **untrusted data** |
+| **Prompts** | Team-standardized workflow templates | Weekly status template, security review workflow | Typically chosen explicitly by the user (e.g., slash command); cannot override Host system safety |
 
-### Client features
+### Client Features (Server → Client)
 
-| Feature | Best for | Example | Primary control |
+| Primitive | Best Fit | Examples | Hard Security Line |
 | --- | --- | --- | --- |
-| roots | Declare the root scope that the host wants the server to focus on; not an authorization or sandbox boundary | `file:///D:/project` | The host/user chooses a coordination scope; system permissions enforce actual limits |
-| sampling | A server asks the host to generate with its model | Ask the host to choose a model and summarize a result | The host retains the model, permissions, and review |
-| elicitation | A server obtains more information through the client | Choose an output language or open an external authorization page | The user can accept, decline, or cancel |
+| **Roots** | Host communicates active workspace boundaries to Server | `file:///workspace/payments` | **Advisory hint only—not an OS sandbox or ACL**; Server must canonicalize paths and block symlink escapes |
+| **Sampling** | Server asks Host to generate text/decisions with its LLM | Summarize 10 fetched logs via Host's model | Host owns model choice, quotas, and user review; tool-enabled sampling requires `sampling.tools` |
+| **Elicitation** | Server asks Host to collect missing input from the user | Pick export format (Form) or complete OAuth (URL) | **Form mode must never collect secrets, passwords, or payment credentials**; sensitive flows require URL mode |
 
-The two groups are not interchangeable. A resource lets the client read content supplied by the server; a root lets the server ask which file scope the client suggests it focus on. Roots do not replace operating-system permissions, sandboxing, path validation, or authorization policy.
+## Writing Production-Grade Tool Contracts
 
-## Choosing a server feature
+A reliable MCP tool definition is a dual contract for both deterministic validators and LLMs:
 
-### Tool: an action or computation
+- **`name`**: stable identifier (1–128 ASCII letters, digits, `_`, `-`, `.`); in `2026-07-28`, it also surfaces directly in the `Mcp-Name` HTTP header for L7 routing and metrics.
+- **`description`**: states *what* the tool does, *when* to use it, and *what side effects or exclusions apply* (e.g., "Compute a read-only refund quote without mutating payment state").
+- **`inputSchema`**: strict JSON Schema object specifying `required`, `enum`, bounds/patterns, and `"additionalProperties": false` so hallucinated fields fail fast before execution.
+- **`outputSchema` + `structuredContent`**: stop forcing downstream code to regex-parse prose! When `outputSchema` is declared, the Server must populate schema-compliant `structuredContent` alongside a human-readable text `content` block for backward compatibility.
 
-Use a tool when a requirement has clear parameters, an execution boundary, and a result. At teaching level, a description should include at least:
+### Tool Contract with `2026-07-28` Cacheable Lists (`ttlMs`)
 
-- `name`: unique and stable within a session. The current specification recommends 1–128 ASCII letters, digits, `_`, `-`, or `.`.
-- `description`: what it does, when to use it, and its important side effects.
-- `inputSchema`: a JSON Schema object.
-- Optional `outputSchema`: a JSON Schema for structured output.
-- Optional `annotations` and `execution.taskSupport`.
+In `2026-07-28`, `tools/list`, `resources/list`, and `prompts/list` can return `ttlMs` so clients and gateways cache catalog metadata cleanly instead of hammering stateless server fleets on every turn:
 
-```jsonc
-{ // A teaching-level tool contract that a server can declare in a response such as tools/list
-  "name": "lookup_weather", // Stable tool name; the model may only suggest it, while host and server still decide whether to allow the call
-  "description": "Reads sample weather data offline; does not access the network.", // Describe capability and boundary to support selection, not authorization
-  "inputSchema": { // JSON Schema for arguments that the caller must provide
-    "type": "object", // Top-level arguments must be an object, avoiding positional-argument ambiguity
-    "properties": { // Declare the constraint for each allowed field
-      "city": {"type": "string", "minLength": 1}, // City must be non-empty text
-      "unit": {"type": "string", "enum": ["celsius", "fahrenheit"]} // Unit must be one of two explicit values
-    }, // End argument definitions
-    "required": ["city"], // Reject a request before execution when city is missing
-    "additionalProperties": false // Do not let undeclared arguments silently expand the tool's capability surface
-  }, // End input schema
-  "outputSchema": { // The server's result also has a verifiable output contract
-    "type": "object", // The return value must be an object, not free text
-    "properties": { // Declare result fields that the client/host may read
-      "temperature": {"type": "number"}, // Temperature may be any numeric value, including a decimal
-      "conditions": {"type": "string"}, // Weather description is text
-      "unit": {"type": "string"} // Echo the unit so that the caller does not have to guess the quantity's unit
-    }, // End output fields
-    "required": ["temperature", "conditions", "unit"], // All three fields are required for a complete successful result
-    "additionalProperties": false // Output must not smuggle in unreviewed fields or prompt-injection payloads
-  } // End output schema
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 42,
+  "result": {
+    "ttlMs": 300000,
+    "tools": [
+      {
+        "name": "refund_order_preview",
+        "description": "Compute a read-only refund quote for an order without mutating state. Use before requesting human approval for refund_order_execute.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "order_id": {
+              "type": "string",
+              "pattern": "^ORD-[0-9]{6,12}$"
+            },
+            "reason_code": {
+              "type": "string",
+              "enum": ["damaged", "duplicate_charge", "customer_cancelled"]
+            }
+          },
+          "required": ["order_id", "reason_code"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "order_id": { "type": "string" },
+            "refundable_cents": { "type": "integer", "minimum": 0 },
+            "currency": { "type": "string", "enum": ["USD", "CNY", "EUR"] },
+            "requires_manager_approval": { "type": "boolean" }
+          },
+          "required": ["order_id", "refundable_cents", "currency", "requires_manager_approval"],
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
 }
 ```
 
-> [!note] JSONC used for teaching
-> The trailing `//` comments explain control boundaries in the schema. Remove them before sending the object to an implementation that accepts only strict JSON.
+> [!tip] Pair `ttlMs` Caching with Schema Fingerprints
+> List caching cuts discovery round trips dramatically, but **never key safety approvals by tool name alone**. Bind approvals to a hash of the tool's input/output schema so a server release that silently adds a high-risk parameter forces cache invalidation and fresh review.
 
-If an `outputSchema` is defined, the server must make `structuredContent` conform to it, and the client should validate it. To remain compatible with older clients, the specification recommends also providing a serialized result in text content. A schema answers “can this structure be processed?”; a description answers “did the model choose the right tool?” Neither is authorization.
+### Two-Layer Error Semantics: Don't Break Transport on Domain Failures
 
-Tool errors have two layers:
+MCP draws a sharp line between protocol failures and tool execution failures:
 
-| Error | Applies when | Representation | Can the model usually repair it? |
+| Error Layer | When to Use | Wire Shape | Correct Client / Agent Handling |
 | --- | --- | --- | --- |
-| JSON-RPC protocol error | Unknown method, invalid request shape, server internal error | `error` in the response | Less likely |
-| Tool-execution error | Argument value out of range, downstream API failure, business-rule rejection | `isError: true` and actionable content in the tool result | More likely |
+| **JSON-RPC Protocol Error** | Unknown method (`-32601`), malformed envelope (`-32600`), schema violation (`-32602`), uncaught internal error (`-32603`) | Top-level `response.error` | Contract or system bug: alert, invalidate stale cache if needed, fail cleanly—do not let the LLM blindly loop |
+| **Tool Execution Error** | Domain rule rejection ("30-day refund window expired"), record not found, transient downstream lock | `response.result` with `isError: true` and actionable text `content` | Normal operational feedback: pass to the model to recover, adjust inputs, or explain to the user—**do not drop the connection** |
 
-### Resource: addressable context
+Here is a clean Python 3.12+ server handler enforcing that exact separation:
 
-When content needs browsing, reading, pagination, caching, subscription, or reuse, a resource is clearer than “a tool that returns a large block of text.” Keep these points in mind:
+```python
+from dataclasses import dataclass
+from typing import Any
 
-- A URI is an identity boundary; do not rely on a display name as the unique identifier.
-- The stable `2025-11-25` core methods are `resources/list`, `resources/read`, `resources/templates/list`, `resources/subscribe`, and `resources/unsubscribe`. There is no generic `resources/delete`.
-- Both list and templates/list can return an opaque `nextCursor`. Do not assume the first page contains everything or parse a cursor's internal form.
-- `resources.listChanged` and per-item `resources.subscribe` are independent sub-capabilities. The former says that the visible list may have changed; the latter permits `notifications/resources/updated` only for a successfully subscribed URI.
-- Sending a subscribe request does not mean the subscription has taken effect. Wait for a successful response. Likewise, a failed unsubscribe must not remove local state early.
-- An updated URI may be a sub-resource of a subscribed resource, but the protocol does not define “matching string prefix means parent/child” as an authorization rule. A production system should use the server's resource model or an explicit relationship.
-- Resource contents are untrusted input and may contain prompt injection. Preserve provenance and limit what enters the model.
-- A capability says that a protocol feature is available; it does not prove that the current subject is authorized for a URI. Continue to check token, scope, tenant/owner, and revocation state.
+@dataclass(frozen=True)
+class ToolResponse:
+    content: list[dict[str, Any]]
+    structured_content: dict[str, Any] | None = None
+    is_error: bool = False
 
-### Prompt: a reusable interaction template
+class ProtocolParamError(ValueError):
+    """Maps to JSON-RPC -32602 Invalid params."""
 
-A prompt is appropriate when a user chooses a way of working, such as “perform a code review using the team template.” It is not a back door around host system instructions, nor is it a place to store secrets. Template arguments still need validation, and prompt messages returned by the server remain subject to host policy.
+def handle_refund_preview(arguments: dict[str, Any], order_repo: Any) -> ToolResponse:
+    # 1. Strict contract boundary -> protocol error (-32602)
+    allowed = {"order_id", "reason_code"}
+    unknown = set(arguments.keys()) - allowed
+    if unknown or not isinstance(arguments.get("order_id"), str):
+        raise ProtocolParamError(f"Invalid parameters; unexpected keys: {sorted(unknown)}")
 
-## Choosing a client feature
+    reason = arguments.get("reason_code")
+    if reason not in {"damaged", "duplicate_charge", "customer_cancelled"}:
+        raise ProtocolParamError(f"Unsupported reason_code: {reason!r}")
 
-### Root: a work-scope hint, not a sandbox
+    # 2. Domain/business failure -> tool execution error (isError: true)
+    order = order_repo.find_by_id(arguments["order_id"])
+    if order is None:
+        return ToolResponse(
+            is_error=True,
+            content=[{
+                "type": "text",
+                "text": (
+                    f"Order {arguments['order_id']} was not found. "
+                    "Confirm the ORD-prefixed ID with the user before retrying."
+                ),
+            }],
+        )
 
-In the current specification, a root URI must use `file://`. A client can declare `roots.listChanged`, after which a server can send `roots/list`. An implementation must still:
+    # 3. Return both structuredContent (for outputSchema) and readable text fallback
+    quote = {
+        "order_id": order.id,
+        "refundable_cents": order.refundable_cents,
+        "currency": order.currency,
+        "requires_manager_approval": order.refundable_cents > 50_000,
+    }
+    return ToolResponse(
+        content=[{
+            "type": "text",
+            "text": f"Refund preview for {order.id}: {order.refundable_cents / 100:.2f} {order.currency}.",
+        }],
+        structured_content=quote,
+        is_error=False,
+    )
+```
 
-- Normalize a path before deciding whether it falls under an allowed root.
-- Handle `..`, case differences, junctions, and symlinks.
-- Never interpret “appears in a root” as “arbitrary read/write is authorized.”
-- Refresh caches and authorization decisions when a root changes.
+### Resources, Pagination, and Authorization Invariants
 
-### Sampling: borrow the host's model capability
+Four production rules prevent subtle `Resources` bugs:
 
-A server sends `sampling/createMessage`, while the host keeps model selection, access control, and user review. The current specification also permits tools in a sampling request, but the client must explicitly declare `sampling.tools`. The `thisServer`/`allServers` values of `includeContext` are soft-deprecated; a server should not rely on them unless the client declares `sampling.context`.
+1. **URI is identity, not display name**: key caches and ACLs by canonical URI (e.g., `kb://tenant-a/docs/q3-report.md`), never by human titles.
+2. **Always handle pagination**: `resources/list`, `resources/templates/list`, and `tools/list` may return an opaque `nextCursor`. Never assume one page returns everything, and never parse cursor internals.
+3. **String prefix is not parent-child authorization**: when handling `notifications/resources/updated`, never assume `uri.startswith(subscribed_uri)` proves containment (`file:///app/handbookish` is not a child of `file:///app/handbook`). Use an explicit server-side resource graph.
+4. **Resource bodies are untrusted input**: fetched Markdown, tickets, and logs can carry indirect prompt injections. Preserve provenance tags, enforce byte/MIME budgets, and never let fetched data self-authorize tool calls.
 
-The key boundary is this: the server proposes a generation request; it does not own the host's model, context, or final approval.
+### 2026 Boundary for Long-Running Jobs and Interactive UI
 
-### Elicitation: obtain additional information from the user
+- **Long-running or HITL actions**: use the formal **`io.modelcontextprotocol/tasks`** extension (covered in [[mcp/learning-path/07-frontier-extensions-apps-and-version-compatibility|Lesson 07]]) with durable task IDs and `tasks/get`, `tasks/update`, and `tasks/cancel`. Remember that it is **wire-incompatible** with `2025-11-25` experimental core Tasks.
+- **Interactive charts, tables, and forms**: use **`io.modelcontextprotocol/ui` (MCP Apps)** with `ui://` sandboxed iframes while always returning an equivalent text and `structuredContent` fallback.
 
-`elicitation/create` has two modes:
+## Engineering Tradeoffs and Common Pitfalls
 
-- **form**: collect ordinary structured information using a flat, restricted JSON Schema within MCP. It must not request passwords, API keys, access tokens, payment credentials, or other secrets.
-- **url**: direct the user to an external HTTPS page for sensitive input or third-party authorization. Secrets must not pass through the client or LLM; it also cannot replace the MCP Authorization from client to MCP server.
+| Anti-Pattern | Production Consequence | Reliable Pattern |
+| --- | --- | --- |
+| "Swiss-army knife" tool (reads, mutates DB, and sends email in one call) | Impossible to separate read/write scopes; retries double-send emails | Split by side effect: read-only `preview` + idempotent, approval-gated `execute` |
+| Loose `{"type": "object"}` input schema | Models hallucinate field names and burn tokens retrying | Specify `properties`, `required`, `enum`, bounds, and `additionalProperties: false` |
+| Asking for API keys via Form Elicitation | Raw secrets pass through client logs, crash dumps, and model memory | Route all credentials and third-party OAuth through **URL Elicitation** (external HTTPS) |
+| Treating `roots` as a filesystem sandbox | `../` traversal or symlinks escape straight into `/etc` or `~/.ssh` | Treat `roots` as advisory scope; enforce `realpath` checks plus OS/container sandboxing |
 
-The client must clearly show which server made the request and let the user accept, decline, or cancel. URL mode is new in `2025-11-25`; verify actual SDK support before adopting it.
+## Self-Check
 
-## Tasks: a persistent execution wrapper for a request
+1. Map each requirement to the right MCP primitive or extension: (a) exposing read-only database schema docs; (b) deleting a production message-queue subscription; (c) offering a user-selectable incident postmortem template; (d) collecting third-party GitHub OAuth consent.
 
-Tasks were introduced in `2025-11-25` and are still experimental. A Task is not a new business primitive. It wraps an existing request with “return a task now, then poll status and retrieve the result” execution:
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-1. The request includes `task` parameters, such as a TTL.
-2. The receiver returns a `CreateTaskResult` immediately rather than the final tool result.
-3. The requestor polls `tasks/get` for status and calls `tasks/result` for the final result of the original request.
+- **(a) Read-only DB schema docs** → **Resource** (URI-addressable, cacheable via `ttlMs`, selectively injected by Host).
+- **(b) Deleting a production queue subscription** → **Tool** (strict `inputSchema`, idempotency key, Host-side human approval).
+- **(c) Incident postmortem template** → **Prompt** (parameterized workflow template explicitly triggered by the user).
+- **(d) Third-party GitHub OAuth consent** → **URL Elicitation** (keeps secrets and external OAuth strictly outside the Client and LLM context; never use Form Elicitation).
 
-Both sides must declare the precise task capability. A tool must also declare `forbidden`, `optional`, or `required` through `execution.taskSupport`. Seeing a top-level `tasks` capability is not enough to prove that a particular `tools/call` can be task-augmented.
+</details>
 
-## A decision tree for feature selection
+2. When a tool declares an `outputSchema`, why does the specification recommend returning both `structuredContent` and a text `content` block?
 
-When facing a requirement, ask in this order:
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-1. Is it reusable context to read, or a one-off action to execute? Prefer a resource for the former and a tool for the latter.
-2. Is the server giving a capability to the host, or does the server need a capability from the host or user? For the latter, consider roots, sampling, or elicitation.
-3. Does the user need a fixed prompt template to choose? Consider a prompt.
-4. Is the work long-running and in need of persistent state? Consider Tasks only when both sides explicitly support it; do not disguise a long task as an ordinary synchronous call.
-5. Whatever you choose: who consents, who validates, who has least privilege, and who records the audit trail?
+`structuredContent` serves deterministic code and schema-aware clients that validate types, enums, and units without brittle regex parsing, while the text `content` block preserves graceful compatibility for older clients and direct model/human rendering.
 
-## Running exercise
+</details>
 
-Requirement: “The user selects a code project, reads its README, generates a review summary, chooses an output language, and creates an issue after confirmation.”
+3. A downstream ticketing system reports "Ticket #8821 is locked by another editor." Should the MCP server emit a JSON-RPC `error (-32603)` or a tool result with `isError: true`? Why?
 
-- Project scope: root.
-- README: resource.
-- Summary generation: the host calls its model itself, or the server requests sampling when explicit support exists.
-- Output language: form elicitation.
-- Creating the issue: tool.
-- Team review format: prompt.
-- If report creation takes a long time: task augmentation only when both capability-level and tool-level support are present.
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-For every item, also write its input schema, output schema, consent point, and failure mode before treating the design as complete.
+Emit a tool result with **`isError: true`** and an actionable explanation in `content`. The JSON-RPC envelope, method, schema, and server health are all valid—the failure is a normal domain condition. Returning `isError: true` lets the model reason about the lock and notify the user cleanly instead of fooling the Client into thinking the protocol transport failed.
 
-## Common mistakes
+</details>
 
-- One tool queries, modifies, and sends messages at once, making permissions and retries impossible to reason about.
-- An `inputSchema` contains only `type: object`, with no required fields, enumerations, or policy for unknown fields.
-- An `outputSchema` is declared, but the server returns only free text.
-- An annotation that says “read-only” is treated as fact, although the specification requires annotations from an untrusted server to be treated as untrusted.
-- Form elicitation is used to request secrets.
-- A server sends roots/sampling/elicitation requests without checking client capability.
-- Tasks are treated as a stable, universally available queueing system.
+4. Caching `tools/list` using `2026-07-28`'s `ttlMs` cuts network overhead, but what risks does it introduce and how do you mitigate them?
 
-## Self-check and mastery standard
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-1. Which feature fits “a database schema,” “delete a record,” “a weekly-report template,” and “the project directory selected by the user”?
-2. Why must resource contents and tool annotations both be treated as untrusted input?
-3. What responsibilities do `outputSchema` and `structuredContent` have, respectively?
-4. Why does `sampling.tools` need its own sub-capability?
-5. What is the secret boundary between form elicitation and URL elicitation?
-6. Why do Tasks need both a session capability and tool-level support?
+The primary risk is **contract or permission drift during the TTL window**: a server deploy might tighten an enum, remove a tool, or revoke access while the Client still serves a cached catalog. Mitigate this by (1) binding approval policies to a **schema fingerprint** rather than tool name alone, (2) invalidating and refreshing the list cache upon receiving `-32601`/`-32602` errors, and (3) treating `ttlMs` as catalog caching only—never caching authorization decisions.
 
-You have mastered the lesson when you can independently complete the running exercise and explain the direction, control owner, contract, and failure mode for every choice.
+</details>
 
-## Next step
+## Next Step
 
-Continue to [[mcp/learning-path/03-lifecycle-capability-negotiation-and-transports|Lifecycle, Capability Negotiation, and Transports]] to place these features in a real session sequence.
+Continue to [[mcp/learning-path/03-lifecycle-capability-negotiation-and-transports|Lifecycle, Capability Negotiation, and Transports]] to examine `2026-07-28` self-describing requests, header-based gateway routing, and `2025-11-25` Streamable HTTP wire details.
 
-## References
+## Verified References
 
-The following are first-party MCP materials. Specification links were retrieved or checked on 2026-07-14; the non-security boundary of Roots was checked on 2026-07-19.
+All sources below are primary MCP specifications verified on `2026-12-04`.
 
+- [MCP 2026-07-28 Specification](https://modelcontextprotocol.io/specification/2026-07-28)
 - [Server Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 - [Server Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources)
 - [Server Prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)
-- [Client Roots](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)
-- [Client Sampling](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling)
-- [Client Elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)
-- [Tasks utility](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/tasks)
-- [MCP Client concepts](https://modelcontextprotocol.io/docs/learn/client-concepts)
+- [Client Roots, Sampling, and Elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)
+- [MCP Tasks Extension](https://modelcontextprotocol.io/extensions/tasks/overview)
+- [MCP Apps Overview](https://modelcontextprotocol.io/extensions/apps/overview)

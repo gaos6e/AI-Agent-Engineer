@@ -1,179 +1,217 @@
 ---
 title: "Configuration, Logging, and Sensitive Information"
-tags: [ ai-agent-engineer, Python, observability, security ]
-aliases: [ Python configuration and logging, Python sensitive-data protection ]
+tags:
+  - AI-Agent-Engineer
+  - python
+  - observability
+  - security
+aliases:
+  - Python Config and Logging
+  - Python Secret Hygiene
+difficulty: beginner
+estimated_minutes: 50
+content_origin: original
+content_status: validated
+source_checked: 2026-12-04
 lang: en
-translation_key: "Python基础/Agent工程路线/02-可靠性与测试/06-配置日志与敏感信息.md"
-translation_source_hash: ed3b83305d4249cacac15f6f97616c64c7213d11c8547aa31348ba9781982a6c
+translation_key: Python基础/Agent工程路线/02-可靠性与测试/06-配置日志与敏感信息.md
+translation_source_hash: 3b9e1be9dcad79618ff44ebcd1fde134495d4b9817a339bc042717027a1f07e7
 translation_route: zh-CN/Python基础/Agent工程路线/02-可靠性与测试/06-配置日志与敏感信息
 translation_default_route: zh-CN/Python基础/Agent工程路线/02-可靠性与测试/06-配置日志与敏感信息
 ---
 
 # Configuration, Logging, and Sensitive Information
 
-## Objective
+> [!abstract] Core Mental Model
+> - **Validate configuration once at startup (Fail Fast)**: Separate environment knobs (timeouts, concurrency caps, endpoints, secrets) from code and parse them into an immutable `Settings` object at boot—fail at second zero rather than at 3:00 AM.
+> - **Keep `stdout` pure for machine results and route diagnostic logs to `stderr`/Logger**: Never drop ad-hoc `print("debug...")` statements into a JSON CLI.
+> - **Redact logs via field allowlists, never fragile regex scrubbing**: Keep API keys, auth headers, full user prompts, and PII out of logs by default; once a secret enters Git history, `.gitignore` cannot save you—revoke and rotate it immediately.
 
-Separate values that vary by environment from code, validate configuration at startup, and produce log evidence so an Agent tool call can be located, correlated, and reviewed—without recording keys, complete prompts, or unnecessary personal data.
+## Problem and Intuition: How One Casual `logger.info(request)` Triggered a Sev-0 Security Incident
 
-## Configuration is not scattered global state
+Debugging an intermittent HTTP 422 on an LLM tool call, an engineer added `logger.info("request=%s", vars(req))` to production—dumping full HTTP headers and raw uploaded customer contracts into the company log aggregator.
 
-Configuration answers “how does this same code run in this environment?” Examples include timeouts, concurrency limits, service addresses, and feature flags. Business input answers “what should this one invocation process?” A secret is protected configuration, but it must not enter the repository.
+Forty-eight hours later, security paged the team on a Sev-0 incident:
+1. Hundreds of engineers and analysts could query plaintext `Authorization: Bearer ...` keys alongside customer tax IDs and bank numbers;
+2. Meanwhile, a companion CLI printed `"Loaded config OK"` to `stdout`, breaking every downstream `my-tool tasks.json | jq .total` pipeline;
+3. Elsewhere, a developer accidentally committed `.env` to a public repo, added `.env` to `.gitignore` in the next commit assuming it fixed the leak, and watched automated bots drain the API quota within three minutes using the prior commit.
 
-Precedence must be explicit, for example:
+Disciplined config boundaries, channel separation, and allowlist logging keep agent backends both observable and breach-free.
 
-```text
-Safe defaults in code < configuration file < environment variables < explicit CLI arguments
-```
+## Architecture and Mechanism: Configuration Precedence and Four Observability Channels
 
-Not every project needs all four layers. The important point is one centralized parsing entry point that produces a validated object once at startup:
+### 1. Explicit Configuration Precedence
+
+Separate environment configuration ("how this binary runs here") from per-request business inputs ("what this call processes") using one clear override hierarchy:
+
+`Safe Code Defaults  <  Non-Secret Config File  <  Env Vars / Secret Manager  <  Explicit CLI Flags`
+
+### 2. Keeping Results, Logs, Metrics, and Traces Strictly Separate
+
+| Channel | Consumer | What Belongs Here | Never Include |
+| --- | --- | --- | --- |
+| **User Output (`stdout` / HTTP Body)** | Downstream scripts or end users | Stable structured payload or actionable message | Debug `print`s, raw tracebacks, internal paths |
+| **Diagnostic Logs (`stderr` / Logger)** | On-call engineers & log search | Timestamp, level, event name, `trace_id`, latency, error code | API keys, cookies, raw prompts/contracts, PII |
+| **Metrics** | Alerts & SLO dashboards | Aggregatable counters and histograms (error rate, P95, tokens) | High-cardinality random IDs (`user_id`, `trace_id`) |
+| **Distributed Traces** | Latency & multi-step root-cause analysis | Causal spans across tools, cache hits, release version tags | Unredacted sensitive payloads |
+
+> [!tip] `trace_id` vs. `idempotency_key`
+> A `trace_id` stitches together logs and spans across one operational call chain for observability; an `idempotency_key` tells a server that two requests represent the exact same business intent so writes execute only once. Use opaque random UUIDs/ULIDs for both—never raw emails or personal identifiers.
+
+## Engineering Practice: Fail-Fast Config Loader and Allowlist-Only Structured Logging
+
+A reusable Python 3.12+ pattern for validated startup settings and safe diagnostic logging:
 
 ```python
+import logging
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 
 class ConfigError(ValueError):
-    pass
+    """Raised when startup configuration is missing or out of bounds."""
 
 
 @dataclass(frozen=True, slots=True)
 class Settings:
     request_timeout_seconds: float
     max_concurrency: int
+    # repr=False cuts accidental print exposure, yet is NOT a security boundary on its own
     api_key: str = field(repr=False)
 
 
-def load_settings(environ: dict[str, str] | None = None) -> Settings:
+def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
+    """Accept an injectable mapping so tests never mutate real os.environ."""
     source = os.environ if environ is None else environ
-    api_key = source.get("EXAMPLE_API_KEY", "").strip()
+    api_key = source.get("AGENT_API_KEY", "").strip()
     if not api_key:
-        raise ConfigError("EXAMPLE_API_KEY is required")
+        raise ConfigError("Missing required environment variable: AGENT_API_KEY")
+
     try:
         timeout = float(source.get("REQUEST_TIMEOUT_SECONDS", "20"))
         concurrency = int(source.get("MAX_CONCURRENCY", "4"))
     except ValueError as exc:
-        raise ConfigError("timeout and concurrency must be numbers") from exc
+        raise ConfigError("REQUEST_TIMEOUT_SECONDS and MAX_CONCURRENCY must be numeric") from exc
+
     if not 0 < timeout <= 120:
         raise ConfigError("REQUEST_TIMEOUT_SECONDS must be in (0, 120]")
     if not 1 <= concurrency <= 32:
         raise ConfigError("MAX_CONCURRENCY must be in [1, 32]")
-    return Settings(timeout, concurrency, api_key)
-```
 
-Taking `environ` as a parameter lets tests pass a fake dictionary without polluting the real process environment.
+    return Settings(
+        request_timeout_seconds=timeout,
+        max_concurrency=concurrency,
+        api_key=api_key,
+    )
 
-`repr=False` reduces the chance of displaying a key in debugging output, but it is not a security boundary: the value can still be read, serialized, or logged elsewhere. Higher-risk systems should use a dedicated secret provider and prevent secret objects from entering general configuration printing, exception, and telemetry paths.
 
-## Secrets receive placeholder instructions only
+# Allowlist non-sensitive diagnostic fields so newly added secret keys never leak by default
+ALLOWED_LOG_FIELDS = frozenset({"trace_id", "event", "stage", "attempt", "duration_ms", "error_code"})
 
-A repository can include `.env.example`, but it must contain only variable names and invalid placeholders:
 
-```dotenv
-EXAMPLE_API_KEY=replace-with-your-own-key
-REQUEST_TIMEOUT_SECONDS=20
-MAX_CONCURRENCY=4
-```
+def sanitize_log_context(raw: Mapping[str, object]) -> dict[str, object]:
+    """Fail-closed allowlist beats fragile regex scrubbing on nested or new fields."""
+    return {k: v for k, v in raw.items() if k in ALLOWED_LOG_FIELDS}
 
-Real `.env` files, tokens, cookies, and service-account files must not enter the vault or Git. In production, prefer the platform secret-management service and constrain who can read a secret, why, and for how long. Once a secret enters Git history, a new `.gitignore` entry cannot eliminate the leak; stop the submission, revoke or rotate the credential, and handle history only with authorization.
-
-## Logs and user output are separate channels
-
-- **User output**: task results or actionable failure guidance.
-- **Diagnostic logs**: time, level, event, correlation ID, duration, and stable error category.
-- **Metrics**: aggregable counts and distributions.
-- **Trace**: the causal path of one request across steps or services.
-
-Library modules should only obtain a logger and emit records; the application entry point configures handlers and levels:
-
-```python
-import logging
 
 logger = logging.getLogger(__name__)
 
 
-def run_task(task_id: str) -> None:
-    # process and KnownDependencyError are defined by the application's execution adapter.
-    logger.info("task_started task_id=%s", task_id)
-    try:
-        process(task_id)
-    except KnownDependencyError:
-        logger.exception("task_failed task_id=%s category=dependency", task_id)
-        raise
-    else:
-        logger.info("task_completed task_id=%s", task_id)
+def log_tool_outcome(context: Mapping[str, object]) -> None:
+    safe = sanitize_log_context(context)
+    # Lazy % formatting avoids string building when INFO logging is disabled
+    logger.info("tool_event fields=%s", safe)
 ```
 
-`logger.info("count=%d", count)` uses deferred formatting, so do not construct an expensive string just for logging. Use `logger.exception()` in an exception context; it automatically includes the stack trace.
+### Library vs. Application Logging Rule
 
-An entry-point configuration example:
+- **Reusable library modules**: Call `logger = logging.getLogger(__name__)` and emit events, but **never call `logging.basicConfig()`** or attach global handlers—leave handler and level decisions to the host application.
+- **Application entry point (`cli.py` / `main.py`)**: Configure handlers once, directing diagnostic logs to `sys.stderr` so `sys.stdout` stays clean JSON.
 
-```python
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s %(message)s",
-)
+### `.env.example` and Local Secret Injection
+
+Commit only placeholder templates in `.env.example`:
+
+```dotenv
+AGENT_API_KEY=YOUR_API_KEY
+REQUEST_TIMEOUT_SECONDS=20
+MAX_CONCURRENCY=4
 ```
 
-`basicConfig()` may do nothing when the root logger already has a handler. Configure it once in the application; reusable libraries must not call it on their own. When production uses JSON logs, an audited logging adapter should encode them consistently instead of hand-building strings that merely look like JSON.
+Inject secrets ephemerally in your shell during local development:
 
-## What to record and what to avoid
+```bash
+# macOS / Linux (Bash)
+export AGENT_API_KEY="YOUR_API_KEY"
+export REQUEST_TIMEOUT_SECONDS="15"
+python3 -m my_agent.cli --help
+```
 
-Recommended fields:
+```powershell
+# Windows (PowerShell 7)
+$env:AGENT_API_KEY = "YOUR_API_KEY"
+$env:REQUEST_TIMEOUT_SECONDS = "15"
+python -m my_agent.cli --help
+```
 
-- `trace_id` / `operation_id` to connect one operation;
-- a stable event name and error category;
-- stage, attempt count, duration, and input/output sizes;
-- non-sensitive version identifiers for models, tools, or configuration; and
-- whether caching, degradation, or human approval was used.
+> [!danger] Exact Response Order If a Real Secret Enters Git
+> 1. **Revoke and rotate the credential immediately** in the provider console (assume compromise the second it was pushed);
+> 2. Audit provider billing and access logs for unauthorized usage;
+> 3. Under team approval, purge history, add `.env` to `.gitignore`, and enable pre-commit secret scanning. Adding a follow-up commit that deletes the line does **not** remove the exposed secret from Git history!
 
-Do not log by default:
+## Engineering Tradeoffs and Common Pitfalls
 
-- API keys, Authorization headers, cookies, or connection strings;
-- complete prompts, model replies, uploaded documents, or user private data;
-- local absolute paths, raw database records, or complete external-error bodies; or
-- any data that “might be useful later” without a diagnostic purpose.
-
-When the business genuinely needs content-level audit, define purpose, minimum fields, redaction, access controls, retention period, and deletion procedure first. String-replacement “redaction” cannot guarantee coverage of nested objects, encoded values, or new fields; use allowlists at the structured-data layer instead.
-
-## Correlation IDs are not idempotency keys
-
-A `trace_id` observes one execution; an idempotency key lets a service recognize a repeated business request. They may appear together, but are not interchangeable. A correlation ID should not directly use an email address, national ID, or other personal information either.
-
-## Common mistakes
-
-| Mistake | Consequence | Improvement |
+| Common Pitfall | Security / Ops Impact | Better Engineering Practice |
 | --- | --- | --- |
-| Read all environment variables during module import | Testing and reuse are difficult | Load explicitly at the application-start boundary |
-| Silently use a dangerous default when configuration is missing | Behavior is unpredictable | Fail at startup and name the variable |
-| Log a complete request object | Credentials and personal data leak | Use a field allowlist and minimize data |
-| Use `print` instead of diagnostic logging | No levels, timestamps, or correlation context | Logs are for diagnosis; stdout is for results |
-| Re-log the same stack in every layer | Noise and cost increase | Log where there is context and handling responsibility |
+| "`repr=False` makes the secret safe everywhere" | Code can still read `.api_key` or serialize via `asdict()` into logs | Enforce allowlists at every log/telemetry boundary and use KMS/Vault in prod |
+| "Regex-replace `password=` with `***` in log strings" | Nested JSON, base64 tokens, or newly named fields slip straight through | Use structured **allowlists** so unknown fields are omitted by default |
+| "Call `logger.exception()` at every layer before re-raising" | Prints the same traceback five times, spiking alert noise and storage cost | Log stack traces once at the top boundary that owns error translation |
+| "Use `print()` for debugging in services and CLIs" | Drops timestamps/levels and corrupts `stdout` JSON pipelines | Log diagnostics via `logging` to `stderr`; reserve `stdout` for results |
 
-## Exercises
+## Practice and Self-Check
 
-1. Write four tests for `load_settings()`: success, missing secret, invalid timeout, and out-of-range concurrency.
-2. Design a tool-log event: list allowed fields, prohibited fields, and retention period.
-3. Add `--verbose` to the task-queue project without changing JSON standard output; decide whether logs belong on stdout or stderr.
-4. Write a field-allowlist transformation for nested dictionaries and prove that a new unknown field is not logged automatically.
+Hands-on drill: (1) Write 4 unit tests for `load_settings()` (valid, missing key, non-numeric timeout, out-of-range concurrency) passing plain dicts without touching `os.environ`; (2) test `sanitize_log_context()` with unexpected keys like `credit_card` and `raw_prompt` to prove they never leak.
 
-## Self-check
+1. Why accept an optional `environ: Mapping[str, str] | None = None` parameter in `load_settings()` rather than hard-coding `os.environ` directly?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-- [ ] I can distinguish business input, non-sensitive configuration, and secrets.
-- [ ] I can explain why configuration should be centrally validated at startup.
-- [ ] I can distinguish results, logs, metrics, and traces.
-- [ ] I can design correlation fields that do not expose content.
-- [ ] I know that `.gitignore` cannot fix a credential already tracked by Git.
+- Production callers omit it and read real `os.environ`, while unit tests pass isolated fake dicts (`load_settings({"AGENT_API_KEY": "dummy", "MAX_CONCURRENCY": "8"})`) without mutating process-wide environment variables or causing flaky parallel tests.
+</details>
 
-## Related concepts and next step
+2. Why is a structured field **allowlist** far more reliable than regex-based denylist redaction for preventing secret leaks in logs?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-- Prerequisite: [[python-fundamentals/engineering-route/02-reliability-and-testing/05-exceptions-timeouts-retries-and-resource-management|Exceptions, Timeouts, Retries, and Resource Management]].
-- Next, [[python-fundamentals/engineering-route/02-reliability-and-testing/07-unit-testing-mocks-and-regression|Unit Testing, Mocks, and Regression]] verifies those contracts.
-- Production logging and alerts belong to the observability course; privacy boundaries belong to AI Safety and Privacy Computing.
+- Denylists fail open: any newly added sensitive field (`x_session_token`), alternate encoding, or nested structure slips right past regex patterns.
+- Allowlists fail closed: only explicitly reviewed non-sensitive diagnostic fields (`trace_id`, `duration_ms`, `error_code`) are ever emitted, so unexpected fields are dropped automatically.
+</details>
+
+3. Why must CLI diagnostic logs go to `stderr` rather than `stdout`?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- Shell pipelines (`tool input.json | jq .total` or `tool input.json > report.json`) assume `stdout` contains pure machine-parseable output. Mixing status messages into `stdout` breaks automation, whereas routing diagnostics to `stderr` preserves both machine parsing and human visibility.
+</details>
+
+4. A teammate accidentally pushes a real API key in `.env`, then deletes the file, adds `.env` to `.gitignore`, and pushes a second commit. Is the key safe now? Why?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **No—treat it as completely compromised.** `.gitignore` only ignores future untracked files; the earlier commit still holds the plaintext key in Git history and any clone or automated scraper may already have copied it.
+- The mandatory first step is **immediate revocation and rotation** at the provider, followed by billing/access audit, history cleanup, and secret-scanning hooks.
+</details>
+
+## Next Steps and Related Courses
+
+- Instrument OpenTelemetry GenAI semantic conventions and live alerting in [[observability-and-monitoring/00-index|Observability, OTel GenAI Tracing, and Monitoring]].
+- Harden enterprise secret hygiene and PII governance in [[ai-safety/00-index|Agent Security, Red-Teaming, and Defense in Depth]] and [[privacy-and-governance/00-index|Privacy Engineering, Compliance, and AI Governance]].
+- Continue to [[python-fundamentals/engineering-route/02-reliability-and-testing/07-unit-testing-mocks-and-regression|07 Unit Testing, Mocks, and Regression]] to lock every contract behind instant offline tests.
 
 ## References
 
-Retrieved on **2026-07-14**.
-
-- [Python: `logging`](https://docs.python.org/3.14/library/logging.html)
-- [Python: `os.environ`](https://docs.python.org/3.14/library/os.html#os.environ)
+- [Python `logging` Documentation](https://docs.python.org/3/library/logging.html)
+- [Python `logging` HOWTO — Configuring Logging for a Library](https://docs.python.org/3/howto/logging.html#configuring-logging-for-a-library)
 - [OWASP: Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
+- [OWASP: Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)

@@ -8,9 +8,12 @@ tags:
 aliases:
   - OpenAI Responses API 教程
   - OpenAI Responses API 实战
-source_checked: 2026-07-22
+source_checked: 2026-12-04
+difficulty: intermediate
+estimated_minutes: 45
 source_baseline:
   - OpenAI Responses API Reference and official guides
+  - OpenAI Prompt Caching and OpenAI-compatible gateway conventions
 content_origin: original
 content_status: dynamic
 lang: zh-CN
@@ -21,7 +24,12 @@ translation_default_route: zh-CN/LLM-API集成/09-OpenAI-Responses-API常见用�
 
 # OpenAI Responses API 常见用法
 
-> 资料核验日期：2026-07-22。模型标识、SDK 类型、工具参数、数据保留和价格都会变化；复制示例前请以项目锁定的 SDK 版本与 [Responses API Reference](https://developers.openai.com/api/docs/api-reference/responses) 为准。本文以 Python SDK 为主，默认把模型名放在环境变量中，避免把可变模型选择散落在业务代码里。
+> [!abstract] 核心心智模型
+> - **Responses API 以有序异构 `output` Items 为核心**：`response.output_text` 只是纯文本便利属性；生产代码必须遍历 `response.output` 按 `type` 分发 `message`、`function_call`、`reasoning` 与内置检索项。
+> - **状态策略三选一，但稳定指令每轮都要重发**：`previous_response_id` 省流量却不继承顶层 `instructions`；`store=False` 手工 history 必须追加完整 `response.output` 而非仅追加文本。
+> - **Prompt Caching 与本地兼容网关决定真实成本弹性**：稳定前缀 + `prompt_cache_key` 能显著降低多轮输入成本；切到本地 Ollama/vLLM 网关时务必核对端点是否真正支持 Responses 协议。
+
+> 资料核验日期：2026-12-04。模型标识、SDK 类型、工具参数、数据保留和价格都会变化；复制示例前请以项目锁定的 SDK 版本与 [Responses API Reference](https://developers.openai.com/api/docs/api-reference/responses) 为准。本文以 Python 3.12+ SDK 为主，默认把模型名放在环境变量中，避免把可变模型选择散落在业务代码里。
 
 Responses API 是 OpenAI 面向新项目推荐的统一生成接口。一次请求可以接收文本或图像，返回文本、结构化结果或工具调用，并可通过 `previous_response_id`、手动 history 或 Conversations API 保持上下文。它不是“自动替你执行业务操作”的框架：模型提出 function call 后，仍必须由你的服务端验证、授权、执行并把结果回传。
 
@@ -47,12 +55,14 @@ Responses API 是 OpenAI 面向新项目推荐的统一生成接口。一次请�
 
 ## 先建立全局心智模型
 
-一次 Responses 调用可以简化为：
-
-```text
-model + instructions + input + 可选 tools / state
-                    ↓
-response: id, status, output[], output_text, usage
+```mermaid
+flowchart LR
+    IN["model + instructions + input + tools/state"] --> API["OpenAI Responses API"]
+    API --> OUT["response.output[] (有序异构 Items)"]
+    OUT -- "type == message" --> TXT["output_text / parsed Pydantic / citations"]
+    OUT -- "type == function_call" --> HOST["宿主校验 + 授权 + 执行工具"]
+    HOST -- "function_call_output (绑定 call_id)" --> API
+    OUT -- "usage.input_tokens_details" --> CACHE["监控 cached_tokens 与 reasoning_tokens"]
 ```
 
 | 需求 | 请求重点 | 应读取的结果 |
@@ -70,15 +80,28 @@ response: id, status, output[], output_text, usage
 
 ## 0. 安装与安全配置
 
-在 PowerShell 7 中创建隔离环境。下面的环境变量只在当前终端会话有效；生产环境应使用部署平台的 secret manager 或受控环境变量，绝不把真实密钥放进前端、Markdown、Git 或日志。
+下面分别给出 **Bash（macOS/Linux）** 与 **PowerShell（Windows）** 的隔离环境配置命令。环境变量仅在当前终端会话有效；生产环境应使用部署平台的 Secret Manager 或 WIF，绝不把真实密钥放进前端、Markdown、Git 或日志。
+
+**Bash（macOS / Linux）：**
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade openai pydantic
+
+export OPENAI_API_KEY="YOUR_API_KEY"
+export OPENAI_MODEL="gpt-5.4-mini"
+```
+
+**PowerShell（Windows）：**
 
 ```powershell
-python -m venv .venv  # 在当前目录创建隔离的 Python 虚拟环境。
-.\.venv\Scripts\Activate.ps1  # 激活虚拟环境，使后续 pip 安装只影响本项目。
-python -m pip install --upgrade openai pydantic  # 安装 OpenAI SDK；结构化输出示例还会使用 Pydantic。
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade openai pydantic
 
-$env:OPENAI_API_KEY = "<从安全的密钥管理工具读取>"  # 仅放入当前终端；不要把真实值写进代码或 Git。
-$env:OPENAI_MODEL = "gpt-5.6"  # 集中指定本教程使用的模型，业务项目应改为自己的配置值。
+$env:OPENAI_API_KEY = "YOUR_API_KEY"
+$env:OPENAI_MODEL = "gpt-5.4-mini"
 ```
 
 所有 Python 示例默认共享下面的初始化。若项目规定了固定模型、区域、代理或重试策略，应在自己的 adapter 配置层统一注入，而不是逐个调用硬编码。
@@ -526,7 +549,38 @@ print(response.output_text)  # 输出模型根据图像生成的文本结果。
 
 图片也会消耗 input tokens。不要把验证码发给模型；医学影像、精确计数、复杂空间定位和低清晰度小字等任务存在已知局限，关键结论应加入专门的校验或人工复核。
 
-## 9. 交付前检查：把“能跑”变成“可用”
+## 9. Prompt Caching 与 OpenAI-Compatible 本地网关接入
+
+在高频共享前缀的 Agent 场景里，为同前缀流量传入稳定的 `prompt_cache_key` 可提高服务端缓存路由命中率，并直接从 `response.usage` 观测缓存节省：
+
+```python
+response = client.responses.create(
+    model=MODEL,
+    instructions=LONG_STATIC_SYSTEM_PROMPT,  # 保持逐字节不变的静态前缀
+    input="总结这条工单的核心诉求：用户收到破损包裹。",
+    prompt_cache_key="support-triage-v3",  # 提示路由将共享前缀汇聚到同一缓存分片
+)
+
+usage = response.usage
+cached = getattr(getattr(usage, "input_tokens_details", None), "cached_tokens", None)
+print(f"input={usage.input_tokens}, cached={cached}, output={usage.output_tokens}")
+```
+
+若开发阶段或私有部署需要接入本地 **vLLM** 或 **Ollama**，可复用 `OpenAI(base_url=...)` 客户端，但务必先确认该引擎版本对 `/v1/responses` 与 `/v1/chat/completions` 的实际支持范围：
+
+```python
+import os
+from openai import OpenAI
+
+# 指向本机或内网受控网关；生产内网网关仍须通过环境变量注入内部鉴权令牌
+local_client = OpenAI(
+    base_url=os.environ.get("LOCAL_LLM_BASE_URL", "http://127.0.0.1:8000/v1"),
+    api_key=os.environ.get("LOCAL_LLM_API_KEY", "local-dev-placeholder"),
+    max_retries=0,
+)
+```
+
+## 10. 交付前检查：把“能跑”变成“可用”
 
 - [ ] API key 只在服务端或受控运行环境中读取，没有进入浏览器、仓库或日志。
 - [ ] 模型名从集中配置读取，并已用项目账户实际验证其可用性。
@@ -535,13 +589,35 @@ print(response.output_text)  # 输出模型根据图像生成的文本结果。
 - [ ] function call 的参数、身份、权限、幂等和高风险确认由业务代码把关。
 - [ ] Web/file search 的引用在 UI 中可追溯；检索范围按租户和数据权限隔离。
 - [ ] 按 [[LLM API集成/05-超时、错误、限流与重试|超时、错误、限流与重试]]设置超时、受限重试与限流，不把 SDK 默认行为和应用重试叠成无限重试。
-- [ ] 记录 `response.id`、模型、提示版本、耗时、用量和受控的错误分类；不要记录不必要的原始敏感内容。参见 [[LLM API集成/06-用量、可观测性与供应商适配|用量、可观测性与供应商适配]]。
+- [ ] 记录 `response.id`、模型、提示版本、耗时、用量（含 `cached_tokens`）和受控错误分类；参见 [[LLM API集成/06-用量、可观测性与供应商适配|用量、可观测性与供应商适配]]。
+
+## 自测题与参考解析
+
+1. **在 Responses API 的多轮工具循环中，为什么文档示例写的是 `input_items += response.output`，而不是只把 `response.output_text` 追加进历史？**
+   <details><summary>查看参考答案与解析</summary>
+   `response.output` 是有序异构 Item 列表，包含 `function_call`（带有后续匹配必需的 `call_id`）、推理模型的 `reasoning` Item 以及可能存在的托管工具输出。如果只追加 `output_text`，下一轮传入 `function_call_output` 时服务端找不到对应的前置 `function_call` Item 会直接报 400 错误，且推理链上下文也会丢失。
+   </details>
+
+2. **使用 `client.responses.parse(..., text_format=SupportTicket)` 时，为什么代码仍然要检查 `content.type == "refusal"`？**
+   <details><summary>查看参考答案与解析</summary>
+   Structured Outputs 仅约束正常回答时的 JSON 语法形状，当输入触发安全策略拒绝时，模型会返回 `type="refusal"` 的内容块而非 `SupportTicket` JSON，此时 `content.parsed` 为 `None`。显式分支处理 refusal 才能给前端返回清晰的拒绝引导，而不是触发空指针或解析异常。
+   </details>
+
+3. **为什么给托管 `file_search` 建索引时，必须用 `monotonic()` 设轮询超时上限并把 `vector_store.id` 持久化到业务数据库？**
+   <details><summary>查看参考答案与解析</summary>
+   第一，没有截止时间的 `while True` 轮询会在上游索引服务排队或故障时把进程永久挂死；第二，每次用户提问都重新上传 PDF 并新建 vector store 会造成巨大的重复存储费用、分钟级延迟与数据泄漏垃圾，正确模式是文档入库时异步建索引并保存 `vector_store.id` 供后续查询复用。
+   </details>
+
+4. **把 `client = OpenAI(base_url="http://127.0.0.1:11434/v1")` 切到本地 Ollama 后，为什么不能假定本页全部 8 种 Responses API 用法都开箱即用？**
+   <details><summary>查看参考答案与解析</summary>
+   不同本地引擎对 Responses API 子资源（如 `previous_response_id`、`web_search` / `file_search` 托管工具、严格 JSON Schema 规范化以及 `prompt_cache_key`）的支持程度差异极大。切换端点前必须通过 Adapter 能力矩阵做 capability check，并针对目标网关版本跑录制/集成测试。
+   </details>
 
 ## 下一步
 
-- 需要系统掌握工具的选择、参数、权限与多轮循环时，继续学习 [[Tool Calling（含 Function Calling）/00-目录|Tool Calling（含 Function Calling）]]。
+- 需要系统掌握工具的选择、参数、权限与多轮循环时，继续学习 [[Tool Calling/00-目录|Tool Calling 与 ACI 工具设计]]。
 - 需要把上述代码变成可靠 SDK adapter 时，完成本库的 [[LLM API集成/07-可靠客户端项目与自测|可靠客户端项目与自测]]，并将真实 API 调用与离线合同测试分开。
-- 需要长期知识库时，再阅读 [[RAG/00-目录|RAG]]，不要只把 file search 当成全部检索系统设计。
+- 需要长期知识库时，再阅读 [[RAG/00-目录|重排、Agentic RAG 与 GraphRAG]]，不要只把 file search 当成全部检索系统设计。
 
 ## 参考资料
 

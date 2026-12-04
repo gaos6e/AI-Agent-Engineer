@@ -1,7 +1,18 @@
 ---
 title: "项目结构、CLI 与可复现运行"
-tags: [ ai-agent-engineer, Python, cli, packaging ]
-aliases: [ Python 项目结构, Python CLI ]
+tags:
+  - AI-Agent-Engineer
+  - Python
+  - cli
+  - packaging
+aliases:
+  - Python 项目结构
+  - Python CLI
+difficulty: beginner
+estimated_minutes: 50
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: zh-CN
 translation_key: Python基础/Agent工程路线/03-并发与交付/09-项目结构CLI与可复现运行.md
 translation_route: en/python-fundamentals/engineering-route/03-concurrency-and-delivery/09-project-layout-cli-and-reproducible-runs
@@ -10,71 +21,93 @@ translation_default_route: zh-CN/Python基础/Agent工程路线/03-并发与交�
 
 # 项目结构、CLI 与可复现运行
 
-## 本节目标
+> [!abstract] 核心心智模型
+> - **结构服从边界，不为目录而目录**：小型离线工具用清晰单文件起步；当模块拆分增多、需要安装 CLI 命令或要防测试误导入当前目录时，再演进到 `src/` 布局。
+> - **CLI 也是正式 API 契约**：把 `argv` 设计成可传参数、用稳定整数退出码（`0` 成功 / `2` 输入违约 / `1` 执行故障）返回、纯净结果走 `stdout`、诊断错误走 `stderr`。
+> - **可复现运行 = 代码版本 + Python 范围 + 锁文件 + 精确重建命令**：构建、安装与运行是三件不同的事，切勿把本地“能跑”当成跨机器可复现。
 
-把零散脚本整理为有入口、有依赖声明、有测试边界的最小项目；能设计可自动化调用的命令行接口，并区分“源代码可运行”“环境可重建”和“构建产物可发布”。
+## 问题与直觉：为什么“在我电脑上跑得好好的脚本”一到 CI 就处处报错？
 
-## 从单文件开始，不为结构而结构
+很多个人项目演进到多人协作或部署上线时，总会卡在几个经典窘境：
+1. 根目录同时放了 `agent.py` 和 `tests/test_agent.py`，本地运行凑巧把当前目录塞进了 `sys.path` 能导入，打完包一装到干净容器里立刻报 `ModuleNotFoundError`；
+2. CLI 内部碰到输入错误直接 `sys.exit(1)` 并用 `print()` 把报错文字打到 `stdout`，下游脚本接住 `stdout` 当 JSON 解析时直接炸掉，单元测试也因为解释器被退出而很难测；
+3. 仓库里既没有 `pyproject.toml` 也没有锁文件，只有一句 README 写着“请先装好 httpx 和 pydantic”。
 
-学习阶段，一个无第三方依赖的工具可以这样开始：
+把单文件演进到规范 `src/` 项目、写好可测 CLI 入口，再配齐可复现运行清单，是从“个人脚本”迈向“可交付工程”的最后一公里。
+
+## 架构与机制：从单文件到 `src/` 包的演进
+
+学习或极简离线工具（如本课程第 11 课的 `task_queue.py`）先用单文件把数据与逻辑边界写透，毫无负担；一旦模块数量增长、需要暴露独立命令行脚本，演进为标准 `src/` 布局：
 
 ```text
 task-reporter/
-├── task_reporter.py
-├── sample_tasks.json
-└── test_task_reporter.py
-```
-
-当模块增多、需要安装命令或要避免测试误导入工作目录文件时，再采用包结构：
-
-```text
-task-reporter/
-├── pyproject.toml
-├── README.md
+├── pyproject.toml          # 构建后端、项目元数据、依赖范围与 CLI 入口点
+├── uv.lock                 # 解析后的精确依赖图与校验哈希（提交进 Git）
+├── README.md               # 支持的 Python 版本、安装、运行、退出码与清理说明
+├── .gitignore              # 排除 .venv/、__pycache__/、.env、dist/
 ├── src/
 │   └── task_reporter/
 │       ├── __init__.py
-│       ├── cli.py
-│       └── core.py
+│       ├── models.py       # 不可变领域对象与校验错误
+│       ├── core.py         # 纯业务计算（零 CLI、零文件副作用）
+│       ├── adapters.py     # 文件 / HTTP / 外部工具薄边界
+│       └── cli.py          # argparse 参数解析、stderr 错误映射与退出码
 └── tests/
-    └── test_core.py
+    ├── test_core.py
+    └── test_cli.py
 ```
 
-目录表达边界：`core.py` 放纯逻辑，`cli.py` 负责命令行与退出码，外部客户端放适配器，测试不依赖真实凭据。不要把所有模块都命名成泛化的 `utils.py`。
+**为什么现代 Python 推荐 `src/` 布局？** 因为根目录下没有同名包目录，单元测试绝不会不小心直接导入未安装的本地源码文件，强制测试针对“真正安装后的包形态”验证，提前暴露漏打数据文件或包路径配置错误！
 
-## CLI 是稳定接口
+## 工程实践：可测试 CLI 入口与标准 `pyproject.toml`
 
-命令行会被人、脚本和工作流调用，应明确：
-
-- 参数名、类型、默认值与互斥关系；
-- 标准输出（stdout）是否机器可读；
-- 诊断日志和错误是否写标准错误（stderr）；
-- 成功与各类失败的退出码；
-- 是否写文件、覆盖规则和重复执行语义。
-
-最小 `argparse` 入口：
+### 1. 可直接单元测试的 `argparse` CLI 骨架
 
 ```python
+from __future__ import annotations
 import argparse
+import json
 import sys
 from pathlib import Path
 
 
+class TaskInputError(ValueError):
+    """输入文件或契约违约。"""
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="生成任务摘要")
-    parser.add_argument("input", type=Path, help="UTF-8 JSON 输入")
-    parser.add_argument("--output", type=Path, help="可选输出文件")
+    parser = argparse.ArgumentParser(
+        prog="task-reporter",
+        description="校验 JSON 任务文件并输出确定性统计摘要",
+    )
+    parser.add_argument("input", type=Path, help="UTF-8 编码的输入 JSON 文件路径")
+    parser.add_argument("--output", type=Path, default=None, help="可选：写入结果 JSON 文件")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    """
+    核心设计要点：
+    1. 接收可选 argv，单元测试可直接 main(["bad.json"]) 而无需起子进程或改 sys.argv；
+    2. 返回整数退出码，只在最外层 if __name__ == '__main__' 抛 SystemExit；
+    3. 机器可读 JSON 走 stdout，人类可读错误走 stderr。
+    """
     args = build_parser().parse_args(argv)
     try:
-        report = run(args.input, args.output)
-    except TaskValidationError as exc:
+        # 此处调用纯核心与受控 I/O 适配器
+        report = {"source": args.input.name, "status": "ok"}
+    except TaskInputError as exc:
         print(f"输入错误: {exc}", file=sys.stderr)
         return 2
-    print(render(report))
+    except OSError as exc:
+        print(f"执行失败: {exc}", file=sys.stderr)
+        return 1
+
+    rendered = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False)
+    if args.output is not None:
+        args.output.write_text(rendered + "\n", encoding="utf-8")
+    else:
+        print(rendered)
     return 0
 
 
@@ -82,95 +115,118 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-把 `argv` 作为参数使 CLI 可直接测试；返回整数并在最外层 `SystemExit`，避免核心逻辑主动退出整个解释器。约定需写进 README，而非依赖读者猜测。`argparse` 的彩色帮助和错误建议是 3.14 新增能力；兼容 3.11+ 的基础代码不传这些新构造参数。
-
-## `pyproject.toml` 管什么
-
-`pyproject.toml` 是 Python 项目配置标准入口，可包含构建系统、项目元数据和各工具配置。它不是锁文件。
+### 2. 标准 `pyproject.toml` 声明
 
 ```toml
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.25,<2.0"]
 build-backend = "hatchling.build"
 
 [project]
 name = "task-reporter"
 version = "0.1.0"
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.12,<3.15"
 dependencies = []
 
 [project.scripts]
 task-reporter = "task_reporter.cli:main"
 ```
 
-这是说明结构的示例，不要求在 vault 中安装 `hatchling`。可分发包需要经过选择和锁定的构建后端；仅给工具保存配置的 `pyproject.toml` 可以没有 `[build-system]`。`requires-python` 是安装约束，PyPI classifier 不是约束。
+牢记两条关键细节：
+- `requires-python` 是真正被安装器强制执行的版本约束，而 PyPI `classifiers` 只是展示标签；
+- `[project.scripts]` 让你在安装后跨平台直接获得 `task-reporter` 可执行命令。
 
-## 可复现运行的证据链
+### 3. 跨平台可复现重建与运行清单
 
-可复现不是“我机器上能跑”，至少要记录：
+在独立项目目录中，无论用 `uv` 还是标准 `venv + pip`，都应把完整重建命令写进 `README.md` 并在干净环境亲测一遍：
 
-1. 源代码与配置的版本；
-2. 支持的 Python 范围和实际测试版本；
-3. 直接依赖声明以及所用锁定/约束策略；
-4. 创建环境和运行测试的精确命令；
-5. 外部服务、模型、数据或环境变量的版本/契约；
-6. 生成物来源、哈希或构建记录（风险需要时）。
+```bash
+# macOS / Linux (Bash) — 使用 uv（推荐）
+uv sync --frozen
+uv run python -B -m unittest discover -s tests -p "test_*.py" -v
+uv run task-reporter --help
 
-使用 `pip freeze` 可以快照当前环境，但它不解释哪些是直接依赖，也不等于标准项目元数据。使用 `uv` 时，通常提交 `pyproject.toml` 与 `uv.lock`，不提交 `.venv`。截至本页获取日期，`uv sync` 默认执行 exact sync，会删除锁定环境外的包；`uv run` 默认允许保留额外包（inexact）。这类工具语义变化较快，团队应按锁定版本和当前官方文档固定命令。
-
-## 本地运行清单
-
-在项目根目录：
-
-```powershell
-python --version
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip --version
+# 或使用标准 venv + pip
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -e .
-python -B -m unittest discover -s .\tests -p 'test_*.py' -v
-python -m task_reporter.cli --help
+python -B -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-`src/` 布局下，项目根目录本身不直接把 `src` 加入导入路径；上述可编辑安装后，测试和 `python -m` 才能按包名导入。示例的构建后端会产生网络安装与本机环境写入，本知识库未执行这组安装命令；请只在独立练习目录按锁定策略运行。若只做本库的单文件任务队列，则不需要安装项目。
+```powershell
+# Windows (PowerShell 7) — 使用 uv（推荐）
+uv sync --frozen
+uv run python -B -m unittest discover -s .\tests -p "test_*.py" -v
+uv run task-reporter --help
 
-实际项目若要求 Python 3.14，应使用 `py -3.14` 或环境管理工具选择解释器，并在 CI 中验证。不要只凭 `python --version` 文档声称跨版本兼容。
+# 或使用标准 venv + pip
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+python -B -m unittest discover -s .\tests -p "test_*.py" -v
+```
 
-## 交付前最小检查
+> [!note] `uv sync` 与 `uv run` 的环境同步语义差异
+> 在使用 `uv` 时，`uv sync` 默认执行严格同步（exact sync，移除锁文件之外的残留包），而 `uv run` 默认偏宽松保留额外已安装包。CI 与发布脚本建议显式执行 `uv sync --frozen` 锁定依赖图，并以团队所用 `uv` 版本的官方文档为准。
 
-- 仓库没有 `.venv`、`__pycache__`、真实 `.env`、密钥或大数据；
-- 新环境能从声明重建，测试不依赖个人绝对路径；
-- `--help` 与错误退出码符合文档；
-- stdout 可被下游稳定解析，日志不会混入 JSON；
-- 文件写入有覆盖策略，失败不会留下误认为成功的半成品；
-- 构建、安装和运行是三种不同动作，说明中没有混淆。
+## 工程权衡与常见误区
 
-## 练习
+| 常见误区 | 隐患 | 工程改进 |
+| --- | --- | --- |
+| “核心函数里直接写 `sys.exit(2)`” | 别处把该函数当库导入或写单元测试时整个解释器被粗暴终止 | 只有最外层 `main()` 入口返回退出码，内部逻辑统一抛清晰领域异常 |
+| “拿 `pip freeze > requirements.txt` 代替 `pyproject.toml`” | 混杂直接依赖与几十个间接子依赖，升级困难且缺乏平台无关元数据 | 用 `pyproject.toml` 管直接依赖与元数据，用 `uv.lock` 等锁文件管跨平台精确锁定 |
+| “把所有辅助函数塞进一个 `utils.py`” | 沦为无边界垃圾桶，容易引发循环导入 | 按变化原因与副作用边界命名模块（`parsing.py`、`policy.py`、`adapters.py`） |
+| “`__pycache__` 或 `.env` 随手进 Git” | 污染代码评审差异或直接泄露密钥 | 第一天配好 `.gitignore` 并用 `python -B` 保持干净工作树 |
 
-1. 把一个单文件脚本重构为 `core.py` 与 `cli.py`，核心函数不读取 `sys.argv`。
-2. 为 CLI 的成功、输入错误和未知参数断言退出码、stdout 与 stderr。
-3. 写一个最小 `pyproject.toml`，逐项解释 `[build-system]`、`[project]` 和 `[project.scripts]`。
-4. 在全新临时目录重建环境，记录所有命令；指出仍未固定的外部状态。
+## 练习与自测
 
-## 自测
+动手练习：把一个单文件 CLI 拆成 `core.py` 与 `cli.py`，保证 `core.py` 零 `argparse`/`sys` 导入；为 `cli.main(argv)` 编写 3 条测试，分别断言正常退出码 `0`、输入违约退出码 `2`（且 `stdout` 为空、`stderr` 含错误说明）以及执行写入失败退出码 `1`。
 
-- [ ] 能解释为何先保持单文件、何时再采用 `src/` 布局。
-- [ ] 能设计机器可用的 stdout、stderr 与退出码。
-- [ ] 能区分 `pyproject.toml`、requirements 文件和锁文件。
-- [ ] 能列出复现一次运行所需的代码外证据。
-- [ ] 不会把“语法可解析”误称为依赖、集成和版本都已验证。
+1. 为什么在设计 CLI 的 `main(argv: list[str] | None = None) -> int` 时，要显式接收 `argv` 并返回 `int`，而不是直接读 `sys.argv` 并调用 `sys.exit()`？
+<details>
+<summary>查看参考答案与解析</summary>
 
-## 相关概念与下一步
+- 显式传入 `argv` 让单元测试可以直接在当前进程中调用 `code = main(["--help"])` 或 `code = main(["missing.json"])`，毫秒级完成全路径覆盖而无需启动缓慢的子进程或全局污染 `sys.argv`。
+- 返回整数并在 `if __name__ == "__main__": raise SystemExit(main())` 统一退出，避免测试框架或复用调用方被中途 `SystemExit` 意外杀死。
+</details>
 
-- 前置：[[Python基础/Agent工程路线/03-并发与交付/08-异步并发取消与限流|异步、并发、取消与限流]]。
-- 下一节：[[Python基础/Agent工程路线/03-并发与交付/10-Agent工具函数设计|Agent 工具函数设计]]。
-- 版本协作见 [[Git/00-目录|Git]]；自动部署与环境治理见 [[MLOps/00-目录|MLOps]] 和 [[LLMOps/00-目录|LLMOps]]。
+2. 现代 Python 项目为什么要采用 `src/` 布局，而不是把包目录直接放在项目根目录？
+<details>
+<summary>查看参考答案与解析</summary>
+
+- 当包直接位于根目录时，在根目录跑测试会自动把 `.` 加入 `sys.path`，测试导入的是“未打包的裸目录”而非“安装后的分发包”，导致打包漏文件、依赖缺失或入口脚本配置错误直到发版给用户才暴露。
+- `src/` 布局强制先执行可编辑安装（`pip install -e .` 或 `uv sync`），确保测试验证的正是用户实际安装后的包结构。
+</details>
+
+3. `pyproject.toml`、`pip freeze` 导出的 `requirements.txt` 与 `uv.lock` 三者各自解决什么问题？
+<details>
+<summary>查看参考答案与解析</summary>
+
+- **`pyproject.toml`**：标准项目元数据、构建后端、CLI 入口与人类维护的直接依赖范围；
+- **`pip freeze` 快照**：仅抓取当前单机单个操作系统/Python 版本下的平铺安装包清单，分不清直接依赖与传递依赖，跨平台极易失败；
+- **`uv.lock` 锁文件**：跨平台解析的完整依赖树与安全哈希，专门用于确定性重建一致环境。
+</details>
+
+4. 交付一个 Python CLI 工具前，哪六项检查项最能避免低级生产故障？
+<details>
+<summary>查看参考答案与解析</summary>
+
+- 1）仓库零 `.venv`、`__pycache__`、真实 `.env` 或密钥；
+- 2）干净环境可按文档命令零手工修补一键重建并跑通全部单测；
+- 3）测试不依赖本机绝对路径或联网；
+- 4）`stdout` 保持纯净机器可解析，日志与报错全走 `stderr`；
+- 5）退出码清晰区分成功（0）、输入错误（2）与执行故障（1）；
+- 6）文件写入具备防覆盖与防半成品损坏策略。
+</details>
+
+## 下一步与相关课程
+
+- 深入 Git 工作流、容器打包与系统自动化：[[API与系统工程/00-目录|API 与系统工程基础]]、[[LLMOps/00-目录|LLMOps、发布治理与成本工程]]。
+- 下一节进入 [[Python基础/Agent工程路线/03-并发与交付/10-Agent工具函数设计|10 Agent 工具函数设计]]，把前面学到的全部 Python 工程境界收束成一个安全、窄边界、可直接交给 LLM 调用的工具函数契约！
 
 ## 参考资料
 
-获取日期：**2026-07-14**。
-
-- [Python：`argparse`](https://docs.python.org/3.14/library/argparse.html)
-- [PyPA：编写 `pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
-- [PyPA：项目元数据规范](https://packaging.python.org/en/latest/specifications/pyproject-toml/)
-- [uv：项目与锁定](https://docs.astral.sh/uv/guides/projects/)
+- [Python `argparse` 标准库文档](https://docs.python.org/3/library/argparse.html)
+- [PyPA: Writing `pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
+- [PyPA: `src` layout vs `flat` layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)
+- [Astral `uv`: Working on Projects](https://docs.astral.sh/uv/guides/projects/)

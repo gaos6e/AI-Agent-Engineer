@@ -9,7 +9,9 @@ tags:
 aliases:
   - OpenAI API Keys and Codex OAuth
   - OpenAI Authentication and Runtime Routing
-source_checked: 2026-07-22
+source_checked: 2026-12-04
+difficulty: intermediate
+estimated_minutes: 30
 source_baseline:
   - "OpenAI API Overview: Authentication"
   - OpenAI Workload Identity Federation
@@ -19,14 +21,30 @@ content_origin: original
 content_status: dynamic
 lang: en
 translation_key: LLM API集成/10-OpenAI Platform API Key 与 Codex OAuth：认证、路由与 Runtime.md
-translation_source_hash: b4da0243f6dad76b531c8fc213e114b4c6531fc6d1d2cbb48d912cb9c8e29fed
+translation_source_hash: 023a4e7aa4ec71e72df49928f570a625006360c7eec4572f709fdc33d1270e3d
 translation_route: zh-CN/LLM-API集成/10-OpenAI-Platform-API-Key-与-Codex-OAuth：认证、路由与-Runtime
 translation_default_route: zh-CN/LLM-API集成/10-OpenAI-Platform-API-Key-与-Codex-OAuth：认证、路由与-Runtime
 ---
 
 # OpenAI Platform API Keys and Codex OAuth: Authentication, Routing, and Runtime
 
-> Source review date: 2026-07-22. This page complements the “how to call it” material in [[llm-api-integration/09-common-openai-responses-api-patterns|09: Common OpenAI Responses API Patterns]]. It does not rewrite that page's request, streaming, or tool loop; instead it asks, “Under whose identity, through which backend, and runtime does this call actually execute?” Authentication methods, plan entitlements, model catalogs, and OpenClaw routing can change. Before deployment, use [OpenAI API Authentication](https://developers.openai.com/api/reference/overview#authentication), [Workload Identity Federation](https://developers.openai.com/api/docs/guides/workload-identity-federation), and the [OpenClaw OpenAI provider](https://docs.openclaw.ai/providers/openai) as authority.
+> [!abstract] Core Mental Model
+> - **Distinguish three identity cards up front**: OpenAI Platform API keys, short-lived Workload Identity Federation (WIF) tokens, and ChatGPT/Codex OAuth tokens belong to completely different billing planes, model catalogs, and authorization contracts—never mix them just because all three look like HTTP Bearer tokens.
+> - **Separate four orthogonal layers**: authentication profile, model reference (`provider/model`), actual backend route (Platform API vs. Codex app-server), and agent runtime (`openclaw` vs. `codex`). Identical model strings do not guarantee identical execution paths or billing.
+> - **Use Platform API keys or WIF for automated services**: never copy a personal ChatGPT/Codex OAuth refresh token into CI/CD runners or multi-instance backend pods as a substitute for machine identity.
+
+> Source review date: 2026-12-04. This page complements the “how to call it” material in [[llm-api-integration/09-common-openai-responses-api-patterns|09: Common OpenAI Responses API Patterns]]. It does not rewrite that page's request, streaming, or tool loop; instead it asks, “Under whose identity, through which backend, and runtime does this call actually execute?” Authentication methods, plan entitlements, model catalogs, and OpenClaw routing can change. Before deployment, use [OpenAI API Authentication](https://developers.openai.com/api/reference/overview#authentication), [Workload Identity Federation](https://developers.openai.com/api/docs/guides/workload-identity-federation), and the [OpenClaw OpenAI provider](https://docs.openclaw.ai/providers/openai) as authority.
+
+```mermaid
+flowchart TD
+    NEED{"Calling Scenario"} -- "Python Backend / CI / Batch Service" --> PLAT["Platform API Key or Short-Lived WIF Token"]
+    NEED -- "Subscription-Backed OpenClaw / Codex Client" --> OAUTH["ChatGPT / Codex OAuth (PKCE)"]
+    PLAT --> API["api.openai.com/v1/responses (Platform Billing & Catalog)"]
+    OAUTH --> BR{"OpenClaw agentRuntime Policy"}
+    BR -- "id: codex (fail closed)" --> CODEX["Codex app-server (Codex Loop & Subscription Catalog)"]
+    BR -- "id: openclaw (explicit bridge)" --> OCLAW["OpenClaw Embedded Runtime (Self-Managed Loop & Tools)"]
+    PLAT -. "Explicit --method api-key" .-> OCLAW
+```
 
 ## The conclusion first: distinguish three identity cards
 
@@ -60,15 +78,22 @@ print(response.output_text)  # Read the final-text convenience property supplied
 
 This client targets the Responses endpoint at `api.openai.com`. Official documentation specifies a Platform API key or a short-lived OpenAI access token obtained through WIF; it does not list ChatGPT/Codex OAuth as a standard Responses API authentication option. [API Authentication](https://developers.openai.com/api/reference/overview#authentication)
 
-A safe local learning configuration is:
+A safe local learning configuration (session-only; never persist real credentials into scripts, Git, or frontends):
+
+**Bash (macOS / Linux):**
+
+```bash
+export OPENAI_API_KEY="YOUR_API_KEY"
+export OPENAI_MODEL="gpt-5.4-mini"
+# Never place a ChatGPT/Codex OAuth access token in OPENAI_API_KEY
+```
+
+**PowerShell (Windows):**
 
 ```powershell
-# Inject a Platform-project key supplied by a secret manager only into the current PowerShell session; the placeholder is not a usable key.
-$env:OPENAI_API_KEY = "<Platform project API key from secret manager>"  # Read only by the Platform SDK in this terminal; never put it in a persistent file.
-$env:OPENAI_MODEL = "<Platform model allowed by this project>"  # Centralize runtime model selection instead of scattering it through business code.
-
-# Do not put a ChatGPT/Codex OAuth access token into OPENAI_API_KEY.
-# Do not put real values into .ps1 files, real configuration, Markdown, Git, or frontend code; .env.example may contain only placeholders.
+$env:OPENAI_API_KEY = "YOUR_API_KEY"
+$env:OPENAI_MODEL = "gpt-5.4-mini"
+# Never place a ChatGPT/Codex OAuth access token in OPENAI_API_KEY
 ```
 
 ### WIF is Platform API without a long-lived key, not a third plan
@@ -219,11 +244,22 @@ When a login works but a call fails, identically named models behave differently
 
 Start with diagnostic commands that do not expose credentials:
 
+**Bash (macOS / Linux):**
+
 ```bash
-openclaw models status  # View aggregate diagnostics for model, provider, authentication, and runtime.
-openclaw models auth list --provider openai  # List only OpenAI profile metadata, never authentication secrets.
-openclaw config get agents.defaults.model --json  # Inspect effective configuration for the agent's default model reference.
-openclaw config get models.providers.openai.agentRuntime --json  # Inspect the actual OpenAI-provider runtime policy.
+openclaw models status
+openclaw models auth list --provider openai
+openclaw config get agents.defaults.model --json
+openclaw config get models.providers.openai.agentRuntime --json
+```
+
+**PowerShell (Windows):**
+
+```powershell
+openclaw models status
+openclaw models auth list --provider openai
+openclaw config get agents.defaults.model --json
+openclaw config get models.providers.openai.agentRuntime --json
 ```
 
 ## 7. Minimum security checklist
@@ -233,6 +269,28 @@ openclaw config get models.providers.openai.agentRuntime --json  # Inspect the a
 - Give every OpenClaw agent an explicit auth profile and necessary `auth.order`. After changing OAuth login, recheck `models auth list` and runtime rather than guessing which token is active.
 - Pinning a model reference does not pin behavior. After upgrading OpenClaw, Codex app-server, model catalogs, or provider configuration, revalidate runtime, tools, context limits, billing path, and failure recovery.
 - For automated work, prefer a Platform API key/WIF. Codex documentation also treats an API key as the default for shared automated environments, while ChatGPT/Codex access tokens are only for trusted automated environments. [Codex Authentication](https://learn.chatgpt.com/docs/auth)
+
+## Self-check questions & reference answers
+
+1. **Since Platform API keys, WIF access tokens, and ChatGPT/Codex OAuth tokens all travel as HTTP Bearer tokens, why can you not drop a Codex OAuth token into `OPENAI_API_KEY` for the standard Python `OpenAI()` SDK?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   The standard Platform API (`api.openai.com/v1/responses`, `/v1/files`, `/v1/batches`, etc.) officially accepts only Platform API keys or short-lived WIF tokens bound to a project service account. ChatGPT/Codex OAuth targets subscription-backed Codex surfaces with separate quota windows and model catalogs. Passing an OAuth token to the generic Python SDK violates the Platform auth contract and blurs personal subscription access with project-level machine auditing.
+   </details>
+
+2. **After signing into `openai` with `openclaw models auth login --provider openai`, why does a standalone Python script still fail to call the OpenAI Responses API?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Without `--method`, `openclaw models auth login --provider openai` runs the ChatGPT/Codex OAuth flow and stores tokens inside OpenClaw's private agent auth profile. Standalone Python processes neither read that profile nor should they borrow its refresh tokens; configure a dedicated Platform API key or WIF token for your Python runtime instead.
+   </details>
+
+3. **Given the exact same model string `openai/<model>`, why can `agentRuntime: { id: "codex" }` and `agentRuntime: { id: "openclaw" }` behave differently in production?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   The model string is only a logical identifier, whereas `agentRuntime` selects who owns the agent loop, tool execution cycle, session persistence, and context compaction. `codex` delegates turns to the bundled Codex harness / app-server (failing closed if unavailable), while `openclaw` runs its embedded runtime and transcript manager. Always check all four layers—auth profile, backend route, runtime policy, and catalog visibility—when diagnosing discrepancies.
+   </details>
+
+4. **Your team wants to run an automated document-review agent inside private CI/CD pipelines. How should you choose among a Platform API key, a short-lived WIF token, and a personal Codex OAuth profile?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Choose a **short-lived WIF token** first whenever your CI platform (e.g., GitHub Actions or cloud runners) supports OIDC federation—no static secret is stored and access maps directly to a scoped OpenAI project service account. If WIF is unavailable, fall back to a dedicated, budget-capped **Platform API key** stored in CI secrets with scheduled rotation. Never plant a personal Codex OAuth refresh token in shared CI runners.
+   </details>
 
 ## Primary references
 

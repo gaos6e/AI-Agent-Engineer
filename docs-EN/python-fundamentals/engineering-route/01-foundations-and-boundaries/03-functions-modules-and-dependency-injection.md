@@ -1,72 +1,130 @@
 ---
 title: "Functions, Modules, and Dependency Injection"
-tags: [ ai-agent-engineer, Python, design ]
-aliases: [ Python function boundaries, Python dependency injection ]
+tags:
+  - AI-Agent-Engineer
+  - python
+  - design
+aliases:
+  - Python Function Boundaries
+  - Python Dependency Injection
+difficulty: beginner
+estimated_minutes: 45
+content_origin: original
+content_status: validated
+source_checked: 2026-12-04
 lang: en
-translation_key: "Python基础/Agent工程路线/01-基础与边界/03-函数模块与依赖注入.md"
-translation_source_hash: 5c918ea5edb0e974e56ce11853b84c47ad84f1c12b58b57e847a759703804136
+translation_key: Python基础/Agent工程路线/01-基础与边界/03-函数模块与依赖注入.md
+translation_source_hash: e48275ccffd88f8886da95257cb64ab4a506ab78481d692663647fd7bce2d958
 translation_route: zh-CN/Python基础/Agent工程路线/01-基础与边界/03-函数模块与依赖注入
 translation_default_route: zh-CN/Python基础/Agent工程路线/01-基础与边界/03-函数模块与依赖注入
 ---
 
 # Functions, Modules, and Dependency Injection
 
-## Objective
+> [!abstract] Core Mental Model
+> - **Functional Core, Imperative Shell**: Keep business decisions, filtering, budgeting, and validation as pure, zero-I/O functions while pushing file reads, LLM API calls, wall clocks, and logging to thin outer adapters.
+> - **Python Dependency Injection needs no heavy container—plain parameters and `Protocol` suffice**: Pass clocks, sleep functions, stores, or API clients explicitly so unit tests inject lightweight fakes without brittle global monkey-patching.
+> - **Zero side effects at import time**: Never read env vars, open network clients, or launch background tasks at module top level—otherwise a bare `import` breaks unit tests, linters, and tool discovery.
 
-By the end of this lesson, you should be able to use small functions to separate parsing, business calculations, and side effects; organize code into importable modules; and inject clocks, network clients, or storage through explicit parameters instead of hiding global calls in core logic.
+## Problem and Intuition: Why "One 120-Line Function Does Everything" Is Untestable
 
-## A function is the smallest contract
-
-An engineering function should let a reader see at least:
-
-- what its inputs are and whether they are validated;
-- what it returns;
-- which business-relevant exceptions it can raise;
-- whether it reads files, makes network calls, writes state, or reads environment variables; and
-- whether repeated calls create additional side effects.
+Early prototypes routinely tangle configuration, I/O, time, and business rules in one tight knot:
 
 ```python
-def unfinished_ids(tasks: list[Task]) -> list[str]:
-    return [task.task_id for task in tasks if task.status != "done"]
+# Anti-pattern: crashes on import without secrets, couples clock and live HTTP into logic
+import os, json, time, httpx
+
+CLIENT = httpx.Client(headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"})  # Breaks import!
+
+def process_daily_tasks():
+    data = json.loads(open("tasks.json").read())
+    if time.localtime().tm_hour >= 18:  # Hard-coded wall clock!
+        resp = CLIENT.post("https://api.example.com/summarize", json=data)
+        print(resp.text)
 ```
 
-This is a pure function: its result depends only on its inputs and it has no hidden I/O. Purity is not a moral requirement; it makes testing, caching, concurrency, and reuse easier.
+Try writing a unit test for this snippet and every door slams shut: importing the file throws `KeyError` without live keys, testing evening logic requires waiting for 6:00 PM, and every test run hits live networks and fixed local files.
 
-## Functional core, imperative shell
+The fix is simple and liberating: **separate pure computation from side effects, and pass external dependencies in as explicit parameters.**
 
-You can divide a program as follows:
+## Architecture and Mechanism: Functional Core, Imperative Shell, and Minimal `Protocol`s
 
-```text
-Imperative shell: read files / call APIs / read the clock / write logs
-       ↓ convert to validated objects
-Functional core: calculate, decide, sort, summarize
-       ↓ return an explicit result or error
-Imperative shell: write files / call tools / emit output
+```mermaid
+flowchart TB
+    subgraph SHELL_IN["Imperative Shell (Input Adapters)"]
+        IO1["Read files / Env vars / HTTP or CLI args / Wall clock"]
+    end
+    subgraph CORE["Functional Core (Pure Python: Zero network / disk / globals)"]
+        P["1. Validate and build immutable models"] --> B["2. Business calculations, filtering, retry policy, decisions"]
+    end
+    subgraph SHELL_OUT["Imperative Shell (Output Adapters)"]
+        IO2["Invoke guarded tools / Atomic writes / stdout & redacted logs"]
+    end
+
+    IO1 -->|"Raw inputs + injected dependencies"| P
+    B -->|"Immutable decision or typed domain error"| IO2
 ```
 
-Do not make one function read a file, parse JSON, call a model, modify a database, and print a result. Failures become difficult to locate and tests must assemble every dependency.
-
-## Positional arguments, keyword arguments, and defaults
+### 1. Pure Functions and Intentional Signatures
 
 ```python
-def search(
+from collections.abc import Sequence
+
+def select_unfinished_ids(
+    tasks: Sequence[Task],
+    *,
+    max_items: int = 50,
+    include_failed: bool = True,
+) -> list[str]:
+    """Pure function: output depends solely on inputs; trivial to test and reuse."""
+    excluded = {"done"} if include_failed else {"done", "failed"}
+    return [t.task_id for t in tasks if t.status not in excluded][:max_items]
+```
+
+Two high-leverage Python habits:
+- **Keyword-only flags after `*`**: Forces readable calls like `select_unfinished_ids(tasks, max_items=10, include_failed=False)` instead of cryptic positional booleans (`select_unfinished_ids(tasks, 10, False)`);
+- **Never use mutable defaults**: Never write `def append_log(items: list[str] = []):` (every call shares the exact same list object!). Default to `items: Sequence[str] | None = None` instead.
+
+### 2. Zero-Framework Dependency Injection via Callables and `typing.Protocol`
+
+In Python, Dependency Injection simply means **accepting collaborators as arguments rather than instantiating them inside business logic**:
+
+```python
+from collections.abc import Callable
+from typing import Protocol
+
+
+class NoteStore(Protocol):
+    """Declare only the minimal capability this use case actually needs."""
+    def search(self, query: str, *, limit: int) -> list[str]: ...
+
+
+def build_context_snippets(
     query: str,
     *,
+    store: NoteStore,
+    now_iso: Callable[[], str],
     limit: int = 5,
-    include_archived: bool = False,
-) -> list[Result]:
-    ...
+) -> dict[str, object]:
+    hits = store.search(query, limit=limit)
+    return {
+        "query": query,
+        "generated_at": now_iso(),
+        "snippets": hits,
+    }
 ```
 
-`*` makes later arguments keyword-only: `search("RAG", limit=10)` is clearer than `search("RAG", 10, False)`. Defaults should be immutable values; do not use a mutable list or dictionary as a default argument.
+Look how clean both callers become:
+- **Production**: pass a real Qdrant/Postgres adapter and `lambda: datetime.now(UTC).isoformat()`;
+- **Unit tests**: pass a 3-line in-memory `FakeNoteStore` and `lambda: "2026-12-04T00:00:00Z"`—millisecond execution, 100% deterministic, zero live network, zero `mock.patch` fragility.
 
-## Modules and entry points
+### 3. Clean Module Entry Points and Error vs. Empty Semantics
 
-A module is an importable `.py` file. A testable module should not perform real work merely because it is imported:
+Guard every runnable script with `if __name__ == "__main__":` and return integer exit codes from `main()`:
 
 ```python
-def main() -> int:
-    # Parse CLI arguments, invoke application functions, and return an exit code.
+def main(argv: list[str] | None = None) -> int:
+    # Load config once, wire real adapters, invoke core logic, return exit code
     return 0
 
 
@@ -74,97 +132,63 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-Tests can import functions without triggering a command line, network access, or file writes. Reading secrets, constructing clients, or starting background tasks at import time makes tests and tool discovery unpredictable.
+And **never collapse "legitimate empty result" and "dependency outage" into the same return value**:
+- Search found zero matching notes → return `[]`;
+- Vector store timed out or failed auth → raise a typed domain exception (e.g., `RetrievalUnavailableError`). Writing `except Exception: return []` makes a downed retrieval cluster look like "the policy doesn't exist," tricking your agent into confident hallucinations.
 
-## Explicit dependency injection
+## Engineering Tradeoffs and Common Pitfalls
 
-**Dependency injection** simply supplies an external capability as a parameter instead of hard-coding its creation inside a function. Its smallest form can be a callable:
+| Common Pitfall | Real Operational Pain | Better Engineering Practice |
+| --- | --- | --- |
+| "Initialize a global `OpenAI()` client at module top level" | Tests fail to import without real keys; shared pools leak across tests | Construct clients in `main()` or an explicit startup factory and inject them |
+| "Dump 1,500 lines into one `utils.py`" | Circular imports, hidden I/O, scary refactors | Split by change reason & side effects: `models.py`, `parsing.py`, `service.py`, `adapters.py`, `cli.py` |
+| "Build 3-layer abstract factories for a single implementation" | Unnecessary indirection slows every code review | Introduce narrow `Protocol`s only at real I/O seams or genuine multi-backend boundaries |
+| "Swallow all exceptions and return `None` or `[]`" | Disguises outages as empty data and buries root causes | Catch only recoverable domain errors; preserve exception chains upward |
 
-```python
-from collections.abc import Callable
+## Practice and Self-Check
 
+Hands-on drill: Refactor "read task JSON → validate → filter overdue unfinished tasks → write report" into 4 functions, marking pure core vs. imperative shell, and inject a `today()` clock callable so a unit test verifies overdue detection without depending on real system time.
 
-def with_retry(
-    operation: Callable[[], str],
-    *,
-    attempts: int,
-    sleep: Callable[[float], None],
-) -> str:
-    ...
-```
+1. Why does "Functional Core, Imperative Shell" pair so effectively with AI Agent tool and workflow engineering?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-Production code injects real `time.sleep` and API calls; tests inject a fake operation that records calls and a non-waiting `sleep`. This is more reliable than changing global objects or actually making network calls in tests.
+- Routing logic, context-budget trimming, schema checks, and authorization guards are pure computations. Decoupling them from network, LLM, and disk I/O lets you test hundreds of edge cases in milliseconds at zero API spend;
+- Keeping adapters thin also means swapping LLM providers or storage engines requires changing only the outer shell without touching core logic.
+</details>
 
-When a dependency is more complex, use a `Protocol` to describe the required methods:
+2. Why should a Python module never read environment variables, open DB connections, or send HTTP requests at module top level?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-```python
-from typing import Protocol
+- Python executes all top-level statements the moment anything runs `import my_module`.
+- Import-time side effects break test discovery, CLI `--help`, linters, and static inspection whenever real credentials or networks are absent, and prevent tests from injecting isolated fakes. Defer all real wiring to an explicit entry point or factory.
+</details>
 
+3. When defining a `typing.Protocol` for an external dependency, should you mirror all 30 methods of the vendor SDK or only the 1–2 methods your function actually calls?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-class NoteStore(Protocol):
-    def search(self, query: str, limit: int) -> list[str]: ...
+- Declare only the **minimal capability** required (e.g., `search(query, limit)`).
+- Wide protocols couple your business core tightly to a single vendor SDK and force every test fake to stub out 30 unused methods; narrow protocols accept any matching real adapter or tiny 3-line test fake effortlessly.
+</details>
 
+4. Why is `except TimeoutError: return []` a severe bug inside a search tool used by an AI Agent?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-def answer(store: NoteStore, query: str) -> list[str]:
-    return store.search(query, limit=5)
-```
+- `[]` asserts positively that "the search completed and zero records exist," whereas a timeout means "the lookup failed and ground truth is unknown."
+- Masquerading outages as empty results can trick an agent into approving risky actions (e.g., assuming a user has zero prior fraud flags) while hiding live infrastructure failures. Raise a typed transient error so upper layers retry or degrade safely.
+</details>
 
-The caller depends on the smallest capability rather than on a particular database or SDK class.
+## Next Steps and Related Courses
 
-## Return an error or raise an exception?
-
-- For an expected branch such as “no matches,” return an empty collection or an explicit result type.
-- For invalid input or an unavailable dependency that cannot continue on the normal path, raise a specific exception.
-- Do not simultaneously return `None`, print an error, and raise an exception; callers will not know which behavior is the interface.
-
-Public functions should document exception semantics, but should not expose raw vendor exceptions, secrets, or full requests to a model or user.
-
-## Suggested module boundaries
-
-For a small project, start with this division:
-
-```text
-app/
-├── models.py       # Validated objects and result types
-├── parsing.py      # External data → internal objects
-├── service.py      # Pure business use cases
-├── adapters.py     # File/API/database boundaries
-└── cli.py          # Arguments, output, and exit codes
-tests/
-```
-
-Not every project needs these files. Split according to reasons for change and side-effect boundaries, not in pursuit of more directories.
-
-## Common mistakes
-
-- Reading environment variables and constructing real clients at module top level.
-- Adding a large abstraction layer “for testability” without a second implementation or a clear boundary.
-- Catching every exception and returning an empty list so a dependency failure looks like “no results.”
-- Sharing mutable state through global variables.
-- Letting `main()` omit an exit code, so a failed CLI still reports success.
-
-## Exercise
-
-Split “read task JSON → validate → summarize → write a report” into at least four functions. Mark pure functions, I/O functions, exception boundaries, and the side effects of repeated execution. Then inject “the current time” as a parameter or callable dependency to prove that tests do not depend on a real clock.
-
-## Self-check
-
-1. Why are pure functions easier to test?
-2. Why should importing a module not perform real work?
-3. Does dependency injection require a framework or container?
-4. Should a `Protocol` describe an entire vendor SDK or the smallest required capability?
-5. Why cannot an empty result and a dependency failure both return `[]`?
-
-## Related concepts and next step
-
-- Tool contracts and authorization are covered in [[tool-calling-function-calling/00-index|Tool Calling]]; this lesson focuses only on Python interface testability.
-- Next, [[python-fundamentals/engineering-route/01-foundations-and-boundaries/04-files-json-and-input-validation|Files, JSON, and Input Validation]] implements the boundary from untrusted data to internal objects.
+- Connect clean Python function boundaries to standardized agent tool schemas in [[tool-calling/00-index|Tool Calling and ACI Tool Design]].
+- Continue to [[python-fundamentals/engineering-route/01-foundations-and-boundaries/04-files-json-and-input-validation|04 Files, JSON, and Input Validation]] to lock down file paths, UTF-8 decoding, and strict JSON allowlists.
 
 ## References
 
-Retrieved on **2026-07-14**.
-
-- [Defining Python functions](https://docs.python.org/3.14/tutorial/controlflow.html#defining-functions)
-- [Python modules](https://docs.python.org/3.14/tutorial/modules.html)
-- [Python `typing.Protocol`](https://docs.python.org/3.14/library/typing.html#typing.Protocol)
-- [Python `collections.abc`](https://docs.python.org/3.14/library/collections.abc.html)
+- [Python Tutorial: Defining Functions & Keyword Arguments](https://docs.python.org/3/tutorial/controlflow.html#defining-functions)
+- [Python Tutorial: Modules](https://docs.python.org/3/tutorial/modules.html)
+- [Python `typing.Protocol` Documentation](https://docs.python.org/3/library/typing.html#typing.Protocol)
+- [Python `collections.abc` Documentation](https://docs.python.org/3/library/collections.abc.html)

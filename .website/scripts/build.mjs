@@ -24,6 +24,7 @@ import {
 import { GENERATED_ROOT, prepareContent } from "./prepare-content.mjs"
 import { validateFreshnessContract } from "./check-freshness.mjs"
 import { validateSite } from "./validate-site.mjs"
+import { checkNanobotLearning } from "./check-nanobot-learning.mjs"
 
 function assertInside(parent, child, label) {
   const relative = path.relative(parent, child)
@@ -62,6 +63,7 @@ async function writeRedirect(publicRoot, route, targetRoute) {
   await writeFile(destination, redirectDocument(targetRoute), "utf8")
 }
 
+await checkNanobotLearning()
 await validateFreshnessContract()
 await prepareContent()
 

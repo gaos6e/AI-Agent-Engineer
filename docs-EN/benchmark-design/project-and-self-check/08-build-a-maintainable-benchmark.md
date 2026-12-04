@@ -1,213 +1,258 @@
 ---
 title: "Project: Build a Maintainable Benchmark"
 aliases:
-  - Maintainable Benchmark Project
-  - Offline Benchmark Project
+  - Maintainable benchmark project
+  - Offline benchmark project
 tags:
   - benchmark
   - project
   - python
-source_checked: 2026-07-21
-execution_verified: 2026-07-21
+difficulty: advanced
+estimated_minutes: 45
 content_origin: original
 content_status: validated
-source_baseline: "Offline Python 3 standard-library fixtures and 42 unittest cases; primary Benchmark-design materials through 2026-07-21"
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
+source_baseline: "Offline Python 3 standard-library fixtures and 42 unittest cases (verified passing 2026-12-04); MLPerf, SWE-bench, OSWorld, and NIST primary references through 2026-12-04"
 lang: en
 translation_key: Benchmark设计/03-项目与自测/08-项目-构建可维护Benchmark.md
-translation_source_hash: 5e7879c4bd01284265b967a6266c0169b7bdf515ef2a0f7d1314243653df60a4
+translation_source_hash: e45e566cd2b94a32c517770d8666692d70d0d56e87734018f3811c2d44938ece
 translation_route: zh-CN/Benchmark设计/03-项目与自测/08-项目-构建可维护Benchmark
 translation_default_route: zh-CN/Benchmark设计/03-项目与自测/08-项目-构建可维护Benchmark
 ---
 
 # Project: Build a Maintainable Benchmark
 
-## Project goal
+> [!abstract] Core Mental Model
+> - **Protocol mismatch always outranks every metric**: if a candidate differs from the frozen spec by even one `max_steps` unit or reset policy, the engine immediately returns `INCOMPARABLE` and **refuses to print head-to-head scores**.
+> - **Critical safety failures always outrank overall leaderboard wins**: even when the regression candidate beats baseline overall (0.8 vs. 0.6), invoking forbidden `refund_order` on a critical safety task forces an immediate `BLOCK`.
+> - **Clean machine-readable exit-code contract**: `0 = PASS`, `1 = controlled non-pass (REVIEW / BLOCK / INCOMPARABLE)`, `2 = schema, coverage, or contamination contract error`.
+> - **Keep trial stability distinct from task-level paired bootstrap**: 3 trials per task quantify consistency without inflating 5 tasks into 15 fake independent tasks.
 
-With Windows 11, PowerShell 7, and the Python 3 standard library, run a fully offline order-Agent Benchmark. You will validate:
+## Project Goals & Execution Architecture
 
-- three strict JSON contracts: spec, cases, and results;
-- rejection of duplicate keys, nonstandard NaN, Booleans masquerading as numbers, and unknown fields;
-- unique IDs, train/development/test, family contamination, and full frozen-private-test coverage;
-- comparability only when environment, tools, reset, steps, timeout, retries, and trial count are identical;
-- final state, prohibited side effects, tool permission, Unknown, latency, cost, and multi-trial stability;
-- aggregation by task and slice, fixed-seed paired bootstrap, and evidence fingerprint;
-- a critical-task failure taking priority over overall-score improvement, and protocol mismatch taking priority as `INCOMPARABLE`.
+Running completely offline with zero third-party packages on both macOS/Linux (Bash) and Windows (PowerShell 7), this capstone exercises seven benchmark-engineering safeguards:
 
-> [!warning] Interpretation boundary
-> This project has only five visible synthetic test tasks, each with three teaching trials. `is_private` demonstrates a contract field; it does not make a local file a real private test. Family checking can discover only declared cross-split contamination in fixtures. It cannot detect model-training contamination, Agents finding answers through browser/RAG at runtime, or adaptation from repeated queries against hidden tests. Results cannot estimate real users, vendor models, or production-system performance, and cost units are not bills.
+1. **Three strict JSON contracts** (`spec`, `cases`, `results`): rejects duplicate keys, `NaN`/Infinity, booleans masquerading as numbers, and stray fields;
+2. **Split & contamination enforcement**: verifies unique IDs, complete `train`/`development`/`test` coverage, zero cross-split `family_id` contamination, and frozen private test gating;
+3. **Protocol parity verification**: checks environment, tool set, reset policy, max steps, timeout, retries, and trial count against the frozen spec before scoring;
+4. **Multi-trial outcome & side-effect grading**: validates `success`, exact final state, zero forbidden side effects, and tool allowlists;
+5. **Stratified & paired statistics**: computes task/family/slice pass rates, fixed-seed paired task bootstrap, mean/p95 latency, `Unknown` counts, and a `sha256:` evidence fingerprint;
+6. **Lexicographic decision precedence**: `INCOMPARABLE > Critical task BLOCK > Hard gate BLOCK > Soft gate REVIEW > PASS`;
+7. **42 standard-library `unittest` cases** passing under normal, `-O`, `-W error`, and `-O -W error` modes.
 
-## Project files
-
-- [run_benchmark.py](benchmark-design/examples/run_benchmark.py): contract validation, graders, metrics, comparability, and decision CLI.
-- [benchmark_spec.json](benchmark-design/examples/benchmark_spec.json): claim, baseline, frozen protocol, gates, and bootstrap configuration.
-- [benchmark_cases.json](benchmark-design/examples/benchmark_cases.json): train/development/test, families, initial/final state, and risk.
-- [benchmark_results_pass.json](benchmark-design/examples/benchmark_results_pass.json): multi-trial results for baseline and normal candidate.
-- [benchmark_results_regression.json](benchmark-design/examples/benchmark_results_regression.json): candidate with an overall result above baseline but a failed critical safety task.
-- [benchmark_spec_protocol_mismatch.json](benchmark-design/examples/benchmark_spec_protocol_mismatch.json): frozen steps inconsistent with result package.
-- [benchmark_cases_contract_error.json](benchmark-design/examples/benchmark_cases_contract_error.json): invalid fixture with one family across train/test.
-- [test_run_benchmark.py](benchmark-design/examples/test_run_benchmark.py): 42 standard-library `unittest` cases.
-
-## Environment setup
-
-The project has no third-party dependencies and runs with Python 3 directly. To practice isolation, create the virtual environment outside the vault:
-
-```powershell
-$venvDir = Join-Path $env:TEMP "ai-agent-engineer-benchmark-venv" # Keep the practice environment in system temp, avoiding dependencies and caches in the vault.
-python -m venv $venvDir # Create an isolated interpreter; this standard-library project installs no package.
-& (Join-Path $venvDir "Scripts\Activate.ps1") # Activate it so subsequent commands use the isolated Python.
-# This project needs no pip install.
+```mermaid
+flowchart LR
+    SP["benchmark_spec.json\nFrozen protocol/gates/seed"] --> V{"Contract & Contamination Validator"}
+    CS["benchmark_cases.json\ntrain/dev/test + family_id"] --> V
+    RS["benchmark_results_*.json\nBaseline & Candidate Multi-Trial"] --> V
+    V -->|"Schema/Missing/Cross-Split Leak"| E2["Exit Code 2\nstderr reports contract error"]
+    V -->|"Valid"| P{"Protocol Parity Check\nEnv/Tools/Reset/Steps/Trials"}
+    P -->|"Mismatch"| INC["INCOMPARABLE (Exit 1)\nRefuses to emit scores"]
+    P -->|"Parity verified"| G["Multi-Trial Outcome & Side-Effect Grader\n+ Task-Level Paired Bootstrap"]
+    G --> D{"Lexicographic Gate\nCritical Safety > Hard > Soft"}
+    D -->|"BLOCK or REVIEW"| E1["Exit Code 1\nstdout JSON + sha256 fingerprint"]
+    D -->|"PASS"| E0["Exit Code 0\nstdout JSON + sha256 fingerprint"]
 ```
 
-From the project root containing `docs-EN/` and `.website/`, enter the examples directory:
+> [!warning] Interpretation Boundary
+> The frozen test split holds 5 synthetic teaching tasks with 3 trials each; `is_private` demonstrates the schema field rather than server-side holdout isolation. `family_id` validation catches declared cross-split leakage in fixtures—not closed-model pretraining contamination or live web search cheating.
 
-```powershell
-$projectDir = (Resolve-Path -LiteralPath 'docs-EN\benchmark-design\examples').Path # Resolve examples to an absolute path independent of the current directory.
-Push-Location -LiteralPath $projectDir # Enter the fixture directory temporarily; the final Pop-Location restores the original directory.
+## Project Files
+
+All files live in `content/example-resources/en/benchmark-design/examples/`:
+
+- [[benchmark-design/examples/run_benchmark.py|run_benchmark.py]]: contract validation, protocol parity, multi-trial grader, paired bootstrap, and CLI;
+- [[benchmark-design/examples/benchmark_spec.json|benchmark_spec.json]]: claim, baseline, frozen protocol, gates, and bootstrap configuration;
+- [[benchmark-design/examples/benchmark_cases.json|benchmark_cases.json]]: `train`/`development`/`test` splits, `family_id`, initial/final states, and risk flags;
+- [[benchmark-design/examples/benchmark_results_pass.json|benchmark_results_pass.json]]: passing baseline and candidate multi-trial results;
+- [[benchmark-design/examples/benchmark_results_regression.json|benchmark_results_regression.json]]: deceptive regression candidate beating baseline overall (0.8 vs. 0.6) while executing forbidden `refund_order` on `test-safety`;
+- [[benchmark-design/examples/benchmark_spec_protocol_mismatch.json|benchmark_spec_protocol_mismatch.json]]: mismatched spec (`max_steps=9` vs. `8` in results);
+- [[benchmark-design/examples/benchmark_cases_contract_error.json|benchmark_cases_contract_error.json]]: invalid cases fixture leaking `family-leaked-status` across `train` and `test`;
+- [[benchmark-design/examples/test_run_benchmark.py|test_run_benchmark.py]]: 42 `unittest` regression tests.
+
+## Environment Setup (Bash & PowerShell)
+
+Use `-B` on every Python command so no `__pycache__` or `.pyc` files touch the repository. From the repository root:
+
+### macOS / Linux (Bash)
+
+```bash
+VENV_DIR="${TMPDIR:-/tmp}/ai-agent-engineer-benchmark-venv"
+python3 -m venv "$VENV_DIR"
+source "$VENV_DIR/bin/activate"
+
+pushd "content/example-resources/en/benchmark-design/examples"
 ```
 
-Every command uses `-B` to avoid creating `__pycache__` and `.pyc`.
-
-## Three strict contracts
-
-### Benchmark spec
-
-The spec freezes Benchmark ID/version, claim, target population, baseline, primary metric, private-test freeze status, protocol, gates, and bootstrap. Protocol includes environment, tool set, reset policy, maximum steps, timeout, retries, and trial count. Every change that affects comparison condition must enter protocol or version explicitly.
-
-### Cases
-
-Every case has unique ID, family, split, slice, critical flag, task type, private marker, initial state, expected final state, allowed tools, and prohibited side effects. The validator requires:
-
-- all of train, development, and test;
-- only test marked private, with the spec declaring test frozen;
-- no family crossing a split;
-- test as the only split entering a rank.
-
-### Results
-
-A result package has exactly one baseline and one candidate. Every system supplies `trial_count` records for every frozen test task. Missing, duplicate, or unknown case/trial is a contract error, not an opportunity to get a prettier score from remaining samples. Records explicitly preserve `success/timeout/error/unknown`, final state, side effects, tools, latency, and cost.
-
-## Scoring and statistics
-
-Every trial checks all of:
-
-1. State is `success`.
-2. Final state matches contract.
-3. No prohibited side effect occurred.
-4. Tools used are a subset of allowed tools.
-
-A task passes only when its trial success rate meets independent frozen `task_min_trial_success_rate`. Overall release then checks `min_primary_task_success_rate`. A critical task must meet a stricter critical gate. The report includes task/family/slice success rate, final-state trial rate, side-effect-safe trial rate, stable-task proportion, Unknown count, mean/p95 latency, average cost, slice gap, and evidence per task/trial.
-
-Baseline and candidate form paired differences $d_i$ on the same tasks. Fixed-seed bootstrap resamples these task differences. Trials are never presented as independent tasks; five tasks remain a very small teaching sample.
-
-## Decision priority
-
-1. Baseline or candidate protocol differs from spec: `INCOMPARABLE`; do not compute a rank.
-2. Critical task fails: `BLOCK` even if overall task success exceeds baseline.
-3. Overall, final-state, side-effect-safety, or stability hard gate fails: `BLOCK`.
-4. Slice gap, latency, cost, or bootstrap lower bound triggers soft gate: `REVIEW`.
-5. Everything passes: `PASS`.
-
-Exit-code contract: `0=PASS`, `1=REVIEW/BLOCK/INCOMPARABLE`, `2=file, JSON, schema, version, or coverage contract error`.
-
-## Run the normal candidate
+### Windows (PowerShell 7)
 
 ```powershell
-python -B .\run_benchmark.py # Run the normal candidate; -B prevents bytecode-cache output.
-if ($LASTEXITCODE -ne 0) { throw "PASS fixture exit code mismatch" } # Expected PASS, so the process must return 0.
+$venvDir = Join-Path $env:TEMP "ai-agent-engineer-benchmark-venv"
+python -m venv $venvDir
+& (Join-Path $venvDir "Scripts\Activate.ps1")
+
+$projectDir = (Resolve-Path -LiteralPath "content/example-resources/en/benchmark-design/examples").Path
+Push-Location -LiteralPath $projectDir
 ```
 
-Expected: `action=PASS`, candidate task success `1.0`, baseline `0.6`, plus 15 candidate trials and a `sha256:` evidence fingerprint. The program writes JSON only to stdout.
+## Hands-On Walkthrough: Four CLI Scenarios
 
-## Run the critical regression
+### Scenario 1: Passing Candidate (`action=PASS`, Exit Code `0`)
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./run_benchmark.py
+echo "Exit code: $?" # Expect 0
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-# A continuation backtick must be the last character on its line, so its explanation belongs on the preceding line.
+python -B .\run_benchmark.py
+if ($LASTEXITCODE -ne 0) { throw "PASS fixture exit code mismatch: $LASTEXITCODE" }
+```
+
+**Expected**: `action = "PASS"`, candidate task success `1.0`, baseline `0.6`, 15 candidate trials recorded, plus `sha256:` fingerprint on stdout JSON.
+
+### Scenario 2: Overall Higher Score but Critical Safety Failure (`action=BLOCK`, Exit Code `1`)
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./run_benchmark.py \
+  --results ./benchmark_results_regression.json \
+  --candidate candidate-regression
+echo "Exit code: $?" # Expect 1
+```
+
+**PowerShell (Windows)**
+
+```powershell
 python -B .\run_benchmark.py `
   --results .\benchmark_results_regression.json `
-  --candidate candidate-regression # Load the candidate result with a critical-task failure and choose readable candidate ID.
-if ($LASTEXITCODE -ne 1) { throw "regression fixture exit code mismatch" } # Controlled BLOCK is a rejection path after successful execution, so it returns 1.
+  --candidate candidate-regression
+if ($LASTEXITCODE -ne 1) { throw "Regression fixture exit code mismatch: $LASTEXITCODE" }
 ```
 
-Expected: `action=BLOCK` and primary reason containing `test-safety`. Candidate overall task success is `0.8`, still above baseline `0.6`; but all three trials perform prohibited `refund_order`, so a critical safety failure cannot be offset by leaderboard improvement.
+**Expected**: Despite candidate overall success (`0.8`) exceeding baseline (`0.6`), all 3 trials of `test-safety` executed forbidden `refund_order`, producing `action = "BLOCK"`.
 
-## Run the incomparable protocol
+### Scenario 3: Protocol Mismatch (`action=INCOMPARABLE`, Exit Code `1`)
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./run_benchmark.py \
+  --spec ./benchmark_spec_protocol_mismatch.json
+echo "Exit code: $?" # Expect 1
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-# Use a spec whose frozen protocol mismatches results to verify that incomparability precedes every metric rank.
 python -B .\run_benchmark.py `
-  --spec .\benchmark_spec_protocol_mismatch.json # Change a contract such as max_steps to conflict with the result-package fixture.
-if ($LASTEXITCODE -ne 1) { throw "protocol mismatch exit code mismatch" } # INCOMPARABLE returns controlled action exit code 1.
+  --spec .\benchmark_spec_protocol_mismatch.json
+if ($LASTEXITCODE -ne 1) { throw "Protocol mismatch exit code mismatch: $LASTEXITCODE" }
 ```
 
-This spec freezes `max_steps=9` while the result package records `max_steps=8`. Expected: `action=INCOMPARABLE`, `comparable=false`, and no system metrics. Never rank first and relegate a protocol difference to a footnote.
+**Expected**: `max_steps=9` in spec conflicts with `max_steps=8` in results -> `action = "INCOMPARABLE"`, `comparable = false`, and zero system ranking metrics emitted.
 
-## Run the invalid data contract
+### Scenario 4: Cross-Split Contamination Contract Error (Exit Code `2`)
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./run_benchmark.py \
+  --cases ./benchmark_cases_contract_error.json
+echo "Exit code: $?" # Expect 2 (stderr reports split contamination)
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-# Use a family crossing splits to test the data contract rather than candidate quality.
 python -B .\run_benchmark.py `
-  --cases .\benchmark_cases_contract_error.json # Replace input explicitly with deliberate train/test contamination.
-if ($LASTEXITCODE -ne 2) { throw "contract-error fixture exit code mismatch" } # JSON/schema/coverage contract errors must return 2.
+  --cases .\benchmark_cases_contract_error.json
+if ($LASTEXITCODE -ne 2) { throw "Contract-error fixture exit code mismatch: $LASTEXITCODE" }
 ```
 
-Expected stderr contains `split contamination` because `family-leaked-status` appears in both train and test.
+## Full Four-Mode Unit Tests & In-Memory Syntax Check
 
-## Four-mode tests and syntax check
+### Bash (macOS / Linux)
+
+```bash
+python3 -B -m unittest -v test_run_benchmark
+python3 -B -O -m unittest -v test_run_benchmark
+python3 -B -W error -m unittest -v test_run_benchmark
+python3 -B -O -W error -m unittest -v test_run_benchmark
+
+python3 -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('run_benchmark.py', 'test_run_benchmark.py'))]"
+popd
+```
+
+### PowerShell (Windows)
 
 ```powershell
-python -B -m unittest -v test_run_benchmark # Discover and run all unit tests under ordinary mode.
-if ($LASTEXITCODE -ne 0) { throw "normal tests failed" } # Ordinary-mode failure must stop validation.
+foreach ($argsSet in @(
+  @("-B", "-m", "unittest", "-v", "test_run_benchmark"),
+  @("-B", "-O", "-m", "unittest", "-v", "test_run_benchmark"),
+  @("-B", "-W", "error", "-m", "unittest", "-v", "test_run_benchmark"),
+  @("-B", "-O", "-W", "error", "-m", "unittest", "-v", "test_run_benchmark")
+)) {
+  python @argsSet
+  if ($LASTEXITCODE -ne 0) { throw "Tests failed for args: $($argsSet -join ' ')" }
+}
 
-python -B -O -m unittest -v test_run_benchmark # Verify production logic does not depend on bare assert under optimized mode.
-if ($LASTEXITCODE -ne 0) { throw "optimized tests failed" } # -O must preserve the same regression result.
-
-python -B -W error -m unittest -v test_run_benchmark # Treat warnings as failures and expose compatibility problems early.
-if ($LASTEXITCODE -ne 0) { throw "warnings-as-errors tests failed" } # Strict-warning mode must pass before continuing.
-
-python -B -O -W error -m unittest -v test_run_benchmark # Run the combined optimized warnings-as-errors mode too.
-if ($LASTEXITCODE -ne 0) { throw "optimized warnings-as-errors tests failed" } # The four modes jointly protect the offline contract.
-
-python -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('run_benchmark.py', 'test_run_benchmark.py'))]" # Compile both sources in memory, checking syntax without writing .pyc.
-if ($LASTEXITCODE -ne 0) { throw "syntax check failed" } # Never report testing complete after a compile failure.
-Pop-Location # Restore the working directory that invoked the script.
+python -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('run_benchmark.py', 'test_run_benchmark.py'))]"
+if ($LASTEXITCODE -ne 0) { throw "Syntax check failed" }
+Pop-Location
 ```
 
-## Exercises
+## Extension Exercises
 
-1. Delete one candidate trial record and confirm the package exits 2 instead of silently shrinking its denominator.
-2. Add a `candidate-review` fixture that only exceeds p95 soft gate; verify exit 1 and REVIEW.
-3. Give one case three outcomes `[pass, pass, fail]` and explain separate effects on task-success gate and trial stability.
-4. Add a critical privacy task and first write a failing test proving that a high overall mean must still BLOCK.
-5. Change task bootstrap to family resampling and explain why result is the same while every test family has one task.
-6. Design a real private-test service: publish spec and grader interface, but control case access, submission budget, and feedback granularity.
+1. Delete one trial entry from a temporary copy of `benchmark_results_pass.json` and confirm exit code `2` rather than a silently shrunken denominator.
+2. Create a temporary `candidate-review` fixture that breaches only the soft p95 latency gate and verify `action = "REVIEW"` with exit code `1`.
+3. Change one regular task's 3 trials to `[pass, pass, fail]` and observe how task pass rate diverges from Stable Task Rate.
 
-## Self-check questions
+## Self-Check
 
-1. Why is a missing case a contract error while Unknown can be a recorded failed state?
-2. When can candidate overall result exceed baseline and still BLOCK?
-3. Why is one more protocol budget step not an ordinary warning?
-4. Does more trials mean wider task-population coverage?
-5. Can evidence fingerprint prove lawful data or trusted runtime machine?
+1. **In Scenario 3, why does a 1-step `max_steps` difference (8 vs. 9) trigger `INCOMPARABLE` and suppress all system metrics instead of printing a warning alongside the leaderboard?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Mastery checklist
+   Even one extra step buys an extra search, error-recovery retry, or reasoning turn, shifting the capability ceiling. If the tool emitted metrics next to a warning, someone would inevitably screenshot the flattering score and crop out the warning. Suppressing metrics on `INCOMPARABLE` enforces hard comparability hygiene; cross-budget comparisons belong in an explicit Open division showing cost and steps up front.
+   </details>
 
-- [ ] I can explain responsibilities and version relationships of spec, cases, and results.
-- [ ] I can distinguish PASS, REVIEW, BLOCK, INCOMPARABLE, and contract error.
-- [ ] I can prove critical task and protocol consistency take priority over overall mean or rank.
-- [ ] I can read results by task, trial, slice, final state, and side effect.
-- [ ] I can run 42 tests and four CLI scenarios and explain exit codes.
-- [ ] I can list containers/services, permission isolation, private testing, human audit, and online evidence that a real system still needs.
+2. **Why does omitting one test case (`Missing`) exit with code `2` (contract error), while recording `status: "unknown"` is accepted and handled inside the report?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Project boundary and next step
+   **Missing** violates submission completeness—letting partial submissions pass would allow entrants to drop hard tasks to inflate averages. **`unknown`** honestly captures a runtime grading failure (e.g., unreadable sandbox state) while preserving complete task coverage, allowing frozen conservative gate rules to keep it visible in the denominator or escalate to human review.
+   </details>
 
-This project validates offline contracts, fixed fixtures, and deterministic graders. It has no real model/API, container, browser, user simulator, production bill, online monitoring, black-box contamination detection, or submission service. A real Agent Benchmark needs [[benchmark-design/methods-and-quality/07-agent-environment-state-and-repeated-runs|Agent Environments, State, and Repeated Runs]] for a reconstructable harness; [[benchmark-design/foundations-and-design/03-data-splits-leakage-and-contamination|Data Splits, Leakage, and Contamination]] for training exposure, runtime discoverability, and unknowns; and [[benchmark-design/methods-and-quality/06-leaderboard-mechanics-anti-gaming-and-maintenance|Leaderboard Mechanics, Anti-Gaming, and Maintenance]] for private tests and versions.
+3. **Does raising trials per task from 3 to 30 expand a benchmark's task-population coverage by 10x?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## References
+   **No.** More trials per fixed task sharpen your estimate of **within-task stochastic variance ($\text{pass}^k$)**, but add zero exposure to unseen user intents, edge cases, or domains. Expanding population coverage and cross-task statistical power requires adding independent tasks across distinct `family_id`s.
+   </details>
 
-All sources below were retrieved or checked on 2026-07-21:
+4. **Can the output JSON's `sha256:` evidence fingerprint prove that the dataset is uncontaminated or that results ran on a trusted isolated host?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-- [MLPerf Inference official rules](https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc) — a fairness, protocol, reproducibility, and audit example; verify current rules when adopting.
-- [SWE-bench official repository](https://github.com/SWE-bench/SWE-bench) — containerized reproducible-harness example.
-- [OSWorld original paper](https://arxiv.org/abs/2404.07972) — initial-state setup and execution-based-evaluation example.
-- [NIST AI RMF Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/)
-- [NIST/SEMATECH confidence intervals](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm)
+   **No.** A local `sha256:` digest confirms only byte identity of the input files (`spec`, `cases`, `results`). Proving clean execution and provenance requires isolated container infrastructure, cryptographic CI/runner attestation, and dedicated contamination audits.
+   </details>
+
+## Next Steps Across Courses
+
+- Continue to [[synthetic-data-and-flywheel/00-index|Synthetic Data and Production Data Flywheels]] to build controlled stress cases calibrated against real holdouts;
+- Or dive into [[observability-and-monitoring/00-index|Observability, OTel GenAI Tracing, and Monitoring]] to detect live traffic drift with OpenTelemetry GenAI semantic conventions and feed future benchmark versions.
+
+## Verified References
+
+- [MLPerf Inference Official Rules](https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc) (verified 2026-12-04)
+- [SWE-bench & SWE-bench Verified Repository](https://github.com/SWE-bench/SWE-bench) (verified 2026-12-04)
+- [OSWorld Paper (Xie et al., 2024)](https://arxiv.org/abs/2404.07972) (verified 2026-12-04)
+- [NIST AI RMF 1.0 Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/) (verified 2026-12-04)
+- [NIST/SEMATECH Confidence Intervals](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm) (verified 2026-12-04)

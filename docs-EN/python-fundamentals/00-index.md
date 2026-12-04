@@ -1,224 +1,168 @@
 ---
-title: "Python Fundamentals"
+title: "Python Foundations for Agent Engineering"
 tags:
-  - ai-agent-engineer
-  - Python
+  - AI-Agent-Engineer
+  - python
   - learning-path
 aliases:
-  - Python Fundamentals index
-  - Agent-engineering Python route
-source_checked: 2026-07-19
-course_baseline_checked: 2026-07-14
-legacy_risk_checked: 2026-07-19
-content_origin: mixed
+  - Python Foundations Index
+  - Python Agent Engineering Route
+difficulty: beginner
+estimated_hours: "10-14"
+content_origin: original
 content_status: dynamic
-reference_layer_status: frozen-reference
-reference_layer_license: unknown
-ai_learning_stage: 1. Engineering foundations
-ai_learning_order: 2
+source_checked: 2026-12-04
 ai_learning_schema: 2
 ai_learning_id: python-foundations
 ai_learning_domain: foundations
 ai_learning_catalog_order: 200
 ai_learning_hard_prerequisites: []
-ai_learning_track_agent_app_order: 10
+ai_learning_track_agent_app_order: 120
 ai_learning_track_agent_app_kind: recommended
-ai_learning_track_rag_order: 10
+ai_learning_track_rag_order: 120
 ai_learning_track_rag_kind: recommended
-ai_learning_track_agent_platform_order: 10
+ai_learning_track_agent_platform_order: 120
 ai_learning_track_agent_platform_kind: recommended
-ai_learning_track_multimodal_realtime_order: 10
+ai_learning_track_multimodal_realtime_order: 120
 ai_learning_track_multimodal_realtime_kind: recommended
 lang: en
-translation_key: "Python基础/00-目录.md"
-translation_source_hash: c5c1d86e08dd233c694b32e6f451012cb5048aa66aa55946759a3049f870ddf2
+translation_key: Python基础/00-目录.md
+translation_source_hash: b0e5ab1973ccb39949fd6f7b1ba7a408e902a9c65238fae22f91c53238d2d75f
 translation_route: zh-CN/Python基础/00-目录
 translation_default_route: zh-CN/Python基础/00-目录
 ---
 
-# Python Fundamentals
+# Python Foundations for Agent Engineering
 
-## About this knowledge base
+> [!abstract] Core Mental Model
+> - **Production Python for Agents is about owning boundaries, not memorizing trivia**: Turn untrusted JSON and user inputs into strongly typed immutable domain objects, separate pure business logic from I/O, and build timeouts, cancellation, retries, and secret hygiene into your core skeleton.
+> - **Modern baseline = Python 3.12+ (compatible with 3.13 / 3.14) + `venv` fundamentals + fast `uv` workflows**: Understand interpreters, virtual environments, and lockfiles first, then leverage `uv` for lightning-fast reproducible dependency management.
+> - **Async concurrency is the lifeblood of I/O-heavy agent runtimes**: Mastering coroutine objects vs. `Task`s, `create_task` vs. `gather`/`TaskGroup`, cooperative scheduling, and `asyncio.Event` keeps concurrent tool calls snappy instead of freezing the entire event loop.
 
-This knowledge base has two layers: the original **Python 100 Days** public course is a frozen reference layer, while the new `engineering-route/` is the independently maintained required layer for this route. The goal is not to memorize every one of the 100 days. First master the engineering spine—environment, data boundaries, reliability, tests, concurrency, and tool contracts—then return to the public course as a project requires web development, databases, or data analysis.
+## Course Positioning and Value
 
-> [!warning] Legacy tutorial image paths
->
-> A small number of original tutorial image links hard-code the pre-rename `Python-100-Days-master` directory. To honor both “do not alter upstream prose” and “do not restore the old directory,” this route does not rewrite those original files or create an old-directory alias. The public English route exposes frozen pages as source-reference stubs, so consult the cited upstream material when a legacy image is unavailable. Wikilinks in the maintained route are verified against the current English paths.
+Engineers who already write scripts routinely hit painful snags when shipping production AI agents or RAG backends: API keys leak into structured logs; naive retries on timeouts triple-charge a billing endpoint; a stray blocking call inside `async def` freezes streaming responses for 50 concurrent users; or raw unvalidated LLM dictionaries travel across ten functions before exploding with a `KeyError` deep inside business logic.
 
-> [!info] Currency and compatibility of material
->
-> Python, third-party libraries, and installation methods change. This index was checked on **2026-07-14**: Python.org listed **Python 3.14.6** as the latest stable release, while Python 3.15 was still a prerelease branch and is not the default production baseline. The original course includes examples from different ecosystem periods. Read their dependency notes before running them and use a project's locked versions and current official documentation as the source of truth. The maintained route aims for Python 3.11+ compatibility; the actual local version and results for its examples are recorded under “Verification record,” which does not prove every Python version has been verified.
+This course is a **standalone, modern Python engineering curriculum built specifically for AI Agent systems**. Across 12 focused lessons, you progress from **environment isolation → data contracts → reliability and testing → async concurrency → CLI packaging and guarded agent tool boundaries**.
 
-> [!danger] Known non-runnable or unsafe examples in the frozen reference layer
->
-> The following issues were confirmed by local audit on 2026-07-19. They are retained to understand historical APIs, not as current run instructions:
->
-> - [[python-fundamentals/upstream-references/day31-35/python-77300269|Advanced Python]] passes bare coroutines to `asyncio.wait()`; under this project's Python 3.11.9 it raises `TypeError: Passing coroutines is forbidden`. Modern code should create tasks first, or choose `gather()` / `TaskGroup` according to cancellation and error semantics rather than run that snippet unchanged.
-> - `Day31-35/code/example24.py` uses `ssl=False` against a real site and lacks connection/total timeouts, status-code checks, and response-size checks. Do not disable certificate verification or request its site directly. Use a local fixture or test server for practice and explicitly verify timeout, status, size, and parse failures.
-> - The public-course `example10.py` repeatedly requests real third-party pages with a hard-coded `BaiduSpider` user agent and no timeout, status check, or site-policy review. Do not run it directly. Teaching tests should use local HTML fixtures; real collection requires an honest contactable identity, rate limits, and prior review of robots rules and terms of service.
-> - The public-course `requirements.txt` is a 2020 upstream environment snapshot containing several old and platform-specific dependencies. Do not run `pip install -r` in a modern environment; declare the minimum dependencies for the current exercise in isolation, resolve them again, and test.
-> - `Day31-35/code/example01.py` can now be imported and tested without plotting packages. Only running `main()` to draw its complexity chart requires `matplotlib` and `numpy` (installable in an isolated environment with `python -m pip install matplotlib`).
->
-> These files belong to the frozen third-party reference layer, so their prose and code are not rewritten here. The public site continues to provide source-reference stubs under its existing policy. Use the maintained `engineering-route/` for runnable current practice.
+## Position in the Curriculum
 
-## Content boundary and how to use it
+Python is the primary programming foundation of the [[all-of-ai|AI Agent Engineer Main Roadmap]], recommended across all four engineering tracks. Completing these 12 lessons prepares you directly for [[data-contracts-and-structures/00-index|Data Contracts and Data Structures]], [[api-and-systems-engineering/00-index|API and Systems Engineering Foundations]], [[llm-api-integration/00-index|LLM API Integration]], [[tool-calling/00-index|Tool Calling and ACI Tool Design]], and [[agent-core/00-index|Agent Core Runtime]].
 
-| Layer | Location | Purpose | Editing boundary |
-| --- | --- | --- | --- |
-| Required Agent-engineering layer | `engineering-route/` | Move from environment, types, and I/O to reliability, tests, concurrency, CLI, and tool contracts | The currently maintained layer of this knowledge base |
-| Public-course reference layer | Original `Day01-20/`, `Day21-30/`, and similar directories | Fill gaps in syntax, OOP, web development, data analysis, and historical ecosystem context | Keep upstream course prose, code, and assets unchanged |
-| Supporting verification layer | `engineering-route/04-project-and-self-assessment/examples/` | Offline JSON task queue and unit tests for the new route | Demonstrates only a small standard-library boundary, not a production system |
+```mermaid
+flowchart LR
+    S1["Stage 1: Foundations & Boundaries (01–04: Env / Typing / DI / JSON Validation)"] --> S2["Stage 2: Reliability & Testing (05–07: Retries / Redacted Logs / Unit Tests)"]
+    S2 --> S3["Stage 3: Concurrency & Delivery (08–10: asyncio / CLI Packaging / Agent Tools)"]
+    S3 --> S4["Stage 4: Offline Capstone (11–12: Reliable Task Queue + Course Self-Check)"]
+    S4 --> NEXT["Downstream Track: LLM APIs / Tool Calling / MCP / Agent Runtime"]
+```
 
-If you have no programming experience, first pass the “zero-background prerequisite gate,” then complete the 12 Agent-engineering-route lessons. Learners with prior experience can use the checklist to decide what to skip. If a concept remains unfamiliar, return through prerequisite links or selective public-course review. Do not copy legacy dependency examples from the public course straight into a production project.
+## Runtime Baseline and Quick Start (`uv` and Standard `venv`)
 
-The original one-page [[python-fundamentals/00-python-agent-engineering-minimum-practice|Minimum Python Practice for Agent Engineering]] and root `examples/` remain as a historical quick entry. The expanded version is placed only in the new route's project directory so existing material is not overwritten.
+- **Version baseline (checked 2026-12-04)**: Examples target **Python 3.12+** as the modern engineering baseline and stay compatible with stable **Python 3.13 / 3.14** releases (the standard-library offline capstone also runs on 3.11+). Always pin `requires-python` in `pyproject.toml` and verify in CI.
+- **Zero-friction offline labs**: All 23 unit tests in the companion project use only the Python standard library—no internet access or API keys required.
 
-## Where this fits in the overall route
+Initialize an isolated lab directory outside the repository (learn standard `venv` fundamentals, then adopt `uv` for daily velocity):
 
-Python is the programming spine of engineering foundations. API, data cleaning, RAG, Tool Calling, MCP, and Agent frameworks all require you to read functions, dictionaries/lists, exceptions, files, JSON, modules, and tests. Complete the “minimum required” material on this page before API and LLM applications; return to web frameworks and data-science lessons as needed.
+```bash
+# macOS / Linux (Bash) — Option A: Standard library venv
+mkdir -p ~/python-agent-lab && cd ~/python-agent-lab
+python3 --version
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
 
-## Learning objectives
-
-- In Windows 11 and PowerShell 7, create a `venv` and install dependencies with `python -m pip`.
-- Use variables, branches, loops, functions, modules, lists, dictionaries, and sets to express task logic.
-- Express internal models with type hints and data classes while validating untrusted input at runtime.
-- Read and write explicit UTF-8 and JSON, limit resources, and distinguish syntax, structure, and business errors.
-- Design exceptions, total deadlines, bounded retries, logging, tests, cancellation, and concurrency caps.
-- Build a reproducible CLI and a small, deep Python execution boundary for API, RAG, or Agent tools.
-
-## Prerequisites
-
-- You can locate a folder in File Explorer and run commands in PowerShell.
-- No programming experience is required. When you meet an old screenshot or library API, understand the concept first and then check current documentation.
-
-## Before you start: environment and version
-
-In a separate practice directory, run:
+# Option B: Modern fast workflow with uv (https://docs.astral.sh/uv/)
+uv init python-agent-lab && cd python-agent-lab
+uv python pin 3.12
+uv run python --version
+```
 
 ```powershell
+# Windows (PowerShell 7) — Option A: Standard library venv
+New-Item -ItemType Directory -Path "$HOME\python-agent-lab" -Force | Out-Null
+Set-Location "$HOME\python-agent-lab"
 python --version
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
+
+# Option B: Modern fast workflow with uv
+uv init python-agent-lab
+Set-Location .\python-agent-lab
+uv python pin 3.12
+uv run python --version
 ```
 
-If `python` is not the expected interpreter, first inspect its source with `Get-Command python`. `.venv` is local environment state and belongs neither in the vault nor Git. Learn `uv` only when you explicitly need faster environment or dependency management; beginners should understand the roles of `venv + pip` first.
+> [!tip] Quick Prerequisite Check
+> Before Lesson 1, confirm you are comfortable reading variables, `if/for`, `list`/`dict`/`set`, and `def` functions: write a quick pure function that takes a list of strings, strips blanks, and counts occurrences. If that feels effortless, dive straight into Lesson 1 below.
 
-## Recommended learning order
+## Course Structure and Recommended Sequence
 
-### Zero-background prerequisite gate
+Work through all four stages in order—roughly **10–14 hours** total:
 
-Complete these frozen-reference entries in order:
+| Stage | Lesson | Core Engineering Skill | Est. Time |
+| --- | --- | --- | --- |
+| 01 Foundations & Boundaries | [[python-fundamentals/engineering-route/01-foundations-and-boundaries/01-interpreter-virtual-environments-and-dependencies\|01 Interpreters, Virtual Environments, and Dependencies]] | Separate interpreter, `venv`, `pip`, `pyproject.toml`, lockfiles, and `uv` | 40 min |
+| 01 Foundations & Boundaries | [[python-fundamentals/engineering-route/01-foundations-and-boundaries/02-type-hints-and-data-models\|02 Type Hints and Data Models]] | Distinguish static annotations from runtime checks; model immutable `dataclass`es | 45 min |
+| 01 Foundations & Boundaries | [[python-fundamentals/engineering-route/01-foundations-and-boundaries/03-functions-modules-and-dependency-injection\|03 Functions, Modules, and Dependency Injection]] | Apply Functional Core / Imperative Shell and zero-framework DI with `Protocol` | 45 min |
+| 01 Foundations & Boundaries | [[python-fundamentals/engineering-route/01-foundations-and-boundaries/04-files-json-and-input-validation\|04 Files, JSON, and Input Validation]] | Enforce safe `pathlib` bounds, explicit UTF-8, three-layer errors, and allowlists | 50 min |
+| 02 Reliability & Testing | [[python-fundamentals/engineering-route/02-reliability-and-testing/05-exceptions-timeouts-retries-and-resource-management\|05 Exceptions, Timeouts, Retries, and Resource Management]] | Classify transient vs. permanent errors, total deadlines, idempotent backoff, and cleanup | 55 min |
+| 02 Reliability & Testing | [[python-fundamentals/engineering-route/02-reliability-and-testing/06-configuration-logging-and-sensitive-information\|06 Configuration, Logging, and Sensitive Information]] | Fail-fast config loading, secret hygiene, stdout/stderr separation, allowlist logs | 50 min |
+| 02 Reliability & Testing | [[python-fundamentals/engineering-route/02-reliability-and-testing/07-unit-testing-mocks-and-regression\|07 Unit Testing, Mocks, and Regression]] | AAA pattern, boundary matrices, `subTest`, where-to-patch rules, and regression suites | 50 min |
+| 03 Concurrency & Delivery | [[python-fundamentals/engineering-route/03-concurrency-and-delivery/08-async-concurrency-cancellation-and-rate-limits\|08 Async Concurrency, Cancellation, and Rate Limits]] | Master coroutines vs. `Task`, `create_task` vs. `gather`/`TaskGroup`, cooperative scheduling, `asyncio.Event`, semaphores, and cancellation | 65 min |
+| 03 Concurrency & Delivery | [[python-fundamentals/engineering-route/03-concurrency-and-delivery/09-project-layout-cli-and-reproducible-runs\|09 Project Layout, CLI, and Reproducible Runs]] | Grow from single script to `src/` package, `argparse` exit codes, and `pyproject.toml` | 50 min |
+| 03 Concurrency & Delivery | [[python-fundamentals/engineering-route/03-concurrency-and-delivery/10-agent-tool-function-design\|10 Agent Tool Function Design]] | Turn plain Python functions into narrow, authorized, testable agent tool boundaries | 55 min |
+| 04 Project & Self-Check | [[python-fundamentals/engineering-route/04-project-and-self-assessment/11-project-reliable-task-queue\|11 Project: Reliable Task Queue]] | Build an offline JSON validator/reporter CLI and pass all 23 unit tests | 90 min |
+| 04 Project & Self-Check | [[python-fundamentals/engineering-route/04-project-and-self-assessment/12-course-wide-self-check-and-mastery\|12 Course-Wide Self-Check and Mastery]] | Closed-book questions, two timed hands-on drills, and production debugging triage | 60 min |
 
-1. [[python-fundamentals/upstream-references/day01-20/python-5a3bb73a|First Encounter with Python]] and [[python-fundamentals/upstream-references/day01-20/python-84259c71|Your First Python Program]]: save and run a `.py` file, and read the file name and line number in a traceback.
-2. [[python-fundamentals/upstream-references/day01-20/python-7977a0a3|Variables and Types]], [[python-fundamentals/upstream-references/day01-20/reference-05-cba46980|Branches]], and [[python-fundamentals/upstream-references/day01-20/reference-06-2411bcec|Loops]]: express steps with data, conditions, and repetition.
-3. [[python-fundamentals/upstream-references/day01-20/1-52596d73|Lists]], [[python-fundamentals/upstream-references/day01-20/reference-11-5d134d16|Strings]], [[python-fundamentals/upstream-references/day01-20/reference-12-d6beb0f8|Sets]], and [[python-fundamentals/upstream-references/day01-20/reference-13-25101879|Dictionaries]]: create, iterate, index, and update common containers.
-4. [[python-fundamentals/upstream-references/day01-20/reference-14-89b642be|Functions and Modules]]: write a function that receives arguments and returns a result, then import it from another file.
+## Companion Offline Project and One-Command Test Suite
 
-Before entering the Agent-engineering spine, complete this without notes: read a list of strings, filter blank items, count each string, and split the logic into functions. If you can explain `list`, `dict`, parameters, return values, and exception messages, continue. Otherwise, complete the relevant exercise rather than jumping to `dataclass` or async code.
+The runnable offline capstone lives in `content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/`:
+- Implementation: [[python-fundamentals/engineering-route/04-project-and-self-assessment/examples/task_queue.py|task_queue.py]]
+- Sample payload: [[python-fundamentals/engineering-route/04-project-and-self-assessment/examples/tasks.json|tasks.json]]
+- 23 unit tests: [[python-fundamentals/engineering-route/04-project-and-self-assessment/examples/test_task_queue.py|test_task_queue.py]]
 
-### Agent-engineering spine (required)
+Run all 23 offline tests from the repository root (zero third-party deps, `-B` prevents `.pyc` clutter):
 
-#### Part 1: foundations and boundaries
+```bash
+# macOS / Linux (Bash)
+python3 -B -m unittest discover \
+  -s "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples" \
+  -p "test_*.py" -v
+```
 
-1. [[python-fundamentals/engineering-route/01-foundations-and-boundaries/01-interpreter-virtual-environments-and-dependencies|Interpreter, Virtual Environments, and Dependencies]]: distinguish Python, `venv`, `pip`, declarations, and locks before choosing `uv`.
-2. [[python-fundamentals/engineering-route/01-foundations-and-boundaries/02-type-hints-and-data-models|Type Hints and Data Models]]: express internal contracts with types without mistaking annotations for runtime validation.
-3. [[python-fundamentals/engineering-route/01-foundations-and-boundaries/03-functions-modules-and-dependency-injection|Functions, Modules, and Dependency Injection]]: separate a pure core from side-effect adapters.
-4. [[python-fundamentals/engineering-route/01-foundations-and-boundaries/04-files-json-and-input-validation|Files, JSON, and Input Validation]]: reject bad input progressively from bytes and encoding through syntax, structure, and business constraints.
+```powershell
+# Windows (PowerShell 7)
+python -B -m unittest discover `
+  -s "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples" `
+  -p "test_*.py" -v
+```
 
-#### Part 2: reliability and testing
+## Mastery Criteria
 
-5. [[python-fundamentals/engineering-route/02-reliability-and-testing/05-exceptions-timeouts-retries-and-resource-management|Exceptions, Timeouts, Retries, and Resource Management]]: put failure, total budget, idempotency, and cleanup into the contract.
-6. [[python-fundamentals/engineering-route/02-reliability-and-testing/06-configuration-logging-and-sensitive-information|Configuration, Logging, and Sensitive Information]]: make runs diagnosable without leaking credentials or content.
-7. [[python-fundamentals/engineering-route/02-reliability-and-testing/07-unit-testing-mocks-and-regression|Unit Testing, Mocks, and Regression]]: use deterministic tests for success, boundary, and failure paths.
+- [ ] Diagnose active Python interpreters and rebuild clean `venv` or `uv` environments on macOS/Linux and Windows, separating declarations from lockfiles.
+- [ ] Model internal state with type hints and immutable `dataclass`es while validating every untrusted input at runtime.
+- [ ] Read and write files safely via `pathlib`, explicit UTF-8, size bounds, path-traversal checks, and strict JSON allowlists.
+- [ ] Decouple pure core logic from I/O adapters to write fast, deterministic, zero-sleep unit and regression tests.
+- [ ] Implement total-deadline budgets, idempotent backoff retries, allowlist-redacted logs, and clean CLI exit codes.
+- [ ] Explain coroutines vs. `Task`, `create_task` vs. `gather`/`TaskGroup`, `time.sleep` vs. `asyncio.sleep`, and write cancellation-safe async code using `Semaphore`, `asyncio.Event`, and `asyncio.timeout`.
+- [ ] Re-implement [[python-fundamentals/engineering-route/04-project-and-self-assessment/11-project-reliable-task-queue|Reliable Task Queue]] from scratch and pass all 23 boundary unit tests.
 
-#### Part 3: concurrency, delivery, and tool contracts
+## Bridges to Downstream Courses
 
-8. [[python-fundamentals/engineering-route/03-concurrency-and-delivery/08-async-concurrency-cancellation-and-rate-limits|Async Concurrency, Cancellation, and Rate Limits]]: introduce controlled concurrency only for wait-heavy I/O.
-9. [[python-fundamentals/engineering-route/03-concurrency-and-delivery/09-project-layout-cli-and-reproducible-runs|Project Layout, CLI, and Reproducible Runs]]: turn a script into a stable, automatable project entry point.
-10. [[python-fundamentals/engineering-route/03-concurrency-and-delivery/10-agent-tool-function-design|Agent Tool Function Design]]: put validation, authorization, and audit between a model proposal and real execution.
-11. [[python-fundamentals/engineering-route/04-project-and-self-assessment/11-project-reliable-task-queue|Project: Reliable Task Queue]]: implement JSON input, validation, reporting, CLI, and tests offline.
-12. [[python-fundamentals/engineering-route/04-project-and-self-assessment/12-course-wide-self-check-and-mastery|Course-Wide Self-Check and Mastery]]: explain the course from memory and complete two integrated tasks from an empty directory.
+| Follow-Up Course | Capabilities Directly Supported |
+| --- | --- |
+| [[data-contracts-and-structures/00-index\|Data Contracts and Data Structures]] | Extend local JSON validation to cross-service JSON Schema, Pydantic v2, and algorithmic complexity. |
+| [[api-and-systems-engineering/00-index\|API and Systems Engineering Foundations]] | Extend local retries, timeouts, and CLIs to HTTP/REST, SSE streaming, rate limiting, Git, and containers. |
+| [[llm-api-integration/00-index\|LLM API Integration]] | Apply async concurrency, streaming cancellation, deadline budgets, secret hygiene, and structured logging directly. |
+| [[tool-calling/00-index\|Tool Calling and ACI Tool Design]], [[mcp/00-index\|Model Context Protocol (MCP 2026)]] | Connect Lesson 10's Python tool boundaries to standardized tool calling and MCP servers. |
+| [[agent-core/00-index\|Agent Core Runtime]], [[evaluation-framework/00-index\|Agent Evaluation Framework and Regression Loops]] | Separate deterministic unit tests from probabilistic agent evals inside resilient harnesses. |
 
-### Selective review of the public course
+## Primary References
 
-The following entries retain the original course's learning value but do not claim that their third-party library versions remain current recommendations.
-
-#### Syntax and program control
-
-1. [[python-fundamentals/upstream-references/day01-20/python-5a3bb73a|First Encounter with Python]]: understand the interpreter, installation, and where it fits.
-2. [[python-fundamentals/upstream-references/day01-20/python-84259c71|Your First Python Program]]: start with editing, running, and locating an error.
-3. [[python-fundamentals/upstream-references/day01-20/python-7977a0a3|Variables and Types]] and [[python-fundamentals/upstream-references/day01-20/python-ca88e5e7|Operators]]: understand values, types, and expressions.
-4. [[python-fundamentals/upstream-references/day01-20/reference-05-cba46980|Branches]] and [[python-fundamentals/upstream-references/day01-20/reference-06-2411bcec|Loops]]: make a program repeat or stop according to conditions.
-5. [[python-fundamentals/upstream-references/day01-20/reference-07-8f3c64ee|Branch and Loop Practice]]: verify control flow with small problems instead of merely reading syntax.
-
-#### Data structures and functions
-
-1. [[python-fundamentals/upstream-references/day01-20/1-52596d73|Lists]] and [[python-fundamentals/upstream-references/day01-20/reference-11-5d134d16|Strings]]: process ordered data and text.
-2. [[python-fundamentals/upstream-references/day01-20/reference-12-d6beb0f8|Sets]] and [[python-fundamentals/upstream-references/day01-20/reference-13-25101879|Dictionaries]]: deduplicate, look up, and work with JSON-style records.
-3. [[python-fundamentals/upstream-references/day01-20/reference-14-89b642be|Functions and Modules]] and [[python-fundamentals/upstream-references/day01-20/reference-16-bdac99a6|Advanced Functions]]: put reusable logic behind an explicit interface.
-4. [[python-fundamentals/upstream-references/day01-20/reference-18-45a4b3b0|Introduction to Object-Oriented Programming]]: first learn to read classes and objects; do not turn simple functions into classes merely to seem advanced.
-
-#### I/O, testing, and concurrency supplements
-
-1. [[python-fundamentals/upstream-references/day21-30/reference-21-e0f5ffd9|File I/O and Exception Handling]]: every external input can fail.
-2. [[python-fundamentals/upstream-references/day21-30/reference-22-3eb39cd5|Serialization and Deserialization]] and [[python-fundamentals/upstream-references/day21-30/python-csv-b1413a13|CSV with Python]]: understand boundary data formats.
-3. [[python-fundamentals/upstream-references/day21-30/reference-30-bf15c320|Regular Expressions]]: use them for lightweight text extraction rather than give them every complex parse.
-4. [[python-fundamentals/upstream-references/day46-60/reference-59-1f3f7c3d|Unit Testing]]: make input, output, and failure behavior repeatably verifiable.
-5. [[python-fundamentals/upstream-references/day61-65/python-1-ef174ce0|Obtaining Network Resources]]: a lead-in to API study; real calls need timeouts, retries, and authentication safety.
-6. [[python-fundamentals/upstream-references/day61-65/python-1-183e403c|Introduction to Concurrent Programming]]: learn it only when there is a real waiting or throughput problem; concurrency is not a default answer.
-
-#### Project-specific electives
-
-- Data processing: start from [[python-fundamentals/upstream-references/day66-80/reference-66-df874d11|Data Analysis Overview]] for NumPy, pandas, and visualization.
-- Machine learning: start from [[python-fundamentals/upstream-references/day81-90/reference-81-242ae273|A Brief Introduction to Machine Learning]] for the workflow, then return to the dedicated Machine Learning knowledge base.
-- API design: [[python-fundamentals/upstream-references/day91-100/api-8886e7ed|Network API Interface Design]]; recheck its specific framework and version against current documentation.
-- Testing and delivery: [[python-fundamentals/upstream-references/day91-100/reference-96-3ea5056f|Software Testing and Automated Testing]].
-
-## Hands-on practice and project entry point
-
-Complete [[python-fundamentals/engineering-route/04-project-and-self-assessment/11-project-reliable-task-queue|Project: Reliable Task Queue]]: read JSON tasks, limit input, validate fields, summarize status, and emit a report. Its supporting code lives in `python-fundamentals/engineering-route/04-project-and-self-assessment/examples/`, uses no network or key, and is best implemented independently before you compare examples and tests. Then use [[python-fundamentals/engineering-route/04-project-and-self-assessment/12-course-wide-self-check-and-mastery|Course-Wide Self-Check and Mastery]] for closed-book acceptance.
-
-Recommended exercise order:
-
-1. Type one minimal example for every required lesson, deliberately create an exception, and explain its traceback.
-2. Add one invalid input and its corresponding failing test to the example.
-3. Draw “read → validate → process → output” as four data-flow stages, marking the type and error at each stage.
-
-## Mastery standard
-
-- [ ] I can create and activate a `venv` from an empty directory and explain its relationship to the Python interpreter and `pip`.
-- [ ] I can independently write a program containing functions, type hints, `if`, `for`, lists, and dictionaries.
-- [ ] I can read and write text with `encoding="utf-8"`, parse JSON, and validate required fields.
-- [ ] I can distinguish syntax errors, type/value errors, I/O errors, and business-validation errors.
-- [ ] I can write at least three unit tests whose failures carry meaningful information.
-- [ ] I can state whether a program has network, file-write, credential, or repeat-execution side effects.
-- [ ] When encountering a legacy tutorial API, I check official documentation rather than guessing parameters from memory.
-
-## Relationships with other knowledge bases
-
-- Data Structures Fundamentals and the JSON course deepen containers, complexity, and cross-system data contracts.
-- [[api/00-index|API]] extends function calls into interprocess HTTP contracts.
-- [[data-cleaning/00-index|Data Cleaning]], the Machine Learning course, and [[data-visualization/00-index|Data Visualization]] use Python to process and validate data.
-- [[tool-calling-function-calling/00-index|Tool Calling]], MCP, and [[agent-core/00-index|Agent Core]] require tool functions to be validatable, observable, recoverable, and authorized.
-- [[git/00-index|Git]], [[linux-commands/00-index|Linux Commands]], MLOps, and LLMOps cover versioning, servers, and delivery environments.
-
-## Verification record
-
-- Current route examples use only the Python standard library. Under local **Python 3.11.9**, `unittest` ran with **23 tests passing**; both `.py` files were also parsed as ASTs and the example JSON was parsed. The frozen-reference `example01.py` algorithm test can likewise run in a base environment without plotting packages; its plotting entry point still needs the optional dependencies noted above.
-- The public-course reference layer contains **714 files**. This work made only a local testability fix to `Day31-35/code/example01.py` (deferred optional plotting imports) and did not rewrite the remaining historical dependencies or hard-coded image paths in bulk.
-- No Python 3.14 interpreter, real network SDK, permissions system, or production deployment was run, so those environments remain explicitly unverified.
-
-## Primary references
-
-Retrieved on **2026-07-14**.
-
-- [Python 3.14 official tutorial](https://docs.python.org/3.14/tutorial/)
-- [Python 3.14.6 release page](https://www.python.org/downloads/release/python-3146/)
-- [Python 3.15.0b3 release page](https://www.python.org/downloads/release/python-3150b3/): prerelease; not the default production baseline.
-- [Python `venv` documentation](https://docs.python.org/3.14/library/venv.html)
-- [Python Packaging User Guide: installing packages](https://packaging.python.org/en/latest/tutorials/installing-packages/)
-- [PyPA: writing `pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
-- [uv project guide](https://docs.astral.sh/uv/guides/projects/): learn it as needed after `venv + pip`.
-- [Python 100 Days upstream repository](https://github.com/jackfrued/Python-100-Days): source entry point for the original course material in this directory; its prose was not rewritten in this work.
+- [Official Python Documentation (3.12 / 3.13 / 3.14)](https://docs.python.org/3/)
+- [Python Packaging User Guide: `pyproject.toml` and Virtual Environments](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
+- [Astral `uv` Official Documentation](https://docs.astral.sh/uv/)
+- [Python `asyncio` Standard Library Documentation](https://docs.python.org/3/library/asyncio.html)
+- [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)

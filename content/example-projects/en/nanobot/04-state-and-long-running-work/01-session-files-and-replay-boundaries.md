@@ -7,227 +7,46 @@ tags:
   - persistence
 lang: en
 translation_key: "examples/nanobot/04-状态与长期运行/01-Session文件与回放边界.md"
-translation_source_hash: 1827257706713532de386b03500c762b7023a989fca4d132ba6d0aa7ee339c7a
 translation_route: zh-CN/examples/nanobot/04-状态与长期运行/01-Session文件与回放边界
 translation_default_route: zh-CN/examples/nanobot/04-状态与长期运行/01-Session文件与回放边界
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: ea966eaaf6b8ce171df79bc4c98578d544265e42495e673f78ebfa4cde45cd85
 ---
 
-# Session files and replay boundaries
+# Session: persisted conversation differs from model replay
 
-## Corresponding source
+Session holds key, messages, metadata, timestamps, archive boundaries, and optional provider_state. `SessionManager` provides caching and higher-level operations. `SessionStore` defines the persistence protocol; `JsonlSessionStore` is its default file implementation. SessionManager is not the only possible storage backend.
 
-| Subject | Source |
-|---|---|
-| In-memory Session object and replay | `nanobot/session/manager.py::Session`, `Session.get_history` |
-| JSONL loading, repair, and atomic save | `nanobot/session/manager.py::SessionManager` |
-| Session Key conventions | `nanobot/session/keys.py` |
-| Turn read and save call sites | `nanobot/agent/loop.py::AgentLoop._state_build`, `_save_turn`, `_state_save` |
+## Current paths and JSONL
 
-## Learning objectives
+Default files live in **`<config-dir>/sessions/<workspace-id>/*.jsonl`**, not `<workspace>/sessions/`. `.nanobot/workspace-id` identifies the workspace namespace. The storage root must remain outside the agent workspace so ordinary file tools cannot directly alter the conversation database. A config inside the workspace violates this boundary.
 
-After this lesson, you should be able to:
+The learning instance keeps config and workspace as siblings within an instance directory. Moving/copying workspaces or sharing storage involves namespace claims and migration; identical paths do not automatically imply identical Sessions. Reading conversation state should use explicit Session capabilities rather than unrestricted file paths.
 
-- read Session JSONL;
-- explain metadata, messages, and `last_consolidated`;
-- explain why Session does not replay every disk record unchanged;
-- understand the basic strategies for atomic persistence and corruption recovery.
+JSONL contains metadata, message, and necessary provider-state records. Individual lines decode as JSON, but not every line is replayable conversation. Provider state stores protocol continuation information, not human-readable long-term Memory.
 
-## Prerequisites
+## Why get_history is not an alias for messages
 
-- Understand JSONL.
-- Read the SAVE stage of One Turn.
-- Recommended: [[json/04-files-json-lines-and-stream-processing|Files, JSON Lines, and stream processing]].
+Replay starts after a committed summary boundary and handles legal starts, orphan tool results, hidden markers, command records, and optional token/message limits. Old records can remain in the transcript while the model resumes from a summary checkpoint. Omission from model input does not establish deletion from disk.
 
-## 1. Session object
+`add_message()` appends and updates timestamps; it does not save automatically. Persistence uses file locks, temporary writes and replacement, with sidecar checkpoints where appropriate. Atomic replacement prevents visible partial files; it does not make Session, Memory, and external tool effects one transaction. Repair is not guaranteed lossless: preserve a copy first.
 
-Definition:
+## Practice and review
 
-- `nanobot/session/manager.py::Session`
+session executes two turns and reloads them with a new manager. Inspect stored_roles, jsonl_files, and second_request. Temporary data is removed on exit. To inspect files, copy the script and pause before the temporary-directory context exits; inspect `sessions.sessions_dir`, not a real conversation.
 
-Core fields:
+Build assistant tool_calls followed by tool results and study legal replay suffixes. Verify using the linked history/store tests. **Completion evidence:** explain storage, cache, and replay responsibilities; explain why system content is not appended as new user history; distinguish summary replacement from physical deletion. The core path can continue to [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/07-extension-development/01-add-a-tool|Tool extension]].
 
-| Field | Meaning |
-|---|---|
-| `key` | unique Session identifier |
-| `messages` | persisted messages |
-| `created_at` | creation time |
-| `updated_at` | last update time |
-| `metadata` | Session-level Goal, checkpoint, UI, and related state |
-| `last_consolidated` | message boundary already archived to Memory history |
+## Source check
 
-If `last_consolidated` is corrupted or out of range, `__post_init__` resets it so an invalid offset cannot hide all history.
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-## 2. File location
-
-The default location is:
-
-```text
-<workspace>/sessions/*.jsonl
-```
-
-`SessionManager.safe_key()` converts a Session Key to a safe filename. The filename alone does not define ownership; the metadata record still stores the original key.
-
-## 3. JSONL structure
-
-The first saved line is a metadata record. Each following line is one message:
-
-```jsonl
-{"_type":"metadata","key":"cli:direct","created_at":"...","updated_at":"...","metadata":{},"last_consolidated":0}
-{"role":"user","content":"Hello","timestamp":"..."}
-{"role":"assistant","content":"Hello!","timestamp":"..."}
-```
-
-Verify actual fields in the current `SessionManager.save()`.
-
-Advantages of this format:
-
-- records can be read line by line;
-- recovery can preserve valid lines after corruption;
-- list views can read only metadata and a small preview;
-- no need to parse one enormous JSON array.
-
-## 4. `add_message()` only appends
-
-`Session.add_message()`:
-
-- adds a role;
-- adds content;
-- adds a timestamp;
-- merges auxiliary keyword arguments;
-- updates `updated_at`.
-
-It does not handle:
-
-- complete schema validation;
-- Tool Call boundaries;
-- context budgets;
-- disk writes.
-
-Upper layers legalize and persist the result.
-
-## 5. `get_history()` returns a replayable view
-
-A Session may persist many messages, but `get_history()` returns history suitable for ContextBuilder according to:
-
-- `last_consolidated`;
-- `max_messages`;
-- `max_tokens`;
-- user/tool boundaries;
-- Tool Call pairing;
-- command/internal-message filtering;
-- timestamp options;
-- media/CLI/MCP breadcrumbs.
-
-```text
-Session.messages
-  → exclude the consolidated prefix
-  → select recent messages/tokens
-  → locate a legal user starting point
-  → repair Provider replay
-  → optionally annotate user timestamps
-  → history
-```
-
-## 6. Why only user messages receive time annotations
-
-`_annotate_message_time()` prefixes only user Turns with time.
-
-The source comment explains why:
-
-- if every historical assistant message included `[Message Time: ...]`;
-- the model might imitate that format in its own replies through in-context learning;
-- internal metadata could then leak to the user.
-
-A user timestamp provides enough relative context for the adjacent assistant response.
-
-This is a practical example of context content shaping current model behavior.
-
-## 7. Legal suffix
-
-`retain_recent_legal_suffix()` keeps the most recent replayable fragment after hard trimming. A legal suffix cannot:
-
-- begin with an orphaned tool result;
-- leave an assistant Tool Call without its result;
-- break user/assistant/tool protocol boundaries.
-
-“Keep the last N messages” is therefore not a simple list slice.
-
-## 8. Atomic persistence
-
-`SessionManager.save()` uses:
-
-```text
-write .jsonl.tmp
-  → flush
-  → optionally fsync file
-  → os.replace
-  → optionally fsync directory
-```
-
-Normal runtime saves do not necessarily fsync every time. Graceful shutdown or an explicit durable save can enable it.
-
-This ensures:
-
-- a normal write does not truncate the target file in place;
-- replace is atomic on the same filesystem;
-- a failed temporary write is cleaned up.
-
-Directory fsync may be skipped on Windows when permissions prevent it.
-
-## 9. Corruption recovery
-
-When loading, SessionManager:
-
-- parses line by line;
-- skips or records corruption;
-- attempts to recover valid content;
-- avoids dropping every entry from a read-only list/metadata view because one record is damaged.
-
-Recovery does not make disk corruption harmless. Preserve the original file during debugging; do not clear it first.
-
-## 10. Possible Session metadata
-
-Common internal state includes:
-
-- `goal_state`;
-- `runtime_checkpoint`;
-- `pending_user_turn`;
-- `_last_summary`;
-- workspace scope;
-- WebUI title/display state;
-- continuation count.
-
-Most of these keys are internal contracts. Extensions should not write the same names casually.
-
-## Observation task
-
-In the isolated learning workspace:
-
-1. complete two CLI conversation rounds;
-2. locate the matching Session JSONL;
-3. compare `Session.messages` with file records;
-4. inspect tests calling `get_history(max_messages=...)`;
-5. observe when user timestamps are added;
-6. record metadata keys without modifying the file.
-
-## Source and tests
-
-- `nanobot/session/manager.py`
-- `nanobot/session/keys.py`
-- `tests/agent/test_session_manager_history.py`
-- `tests/agent/test_session_atomic.py`
-- `tests/agent/test_cursor_recovery.py`
-- `tests/agent/test_session_delete.py`
-- `tests/agent/test_max_messages_config.py`
-
-## Self-check
-
-1. Why does the first line of Session JSONL contain metadata separately?
-2. Why can `get_history()` not be only `messages[-120:]`?
-3. Why could assistant timestamps contaminate future replies?
-4. What problem does `os.replace` solve, and what separate problem does fsync solve?
-5. Why must `last_consolidated` be range-checked?
-
-## Next step
-
-Read [[examples/nanobot/04-state-and-long-running-work/02-compaction-memory-and-dream|Compaction, Memory, and Dream]].
+- [nanobot/session/manager.py::Session](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L276)
+- [nanobot/session/manager.py::Session.get_history](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L344)
+- [nanobot/session/manager.py::SessionStore](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L526)
+- [nanobot/session/manager.py::JsonlSessionStore](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L548)
+- [tests/session/test_session_store.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/session/test_session_store.py)
+- [tests/agent/test_session_manager_history.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/agent/test_session_manager_history.py)

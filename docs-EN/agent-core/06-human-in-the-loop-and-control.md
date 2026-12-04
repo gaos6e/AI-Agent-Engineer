@@ -7,17 +7,24 @@ tags:
 aliases:
   - Agent Human Approval
   - Human-in-the-Loop
-source_checked: 2026-07-21
+difficulty: advanced
+estimated_minutes: 35
+source_checked: 2026-12-04
 content_origin: original
 content_status: dynamic
 lang: en
-translation_key: Agent 核心/06-人在回路与控制权.md
-translation_source_hash: a40079e2942eb43c0851b13249eb08bb1b552438c1c4a2c3b78f38b220f84321
-translation_route: zh-CN/Agent-核心/06-人在回路与控制权
-translation_default_route: zh-CN/Agent-核心/06-人在回路与控制权
+translation_key: Agent核心/06-人在回路与控制权.md
+translation_source_hash: 8d81ed85cbdd563917ab4d211a0f0eab039c3552d688b98ba0263b3a676d9f76
+translation_route: zh-CN/Agent核心/06-人在回路与控制权
+translation_default_route: zh-CN/Agent核心/06-人在回路与控制权
 ---
 
 # Human-in-the-Loop and Control
+
+> [!abstract] Core Mental Model
+> - **Approval is a durable, fingerprinted, expiring contract—never an in-memory `if confirm()`**: every approval must bind `run_id`, `action_fingerprint`, `state_version`, approver identity/role, target scope, and expiry; changing a single parameter, recipient, or state version immediately invalidates prior approval.
+> - **Resumption executes the frozen action rather than re-asking the model what to do**: once `waiting_approval` releases worker resources and an authorized approver approves, the runtime executes the exact frozen action under its idempotency key; any parameter edit mints a new fingerprint and requires fresh approval.
+> - **Without risk grading and progressive disclosure, human oversight collapses into rubber-stamping**: noisy low-risk popups drive approval fatigue while fluent model prose triggers automation bias; pair risk tiers with approval cards showing exact targets, diffs, impact, and primary provenance.
 
 ## Objective
 
@@ -40,7 +47,7 @@ Effective control makes the following explicit:
 - How state is preserved while waiting.
 - How execution is audited and compensated afterward.
 
-NIST AI RMF 1.0 emphasizes defining and differentiating roles and oversight responsibilities in human–AI configurations. As of 2026-07-21, the NIST site stated that version 1.0 was under revision. This lesson uses its general risk-management principles; it does not treat a particular version as a conclusion about industry-specific compliance.
+NIST AI RMF 1.0 emphasizes defining and differentiating roles and oversight responsibilities in human–AI configurations. This lesson applies its general risk-management and role-oversight principles (checked 2026-12-04); it does not treat a particular version as domain-specific legal compliance advice.
 
 ## Six kinds of human interaction
 
@@ -72,7 +79,7 @@ High model confidence cannot remove these deterministic gates.
 
 At minimum, an approval record binds the following:
 
-~~~jsonc
+```jsonc
 { // An unambiguous record of one human approval
   "run_id": "run-42", // This approval belongs only to this run and cannot be replayed across runs
   "action_id": "publish-report", // The approved action ID, not a vague permission to publish
@@ -86,7 +93,7 @@ At minimum, an approval record binds the following:
   "expires_at": "...", // Execution cannot continue after expiry even when parameters are unchanged
   "policy_version": "approval-v2" // The policy version used for approval; policy changes require reevaluation
 }
-~~~
+```
 
 > [!note] JSONC teaching notation
 > The end-of-line comments use JSONC for readability. Remove them before strict JSON serialization.
@@ -119,7 +126,21 @@ Raw logs create approval fatigue; a bare “Continue?” button is uninformed. U
 
 ## Pause and resume
 
-To enter waiting_approval:
+```mermaid
+flowchart TD
+    P["High-Risk Write Proposal"] --> F["Freeze Pending Action + Compute Fingerprint"]
+    F --> W["Persist Checkpoint (waiting_approval) and Release Worker"]
+    W --> D{"Human Decision or Expiry"}
+    D -->|"approve"| R["Acquire Lease -> Re-Auth Approver -> 6 Contract Rechecks"]
+    R -->|"All pass"| E["Execute Frozen Action Once (Idempotency Key)"]
+    R -->|"Expired / Drift / Revoked"| I["Invalidate Old Approval -> Re-Approve or Block"]
+    D -->|"edit"| N["Mint New Action + New Fingerprint -> Fresh Approval"]
+    D -->|"reject"| J["Clear Pending Action -> rejected or Safe Alternative"]
+    D -->|"timeout"| T["Fail Closed (No Default Approve) -> Optional Re-Request"]
+    D -->|"cancel"| C["Clear Pending Action -> cancelled + Report Side Effects"]
+```
+
+To enter `waiting_approval`:
 
 1. Freeze the pending action and its fingerprint.
 2. Persist state, event, budget, and deadline.
@@ -136,6 +157,55 @@ To resume:
 5. Execute the frozen action rather than asking the model what to do again.
 6. Execute once with the idempotency key.
 7. Save the receipt and audit event.
+
+In Python 3.12+, enforce all six approval rechecks before executing the frozen action so any mismatch fails closed:
+
+```python
+from dataclasses import dataclass
+from datetime import datetime
+
+@dataclass(frozen=True)
+class ApprovalRecord:
+    run_id: str
+    action_id: str
+    action_fingerprint: str
+    state_version: int
+    decision: str
+    approver_id: str
+    approver_role: str
+    scope_target: str
+    expires_at: datetime
+
+def verify_approval_before_execute(
+    approval: ApprovalRecord,
+    *,
+    expected_run_id: str,
+    frozen_action_id: str,
+    frozen_fingerprint: str,
+    current_state_version: int,
+    current_target: str,
+    current_approver_roles: set[str],
+    required_role: str,
+    now_utc: datetime,
+) -> tuple[bool, str]:
+    if approval.decision != "approve":
+        return False, "decision_not_approve"
+    if required_role not in current_approver_roles:
+        return False, "approver_role_revoked"
+    if (approval.run_id, approval.action_id, approval.action_fingerprint) != (
+        expected_run_id,
+        frozen_action_id,
+        frozen_fingerprint,
+    ):
+        return False, "action_binding_mismatch"
+    if approval.state_version != current_state_version:
+        return False, "state_version_drifted"
+    if approval.scope_target != current_target:
+        return False, "target_scope_mismatch"
+    if not (now_utc < approval.expires_at):  # Half-open expiry: invalid at or after expires_at
+        return False, "approval_expired"
+    return True, "ok"
+```
 
 Approval is not an in-memory Boolean. Recovery after a process restart must still be safe, and multiple workers must not consume the same approval twice.
 
@@ -209,10 +279,49 @@ Then design a bulk authorization and explain how it constrains maximum items, al
 ## Self-check
 
 1. Why do clarification and approval have different semantics?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+**Clarification** resolves ambiguity in a user's goal or missing parameters ("which project did you mean?"); the user's answer supplies factual input and **does not grant write authorization**. **Approval** explicitly authorizes one frozen, fingerprinted high-risk action bound to a specific state version, target scope, and expiry. Treating a clarification reply as blanket permission to execute subsequent writes is a serious privilege bypass.
+
+</details>
+
 2. What should an action fingerprint include?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+At minimum, canonicalized **tool name + exact target + full normalized arguments + idempotency key / policy contract version**. Changing even one URL, recipient, dollar amount, or target resource changes the recomputed fingerprint and deterministically invalidates any prior approval.
+
+</details>
+
 3. Why must an approval become invalid when the state version changes?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+The approver made their decision against the evidence and context visible at a specific `state_version`. If the run transitioned while waiting—an order was refunded, a ticket changed status, budgets shifted, or conflicting observations arrived—the approver's premises no longer hold. Binding `state_version` closes that TOCTOU (time-of-check to time-of-use) gap.
+
+</details>
+
 4. Why can a human confirmation still be merely performative oversight?
-5. How do reject and cancel differ in scope?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Three well-known failure modes turn confirmation dialogs into rubber stamps: (1) **automation bias** (fluent AI summaries plus pre-selected Approve buttons discourage evidence inspection), (2) **approval fatigue** (confirming low-risk reads or noisy minor actions trains operators to click blindly), and (3) **skill mismatch** (showing bare "Continue?" prompts or raw stack traces to users who lack domain or security authority). Genuine oversight requires risk tiers, clear diffs/impact previews, and role-appropriate routing.
+
+</details>
+
+5. How do `reject` and `cancel` differ in scope?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+**Reject** applies to **the single frozen candidate action**—clearing that `pending_action` while allowing the agent either to propose a side-effect-free alternative or end as `rejected`. **Cancel** terminates **the entire run**—halting all new actions, attempting to cancel in-flight calls, clearing pending state, and reporting any side effects already committed.
+
+</details>
 
 You have mastered this topic only when you can make approval a durable, auditable, invalidatable contract.
 
@@ -222,7 +331,7 @@ Continue to [[agent-core/07-untrusted-tool-results-and-defenses|Untrusted Tool R
 
 ## References
 
-The following are official risk frameworks and first-party engineering materials, retrieved or checked on 2026-07-21.
+The following are official risk frameworks and first-party engineering materials, checked on 2026-12-04.
 
 - [NIST AI Risk Management Framework](https://airc.nist.gov/airmf-resources/airmf/)
 - [NIST AI RMF Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/)

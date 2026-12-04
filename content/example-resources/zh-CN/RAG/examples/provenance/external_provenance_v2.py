@@ -80,8 +80,8 @@ def _load_module(name: str, path: Path) -> Any:
 
 
 DOCS_ROOT = Path(__file__).resolve().parents[3]
-PARSER_PATH = DOCS_ROOT / "文档解析" / "examples" / "inspect_documents.py"
-CHUNK_PATH = DOCS_ROOT / "Chunking策略" / "examples" / "chunking_lab.py"
+PARSER_PATH = DOCS_ROOT / "数据工程与文档解析" / "examples" / "document_parsing" / "inspect_documents.py"
+CHUNK_PATH = DOCS_ROOT / "知识库与向量检索" / "examples" / "chunking" / "chunking_lab.py"
 PARSER = _load_module("external_provenance_v2_parser", PARSER_PATH)
 CHUNK = _load_module("external_provenance_v2_chunk", CHUNK_PATH)
 

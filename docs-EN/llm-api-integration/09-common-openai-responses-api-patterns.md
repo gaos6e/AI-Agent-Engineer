@@ -8,21 +8,29 @@ tags:
 aliases:
   - OpenAI Responses API Tutorial
   - OpenAI Responses API in Practice
-source_checked: 2026-07-22
+source_checked: 2026-12-04
+difficulty: intermediate
+estimated_minutes: 45
 source_baseline:
   - OpenAI Responses API Reference and official guides
+  - OpenAI Prompt Caching and OpenAI-compatible gateway conventions
 content_origin: original
 content_status: dynamic
 lang: en
 translation_key: LLM API集成/09-OpenAI Responses API常见用法.md
-translation_source_hash: 3b64a2bcab1c91cdd5ebdc2aab46479bb1e53a2c01cd752641747d0d7d5b2756
+translation_source_hash: 2ae7338b24fe83699e264989c27e980df8252c5c629d7891f318408e3d93e447
 translation_route: zh-CN/LLM-API集成/09-OpenAI-Responses-API常见用法
 translation_default_route: zh-CN/LLM-API集成/09-OpenAI-Responses-API常见用法
 ---
 
 # Common OpenAI Responses API Patterns
 
-> Source review date: 2026-07-22. Model identifiers, SDK types, tool parameters, data retention, and prices change. Before copying an example, follow the SDK version pinned by your project and the [Responses API Reference](https://developers.openai.com/api/docs/api-reference/responses). This page uses the Python SDK and puts the model name in an environment variable by default, rather than scattering a mutable model choice throughout business code.
+> [!abstract] Core Mental Model
+> - **The Responses API centers on ordered, heterogeneous `output` Items**: `response.output_text` is only a convenience helper for plain text. Production code must iterate over `response.output` and dispatch by `type` (`message`, `function_call`, `reasoning`, hosted search items).
+> - **Pick one state strategy, but always resend stable instructions**: `previous_response_id` cuts payload size yet does not inherit top-level `instructions`; manual `store=False` history must append the entire `response.output`, not just visible text.
+> - **Prompt caching and OpenAI-compatible local gateways govern real unit economics**: pairing a stable prefix with `prompt_cache_key` sharply lowers multi-turn input cost, while pointing `base_url` at Ollama or vLLM requires verifying actual Responses API parity rather than assuming it.
+
+> Source review date: 2026-12-04. Model identifiers, SDK types, tool parameters, data retention, and prices change. Before copying an example, follow the SDK version pinned by your project and the [Responses API Reference](https://developers.openai.com/api/docs/api-reference/responses). This page uses the Python 3.12+ SDK and reads the model name from an environment variable rather than scattering mutable model IDs throughout business code.
 
 The Responses API is OpenAI's recommended unified generation interface for new projects. A request can accept text or images, return text, structured results, or tool calls, and retain context through `previous_response_id`, manual history, or the Conversations API. It is not a framework that “executes business actions for you”: after a model proposes a function call, your server must still validate, authorize, execute, and return the result.
 
@@ -48,12 +56,14 @@ The Responses API is OpenAI's recommended unified generation interface for new p
 
 ## Establish a global mental model first
 
-One Responses call can be simplified as:
-
-```text
-model + instructions + input + optional tools / state
-                    ↓
-response: id, status, output[], output_text, usage
+```mermaid
+flowchart LR
+    IN["model + instructions + input + tools/state"] --> API["OpenAI Responses API"]
+    API --> OUT["response.output[] (Ordered Heterogeneous Items)"]
+    OUT -- "type == message" --> TXT["output_text / parsed Pydantic / citations"]
+    OUT -- "type == function_call" --> HOST["Host Validation + Authz + Tool Execution"]
+    HOST -- "function_call_output (bound by call_id)" --> API
+    OUT -- "usage.input_tokens_details" --> CACHE["Monitor cached_tokens & reasoning_tokens"]
 ```
 
 | Need | Request focus | Result to read |
@@ -71,15 +81,28 @@ response: id, status, output[], output_text, usage
 
 ## 0. Installation and secure configuration
 
-Create an isolated environment in PowerShell 7. The environment variables below exist only for the current terminal session. Production should use the deployment platform's secret manager or controlled environment variables; never put a real key in a frontend, Markdown file, Git, or log.
+Use **Bash (macOS/Linux)** or **PowerShell (Windows)** to create an isolated environment. The environment variables below live only in the active shell; production deployments should inject secrets from a secret manager or WIF and never expose real keys in frontends, Markdown, Git, or logs.
+
+**Bash (macOS / Linux):**
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade openai pydantic
+
+export OPENAI_API_KEY="YOUR_API_KEY"
+export OPENAI_MODEL="gpt-5.4-mini"
+```
+
+**PowerShell (Windows):**
 
 ```powershell
-python -m venv .venv  # Create an isolated Python virtual environment in the current directory.
-.\.venv\Scripts\Activate.ps1  # Activate the environment so later pip installs affect only this project.
-python -m pip install --upgrade openai pydantic  # Install the OpenAI SDK; structured-output examples also use Pydantic.
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade openai pydantic
 
-$env:OPENAI_API_KEY = "<read from a secure secret manager>"  # Put it only in this terminal; never write a real value into code or Git.
-$env:OPENAI_MODEL = "gpt-5.6"  # Centralize this tutorial's model choice; a business project should use its own configuration value.
+$env:OPENAI_API_KEY = "YOUR_API_KEY"
+$env:OPENAI_MODEL = "gpt-5.4-mini"
 ```
 
 All Python examples below share this initialization. If your project pins a model, region, proxy, or retry policy, inject it once through your adapter configuration layer rather than hard-coding it into individual calls.
@@ -527,7 +550,38 @@ print(response.output_text)  # Print the text result generated from the image.
 
 Images also consume input tokens. Do not send CAPTCHAs to a model. Medical images, precise counting, complex spatial localization, and tiny low-resolution text have known limitations; add specialized validation or human review for critical conclusions.
 
-## 9. Delivery checklist: turn “it runs” into “it is usable”
+## 9. Prompt caching and OpenAI-compatible local gateways
+
+For high-frequency agent workloads sharing a long prefix, pass a stable `prompt_cache_key` to improve cache shard locality and inspect cache hits directly on `response.usage`:
+
+```python
+response = client.responses.create(
+    model=MODEL,
+    instructions=LONG_STATIC_SYSTEM_PROMPT,  # Keep byte-identical across calls
+    input="Summarize the customer's core request: package arrived damaged.",
+    prompt_cache_key="support-triage-v3",  # Hint routing locality for shared prefixes
+)
+
+usage = response.usage
+cached = getattr(getattr(usage, "input_tokens_details", None), "cached_tokens", None)
+print(f"input={usage.input_tokens}, cached={cached}, output={usage.output_tokens}")
+```
+
+For local development or private inference via **vLLM** or **Ollama**, you can reuse `OpenAI(base_url=...)`, but always check whether the target server implements `/v1/responses` or only `/v1/chat/completions`:
+
+```python
+import os
+from openai import OpenAI
+
+# Point at a local or authenticated internal gateway; inject gateway tokens via env vars
+local_client = OpenAI(
+    base_url=os.environ.get("LOCAL_LLM_BASE_URL", "http://127.0.0.1:8000/v1"),
+    api_key=os.environ.get("LOCAL_LLM_API_KEY", "local-dev-placeholder"),
+    max_retries=0,
+)
+```
+
+## 10. Delivery checklist: turn “it runs” into “it is usable”
 
 - [ ] API keys are read only on a server or controlled runtime; none entered a browser, repository, or log.
 - [ ] The model name comes from centralized configuration and its availability has been verified with the project account.
@@ -536,13 +590,35 @@ Images also consume input tokens. Do not send CAPTCHAs to a model. Medical image
 - [ ] Business code gates function-call arguments, identity, permission, idempotency, and high-risk confirmation.
 - [ ] Web/file-search citations are traceable in the UI, and retrieval scope is isolated by tenant and data permission.
 - [ ] Timeouts, bounded retries, and rate limits follow [[llm-api-integration/05-timeouts-errors-rate-limiting-and-retries|Timeouts, Errors, Rate Limits, and Retries]]; do not combine SDK defaults and application retries into unlimited retries.
-- [ ] Record `response.id`, model, prompt version, duration, usage, and controlled error category; do not record unnecessary raw sensitive content. See [[llm-api-integration/06-usage-observability-and-provider-adapters|Usage, Observability, and Provider Adapters]].
+- [ ] Record `response.id`, model, prompt version, duration, usage (including `cached_tokens`), and controlled error category; see [[llm-api-integration/06-usage-observability-and-provider-adapters|Usage, Observability, and Provider Adapters]].
+
+## Self-check questions & reference answers
+
+1. **In a multi-turn Responses tool loop, why does the code append `input_items += response.output` rather than appending only `response.output_text`?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   `response.output` holds ordered heterogeneous Items including `function_call` entries (carrying the `call_id` needed to bind results), `reasoning` Items, and any hosted tool items. Appending only `output_text` drops the originating `function_call`, causing HTTP 400 errors on the next turn when submitting `function_call_output` and losing reasoning continuity.
+   </details>
+
+2. **When calling `client.responses.parse(..., text_format=SupportTicket)`, why must application code still check `content.type == "refusal"`?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Structured Outputs constrain syntax for normal answers, not safety refusals. When a policy refusal triggers, the API returns a `refusal` content block with `content.parsed is None`. Checking `refusal` explicitly prevents null-dereference crashes and lets the UI display a clear policy notice.
+   </details>
+
+3. **When indexing documents for hosted `file_search`, why must you bound polling with `monotonic()` and persist `vector_store.id` in your application database?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   An unbounded `while True` loop hangs indefinitely if indexing stalls or fails upstream. Meanwhile, re-uploading PDFs and recreating a vector store on every user query wastes storage fees, adds minutes of latency, and leaks orphaned files. Index once during ingestion and reuse the saved `vector_store.id`.
+   </details>
+
+4. **After switching `client = OpenAI(base_url="http://127.0.0.1:11434/v1")` to local Ollama, why can you not assume all eight Responses API patterns on this page work out of the box?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Local serving engines vary widely in support for Responses-specific features (`previous_response_id`, hosted `web_search`/`file_search`, strict schema normalization, and `prompt_cache_key`). Gate every target through an adapter capability matrix and verify against pinned integration tests before routing traffic.
+   </details>
 
 ## Next steps
 
-- To systematically learn tool selection, arguments, authorization, and multi-turn loops, continue to [[tool-calling-function-calling/00-index|Tool Calling (including Function Calling)]].
-- To turn this code into a reliable SDK adapter, complete [[llm-api-integration/07-project-reliable-client-and-self-tests|Reliable Client Project and Self-Tests]] and keep real API calls separate from offline contract tests.
-- For a long-lived knowledge base, then read [[rag/00-index|RAG]]; do not treat file search as the entire retrieval-system design.
+- To systematically learn tool selection, arguments, authorization, and multi-turn loops, continue to [[tool-calling/00-index|Tool Calling and ACI Tool Design]].
+- To turn this code into a reliable SDK adapter, complete [[llm-api-integration/07-project-reliable-client-and-self-tests|Project: Reliable Client Core and Self-Tests]] and keep real API calls separate from offline contract tests.
+- For a long-lived knowledge base, read [[rag/00-index|Reranking, Agentic RAG, and GraphRAG]]; do not treat hosted file search as an entire retrieval architecture.
 
 ## References
 

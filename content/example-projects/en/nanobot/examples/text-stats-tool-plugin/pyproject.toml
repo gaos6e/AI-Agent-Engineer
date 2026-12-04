@@ -1,15 +1,15 @@
 [project]
 name = "nanobot-text-stats-tool"
 version = "0.1.0"
-description = "Minimal read-only nanobot Tool plugin for the learning-EN exercises"
+description = "Read-only nanobot Tool plugin for the bilingual source-learning course"
 requires-python = ">=3.11"
-dependencies = ["nanobot-ai==0.2.2"]
+dependencies = ["nanobot-ai==0.3.5"]
 
 [project.entry-points."nanobot.tools"]
 text-stats = "nanobot_text_stats:TextStatsTool"
 
 [project.optional-dependencies]
-test = ["pytest>=8.0"]
+test = ["pytest>=9,<10"]
 
 [build-system]
 requires = ["hatchling"]

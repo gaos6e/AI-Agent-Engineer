@@ -5,6 +5,8 @@ import Homepage from "./quartz/components/Homepage"
 import SiteHeader from "./quartz/components/SiteHeader"
 import CourseNavigator from "./quartz/components/CourseNavigator"
 import ProgressPanel from "./quartz/components/ProgressPanel"
+import LessonMeta from "./quartz/components/LessonMeta"
+import LessonPager from "./quartz/components/LessonPager"
 
 const config = await loadQuartzConfig()
 const baseLayout = await loadQuartzLayout()
@@ -13,12 +15,15 @@ const homepage = Homepage()
 const siteHeader = SiteHeader()
 const courseNavigator = CourseNavigator()
 const progressPanel = ProgressPanel()
+const lessonMeta = LessonMeta()
+const lessonPager = LessonPager()
 
 function withSiteShell(layout: Partial<FullPageLayout>, includeCourses = true) {
   return {
     ...layout,
     header: [siteHeader],
-    beforeBody: [homepage, progressPanel, ...(layout.beforeBody ?? [])],
+    beforeBody: [homepage, ...(layout.beforeBody ?? []), lessonMeta, progressPanel],
+    afterBody: [...(layout.afterBody ?? []), lessonPager],
     left: includeCourses ? [...(layout.left ?? []), courseNavigator] : (layout.left ?? []),
   }
 }

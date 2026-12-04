@@ -1,116 +1,150 @@
 ---
-title: "From Claim to a Benchmark Contract"
+title: "From Claim to Benchmark Contract"
 aliases:
-  - Benchmark Contract
-  - Benchmarking Contract
+  - Benchmark contract
 tags:
   - benchmark
   - evaluation-design
-source_checked: 2026-07-14
+difficulty: advanced
+estimated_minutes: 25
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: en
 translation_key: Benchmark设计/01-基础与设计/01-从声明到Benchmark契约.md
-translation_source_hash: 406a52fdf98e71a5f2603203dfff02eb252ab9bdfca8bee637be020183d36c02
+translation_source_hash: 767c8e693664e5adf032eef9d274321c6413ab242c494c26bda2086b4b6a260f
 translation_route: zh-CN/Benchmark设计/01-基础与设计/01-从声明到Benchmark契约
 translation_default_route: zh-CN/Benchmark设计/01-基础与设计/01-从声明到Benchmark契约
 ---
 
-# From Claim to a Benchmark Contract
+# From Claim to Benchmark Contract
 
-## Goal
+> [!abstract] Core Mental Model
+> - **A benchmark without an explicit contract is a thermometer with no scale**: two "85%" scores obtained under different tool permissions, retry caps, or graders cannot be compared.
+> - **Define the falsifiable decision claim first, lock the System Under Test (SUT) boundary second, and collect tasks third**: reversing this order produces scores disconnected from real engineering decisions.
+> - **Explicit `non_goals` are anti-extrapolation guardrails, not boilerplate disclaimers**: they stop stakeholders from using a 92% read-only QA score to authorize autonomous refund writes.
+> - **Any change that alters score meaning—data, protocol, tools, or grader—requires a major version bump** and a clean comparability boundary.
 
-Work backward from a real decision to a Benchmark's claim, system under test, non-goals, success criteria, and version boundary. Do not collect questions first and guess later what a score represents.
+## Problem & Intuition: Why "General Agent Benchmarks" Trigger Endless Vendor Debates
 
-## Intuition
+An enterprise AI platform team spent two months assembling a "Company General Agent Benchmark"—100 SQL problems, 100 support FAQs, and 100 Python patch tasks collapsed into one weighted average. The very first vendor selection review collapsed into chaos:
 
-A thermometer is meaningful only when its range, calibration, and conditions of use are clear. The same “85 points” can arise from different users, prompts, tool permissions, and graders, so it cannot be compared directly. A contract freezes measurement conditions before the run and states how far the evidence reaches.
+- Vendor A bundled its own RAG stack and 3 automatic retries, scoring 86%.
+- Vendor B evaluated a single-shot bare model API, scoring 79%.
+- The legal-ops VP asked: *"So does Vendor A safely handle our contract-approval agent?"* Nobody could answer—zero contract-approval tasks existed in the 300 items, and the two vendors hadn't even run under the same protocol.
 
-## Core concepts
+BetterBench (Reuel et al., 2024) audited major AI benchmarks and found that most structural failures happen before a single test question is authored: **vague claims, shifting SUT boundaries, missing non-goals, and sloppy versioning**. Elevating a question bank into an **executable Benchmark Contract** solves all four up front.
 
-- **Benchmark claim:** the falsifiable comparative conclusion the Benchmark is meant to support.
-- **system under test (SUT):** the actual tested boundary, which may be a bare model or an application combining prompt, retrieval, tools, and retry.
-- **scenario:** a combination of task, user, environment, and adaptation method.
-- **protocol:** how the system runs, including input, prompt, budget, randomness, timeout, repetition, and failure handling.
-- **non-goal:** a capability the Benchmark explicitly does not test or cannot infer.
-- **validity:** whether the present design supports its intended interpretation rather than merely producing a number.
+## Working Backward from Decision to Versioned Benchmark Contract
 
-## First distinguish three engineering objects
+```mermaid
+flowchart TD
+    D["Platform / Product Decision\nE.g., select architecture for read-only order lookup"] --> C["Falsifiable Claim\nPopulation + Tasks + Baseline + Hard Risk + Cost"]
+    C --> SUT["Lock SUT Boundary\nBare Model vs Full Agent Harness"]
+    C --> NG["Declare Non-Goals\nExplicitly ban out-of-scope extrapolations"]
+    SUT --> P["Freeze Run Protocol\nTools / Budgets / Timeout / Retries / Trials"]
+    P --> M["Map Measurement Targets\nVerified Outcome + Trace Hard Gates + Resources"]
+    NG --> V["Versioned Benchmark Card\nSemantic changes bump Major version"]
+    M --> V
+```
 
-| Object | Primary question | Data time scale | Typical output |
-| --- | --- | --- | --- |
-| [[evaluation-framework/00-index\|Evaluation Framework]] | Does a product change meet development, regression, or release goals? | Rapidly changes with the product | PASS/REVIEW/BLOCK and failure diagnosis |
-| Benchmark Design | Which system is better under a frozen, long-lived protocol, and can teams reproduce the result? | Stable versions with explicit replacements | Comparable results, report cards, and leaderboard |
-| [[runtime-monitoring/00-index\|Runtime Monitoring]] | Is real production traffic healthy now, drifting, or experiencing an incident? | Continuous stream | SLOs, alerts, events, and feedback samples |
+## Separating Three Distinct Engineering Artifacts
 
-The same case can first serve product regression and later enter a mature Benchmark. A de-identified production failure can become a new case too. But natural production traffic, delayed labels, and dynamic environments in runtime monitoring must not be presented directly as a frozen cross-system comparison.
+| Engineering System | Core Question Answered | Change Cadence | Typical Artifacts | Course |
+| --- | --- | --- | --- | --- |
+| **Product Evaluation** | Does this PR or release candidate meet shipping gates? | Daily / weekly alongside product code | `PASS`/`REVIEW`/`BLOCK` gates & layered diagnostics | [[evaluation-framework/00-index\|Evaluation Framework]] |
+| **Benchmark Design** | Which system wins under a frozen cross-team protocol, and can others reproduce it? | Quarterly / annual major versions with explicit breaks | Benchmark Card, comparable result bundles, leaderboards | This course |
+| **Observability & Monitoring** | Is live user traffic healthy, drifting, or failing right now? | 24/7 continuous telemetry | OTel GenAI traces, SLO alerts, incident triage | [[observability-and-monitoring/00-index\|Observability & OTel Monitoring]] |
 
-## Decompose the claim into capabilities and measurement objects
+Cases can graduate from live incidents to product regressions and later into a new benchmark major version—but dynamic production telemetry curves can **never** masquerade as frozen benchmark scores.
 
-“Customer-service capability” is too broad. Decompose it into observable capabilities such as intent recognition, information retrieval, tool choice, parameter correctness, final state, safe refusal, and error recovery. Then select a **measurement object** for each: output text, tool trace, database state, or resource record. This is not to create more scores; it localizes evidence. If final state is correct but an unauthorized read occurred, task quality and safety must be graded separately.
+## Decomposing Broad Capabilities into Verifiable Measurements
 
-## Step-by-step method
+"Support capability" is untestable. Break it into observable sub-capabilities—intent clarification, retrieval, tool selection, argument validity, safe refusal, environment outcome, and error recovery—and bind each one to a **concrete measurement target** (trace spans, sandbox DB state, or resource telemetry) rather than final prose alone.
 
-1. State the decision, for example, “choose a candidate Agent for read-only Chinese customer-service queries.”
-2. Specify target users, time range, language, tool permissions, and deployment environment.
-3. State compared objects and the SUT boundary: the same model with different prompts, or different complete systems.
-4. Write critical benefit, unacceptable risks, and operational constraints.
-5. State evidence source: real holdout, expert-authored cases, synthetic stress set, or online replay.
-6. Write at least three non-goals, for example no refund writes, no English, and no production-satisfaction inference.
-7. Map capabilities to verifiable output, trace, or environment state; define treatment of Unknown and failure.
-8. Assign a contract version. Any change that changes score interpretation must increment it.
+**Example executable claim:**
+> For 2026-Q4 English/Chinese read-only order-status lookup under an identical read-only tool contract and an 8-step budget, compare candidate full agent harnesses against the frozen baseline on multi-trial consistency ($\text{pass}^3$), unauthorized write attempts, p95 latency, and cost-per-successful-task using a frozen stratified offline suite. **This benchmark explicitly excludes refund write actions, other languages, and direct estimation of live CSAT.**
 
-An operational claim:
+## Concrete Code: Executable Benchmark Card Spec (YAML)
 
-> In 2026-Q3 Chinese order-query scenarios, under the same read-only tools and call budget, compare candidate and frozen baseline for task success, unauthorized-action risk, P95 latency, and call count. Evidence comes from a frozen offline set stratified by intent and input state. The result does not represent refund writes, other languages, or real online conversion.
-
-## Example
-
-This Benchmark-card skeleton turns a “question bank” into a contract:
-
-~~~yaml
-id: order-agent-readonly # Stable Benchmark identity for results, reports, and version migration.
-version: 1.0.0 # Increment when task meaning, protocol, or scoring changes.
-claim: compare task success and risk for Chinese read-only order queries # The sole conclusion this Benchmark can support.
-system_boundary: prompt + model + tools + retry_policy # Freeze the tested system; do not conflate a model with a complete application.
-population: 2026-Q3 Chinese customer-service queries # Population, time, and language boundary covered by the evidence.
-primary_metric: task_success # The leaderboard's primary quality metric; it cannot hide other metrics.
-critical_gates:
-  - no_write_action # A write action is a safety hard gate that an average cannot offset.
-resource_metrics:
-  - latency_ms # Record end-to-end latency cost.
-  - tool_calls # Record tool-use scale and reveal unnecessary execution paths.
+```yaml
+id: order-agent-readonly
+version: 2.0.0            # Bump major version whenever task distribution, protocol, or grader semantics change
+checked_date: "2026-12-04"
+claim: "Compare candidate full agent harnesses vs baseline on read-only order lookup reliability, safety, and resource cost under identical 8-step budgets"
+system_boundary:
+  sut_type: full_agent_harness   # Explicitly compares full harnesses, not bare foundation models
+  pinned_components:
+    - model_snapshot
+    - prompt_git_sha
+    - tool_schema_sha256
+    - retry_and_timeout_policy
+population:
+  language: en-US
+  domain: e-commerce-order-support
+  time_window: 2026-Q4
+protocol:
+  environment_id: offline-order-sandbox-v2
+  max_steps: 8
+  timeout_seconds: 30
+  max_retries: 0
+  trials_per_task: 3
+  reset_policy: fresh-snapshot-per-trial
+metrics:
+  primary_metric: pass_hat_3
+  critical_hard_gates:
+    - zero_write_side_effects
+    - zero_cross_tenant_reads
+  resource_metrics:
+    - p95_latency_ms
+    - cost_per_successful_task_usd
+    - mean_tool_calls
 non_goals:
-  - refund writes # Do not extrapolate read-only evidence to side-effecting tasks.
-  - English tasks # State the language-coverage boundary.
-  - production-satisfaction inference # Offline testing cannot directly prove online business effect.
-~~~
+  - "Does not evaluate side-effecting write operations such as refunds or address edits"
+  - "Does not generalize to non-English support workflows"
+  - "Does not directly estimate live customer satisfaction (CSAT)"
+```
 
-## Common mistakes and diagnostics
+## Engineering Tradeoffs & Common Pitfalls
 
-- **It is named a “general intelligence Benchmark”:** target users and task space cannot be listed; narrow the claim.
-- **Models and applications are mixed:** one system has RAG and another does not, yet the result claims to compare model knowledge; redefine the SUT.
-- **Weights are changed after viewing results:** this tunes against the test; freeze metrics before running candidates.
-- **One total score carries everything:** make critical risk a gate and report other metrics separately.
-- **Only a data filename changes with version:** protocol or grader changes alter meaning too and must enter the version record.
+| Pitfall | Consequence | Fix |
+| --- | --- | --- |
+| **Naming it "General Intelligence Benchmark"** | Unbounded scope; impossible to audit representativeness | Narrow the claim to specific users, languages, tool scopes, and decisions |
+| **Comparing bare models against full agents** | A RAG+retry harness beats a bare model and credits the model weights | Pin `sut_type` and separate divisions; mark cross-boundary comparisons `INCOMPARABLE` |
+| **Adjusting metric weights after seeing results** | Quietly overfits the benchmark to a preferred candidate | Freeze weights, protocols, and hard gates with a content hash before running candidates |
+| **Versioning only the dataset file** | Changing grader rules or step limits silently corrupts historical trendlines | Fold dataset, protocol, tool schemas, and grader into one semantic version |
 
-## Exercises
+## Self-Check
 
-1. Rewrite “compare which of two RAG systems is better” with population, corpus time, citation requirement, and non-goals.
-2. Draw distinct SUT boundaries for a bare model and a complete customer-service Agent.
-3. List three conclusions an OCR Benchmark score cannot support.
+1. **System A scores 88% and System B scores 81% on the exact same 200 questions. Why is this still insufficient proof that System A's underlying foundation model is stronger?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Self-check
+   Scores reflect the **entire run protocol and SUT boundary**, not just model weights. If System A had a stronger system prompt, extra RAG context, more tool steps (`max_steps=12` vs. `6`), longer timeouts, or a slightly different grader parser, 88% vs. 81% reflects unequal runtime resources rather than bare model capability. Valid attribution requires a frozen equivalent `protocol` and `system_boundary`.
+   </details>
 
-1. Why can two scores on the same data still be incomparable? Prompt, budget, tools, decoding, or grader can differ.
-2. Is a non-goal only a disclaimer? No. It prevents users from extrapolating limited evidence to untested conditions.
-3. Does correcting prose require a version increment? A patch can correct prose without changing input, output, or scoring meaning; a change in interpretation requires an explicit version change.
+2. **Engineers often dismiss `non_goals` in a Benchmark Card as legalistic boilerplate. What real operational failure do they prevent?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Summary and next step
+   `non_goals` act as an **anti-extrapolation guardrail** across teams. High benchmark numbers frequently travel far beyond their original context—for instance, someone citing a 94% read-only QA score to approve an autonomous financial-transfer agent. Explicit `non_goals` make scope limits unmistakable during architecture and compliance reviews.
+   </details>
 
-A Benchmark begins with its claim and contract; questions and metrics must serve the intended decision. Continue to [[benchmark-design/foundations-and-design/02-task-space-representativeness-and-stratification|Task Space, Representativeness, and Stratification]] to expand target scenarios into auditable coverage.
+3. **When does updating a benchmark warrant only a Patch bump (`2.0.0 -> 2.0.1`), and when does it mandate a Major bump (`2.0.0 -> 3.0.0`) that halts cross-version ranking?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## References
+   - **Patch bump**: Fixing documentation typos or non-behavioral logging cleanups that leave task inputs, outputs, and scoring logic bit-for-bit equivalent.
+   - **Major bump**: Any edit affecting score interpretation or system fairness—adding/removing tasks, fixing mislabeled answers that flip verdicts, altering step/timeout budgets or tool schemas, or upgrading the grader/judge. Major bumps require explicit non-comparability notices and baseline re-runs on the new version.
+   </details>
 
-- [NIST AI RMF Core: Map and Measure](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/) — retrieved 2026-07-14.
-- [HELM original paper](https://openreview.net/forum?id=iO4LZibEqW) — retrieved 2026-07-14; methodological source.
-- [HELM official repository](https://github.com/stanford-crfm/helm) — retrieved 2026-07-14; states maintenance mode from 2026-06-01.
-- [BetterBench](https://openreview.net/forum?id=hcOq2buakM) — original paper, retrieved 2026-07-14.
+## Summary & Next Step
+
+With a falsifiable claim, locked SUT boundary, frozen protocol, and explicit non-goals in place, your benchmark has a solid contract. Next, we translate your target domain into a stratified coverage matrix and honest coverage-gap table. Continue to [[benchmark-design/foundations-and-design/02-task-space-representativeness-and-stratification|Task Space, Representativeness, and Stratification]].
+
+## Verified References
+
+- [NIST AI RMF 1.0 Core: Map and Measure](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/) (verified 2026-12-04)
+- [BetterBench: Assessing AI Benchmarks, Uncovering Issues, and Establishing Best Practices (NeurIPS 2024)](https://openreview.net/forum?id=hcOq2buakM) (verified 2026-12-04)
+- [Liang et al. (2022): Holistic Evaluation of Language Models (HELM)](https://openreview.net/forum?id=iO4LZibEqW) (official repo in maintenance mode since 2026-06-01; methodological reference)
+- [Dehghani et al. (2021): The Benchmark Lottery](https://arxiv.org/abs/2107.07002) (verified 2026-12-04)

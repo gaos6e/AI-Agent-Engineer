@@ -9,218 +9,42 @@ lang: zh-CN
 translation_key: examples/nanobot/05-运行表面/04-Provider解析与Fallback.md
 translation_route: en/examples/nanobot/05-runtime-surfaces/04-provider-resolution-and-fallback
 translation_default_route: zh-CN/examples/nanobot/05-运行表面/04-Provider解析与Fallback
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
 ---
 
-# Provider 解析与 Fallback
+# Provider：选择模型与适配协议是两层
 
-## 对应源码
+| 概念 | 表达什么 | 起始位置 |
+| --- | --- | --- |
+| named preset | 一个命名的 provider/model/生成参数组合 | `Config.resolve_preset`、modelPresets |
+| ProviderSpec | provider 元数据、默认 endpoint、能力和 backend | `providers/registry.py` |
+| Provider 实例 | 实际网络协议与归一化响应 | `providers/factory.py` 与实现类 |
+| LLMRuntime | 一次运行捕获的选择与生成参数 | `utils/llm_runtime.py` |
 
-| 主题 | 源码 |
-|---|---|
-| 配置模型和 preset | `nanobot/config/schema.py::ProviderConfig`、`ModelPresetConfig` |
-| Provider 注册表 | `nanobot/providers/registry.py::ProviderSpec`、`find_by_name` |
-| Provider 构造和快照 | `nanobot/providers/factory.py::make_provider`、`load_provider_snapshot` |
-| 通用协议与 retry | `nanobot/providers/base.py::LLMProvider`、`LLMResponse` |
-| Fallback 行为 | `nanobot/providers/fallback_provider.py::FallbackProvider` |
-| WebUI 设置同步 | `nanobot/webui/settings_api.py` |
+显式 provider 优先帮助消除歧义；自动匹配还看模型关键词、key/URL 提示、本地 endpoint 与 gateway fallback。模型字符串含某个家族不保证应该走同名供应商：例如聚合网关的 `vendor/model` 是该网关的 model ID。不要靠改模型名掩盖错误 endpoint。
 
-## 学习目标
+## DeepSeek 是实例，不是 Agent 原理
 
-读完后，你应当能够：
+v0.3.5 将 DeepSeek 登记为 openai_compat；适配器处理 Chat Completions/Responses 的选择、thinking 参数、工具/推理内容和错误。registry 的 capabilities 与当前线上可用模型不是同一资料。`reasoningEffort` 在供应商之间不统一；模型支持何种协议要按官方和对应实现一起核验。入门实例在 DeepSeek 页面，运行前核对官方当前模型名。
 
-- 区分 Provider 配置、ProviderSpec、Provider 实例和模型 preset；
-- 解释显式 Provider 与 auto detection；
-- 说明 fallback chain 如何构建；
-- 找到 DeepSeek 进入 OpenAI-compatible adapter 的路径。
+## Fallback 与运行选择
 
-## 前置知识
+fallbackModels 可引用命名 presets 或对应受支持配置形式。FallbackProvider 对 retryable 的失败按策略尝试下一候选；身份验证、账单配额等错误不能概括为一定会成功切换。各候选可能有不同 provider state 格式，切换时必须治理续接状态，不能保留前供应商的不透明状态盲目重放。
 
-- 完成 DeepSeek 第一次请求；
-- 理解 `LLMProvider`、`LLMResponse`；
-- 能阅读 Pydantic schema。
+ModelRuntimeResolver 为会话与下一次 admission 解析配置。已运行 Turn 使用捕获的 LLMRuntime；切换默认模型不该把进行中的请求参数改成另一份配置。SDK override 与 session preset 需要走相应控制面，避免直接改共享 Provider.generation。
 
-## 1. 四层概念
+**排障：**记录 preset → ProviderSpec/backend → endpoint → model → GenerationSettings。用配置检查证明选择，再用一次真实调用证明账号和服务可用。**扩展前：**先判断只改 custom 配置是否足够，详见[[Knowledge/AI Agent Engineer/content/example-projects/zh-CN/nanobot/07-扩展开发/04-新增Provider|新增 Provider]]。
 
-| 层级 | 例子 | 位置 |
-|---|---|---|
-| 配置值 | API key、apiBase | `Config.providers` |
-| 模型选择 | provider + model + generation settings | `ModelPresetConfig` |
-| Provider 元数据 | backend、默认 base、关键字、env key | `ProviderSpec` |
-| 运行实例 | OpenAICompatProvider 等 | `providers/factory.py` |
+## 源码核对
 
-不要把 `"provider": "deepseek"` 理解成一个直接导入的 Python 类名。Factory 会先查 ProviderSpec，再选择 backend。
+以下链接固定到 v0.3.5 的 commit；测试链接是进一步验证入口，是否实际运行见版本记录。
 
-## 2. Named model preset
-
-一个 preset 包含：
-
-- label；
-- model；
-- provider；
-- max tokens；
-- context window；
-- temperature；
-- reasoning effort。
-
-`agents.defaults.modelPreset` 选择启动 preset。旧的直接 `agents.defaults.provider/model` 仍组成隐式 `default` preset。
-
-推荐 named preset，因为它还用于：
-
-- `/model` 切换；
-- WebUI model selector；
-- fallback preset；
-- 统一 generation settings。
-
-## 3. ProviderSpec
-
-位置：
-
-- `nanobot/providers/registry.py::ProviderSpec`
-
-重要字段：
-
-- `name`
-- `keywords`
-- `env_key`
-- `display_name`
-- `backend`
-- `default_api_base`
-- `is_gateway`
-- `is_oauth`
-- `is_local`
-- `strip_model_prefix`
-- `model_overrides`
-- thinking/reasoning 适配字段
-- transcription-only 等能力标志。
-
-Registry 顺序也会影响 auto matching，应当视为实现契约。
-
-## 4. Provider 解析
-
-简化路径：
-
-```mermaid
-flowchart TD
-    CFG["Config"] --> PRE["resolve_preset"]
-    PRE --> EX{"provider 显式且非 auto?"}
-    EX -->|是| SPEC["按名称找 ProviderSpec"]
-    EX -->|否| MATCH["按 model / key / apiBase / gateway / local 匹配"]
-    MATCH --> SPEC
-    SPEC --> BACK["根据 backend 创建具体 Provider"]
-    BACK --> P["LLMProvider 实例"]
-```
-
-第一次配置应显式 Provider，避免同时排查：
-
-- model keyword；
-- 多个已配置 key；
-- gateway；
-- local endpoint；
-- custom provider。
-
-## 5. DeepSeek 当前路径
-
-`ProviderSpec`：
-
-```text
-name = deepseek
-keywords = ("deepseek",)
-env_key = DEEPSEEK_API_KEY
-backend = openai_compat
-default_api_base = https://api.deepseek.com
-thinking_style = thinking_type
-```
-
-运行路径：
-
-```text
-ModelPreset(provider=deepseek)
-  → Config/Factory
-  → ProviderSpec(deepseek)
-  → OpenAICompatProvider
-  → DeepSeek OpenAI-compatible Chat Completions
-```
-
-当 `reasoningEffort` 显式设置时，adapter 根据 ProviderSpec 将其映射为 DeepSeek 的 `thinking.type` wire 字段。省略时保留 Provider 默认行为。
-
-## 6. 自定义 Provider
-
-`ProvidersConfig` 允许 extra provider 配置。带 `apiBase` 的自定义名称可以使用通用 OpenAI-compatible 路径。
-
-但：
-
-- OpenAI-compatible proxy 才适合 generic custom；
-- Anthropic-compatible proxy 应走对应专用配置；
-- 仅有 apiBase 不代表协议完全兼容；
-- tool call、reasoning、usage、stream 细节仍需验证。
-
-## 7. Fallback
-
-`agents.defaults.fallbackModels` 可以引用：
-
-- named preset；
-- inline model/provider/settings。
-
-Factory：
-
-1. 创建 primary；
-2. 解析 fallback preset；
-3. 为每个 fallback 创建 Provider；
-4. 包装成 fallback chain；
-5. 保留每个候选的 generation 和 context 参数。
-
-Fallback 不是：
-
-- 同时向所有模型广播；
-- 对每次普通 Tool error 换模型；
-- 新建 Session；
-- 自动保证协议语义完全相同。
-
-## 8. Runtime model refresh
-
-AgentLoop 保存 Provider snapshot loader 和 signature，可以在配置或 runtime model 变化后刷新：
-
-- Provider；
-- model；
-- context window；
-- preset；
-- Subagent Provider。
-
-进行中的 Turn 应保持它开始时的模型快照，后续 Turn 才使用切换后的模型。
-
-## 9. 调试路径
-
-| 现象 | 查看 |
-|---|---|
-| Provider 名称不识别 | `ProvidersConfig`、Provider registry |
-| 自动选错 Provider | preset 是否显式、`Config._match_provider` |
-| apiBase 错误 | Provider config、ProviderSpec default |
-| reasoning 参数 400 | ProviderSpec thinking style、adapter kwargs |
-| fallback 未发生 | fallback 配置、错误是否可重试/可回退 |
-| `/model` 后 UI 不变 | runtime model event、WebUI coordinator |
-| 主 Agent 变了但 Subagent 没变 | `SubagentManager.set_provider` 调用链 |
-
-## 源码与测试
-
-- `nanobot/config/schema.py`
-- `nanobot/providers/registry.py`
-- `nanobot/providers/factory.py`
-- `nanobot/providers/base.py`
-- `nanobot/providers/fallback_provider.py`
-- `nanobot/providers/openai_compat_provider.py`
-- `tests/providers/`
-- `tests/agent/test_runtime_refresh.py`
-- `tests/agent/test_runner_fallback.py`
-- `tests/command/test_model_command.py`
-
-## 自检
-
-1. ProviderSpec 与 ProviderConfig 有什么区别？
-2. 为什么第一次配置建议显式 Provider？
-3. DeepSeek 为什么不需要单独的 `deepseek_provider.py`？
-4. fallback 为什么必须保留候选模型各自的 context 参数？
-5. 运行中切换模型为什么不应改变已经开始的 Turn？
-
-## 下一步
-
-进入“工程与安全”，理解并发、可靠性、测试和权限边界。
+- [nanobot/config/schema.py::Config.resolve_preset](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/config/schema.py#L481)
+- [nanobot/providers/registry.py::ProviderSpec](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/registry.py#L35)
+- [nanobot/providers/factory.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/factory.py)
+- [nanobot/providers/fallback_provider.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/fallback_provider.py)
+- [nanobot/agent/model_runtime.py::ModelRuntimeResolver](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/model_runtime.py#L16)
+- [tests/agent/test_runner_fallback.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/agent/test_runner_fallback.py)

@@ -1,145 +1,200 @@
 ---
-title: "Interpreter, Virtual Environments, and Dependencies"
-tags: [ ai-agent-engineer, Python, environment-management ]
-aliases: [ Python environment primer, venv and pip ]
+title: "Interpreters, Virtual Environments, and Dependencies"
+tags:
+  - AI-Agent-Engineer
+  - python
+  - environments
+aliases:
+  - Python Environment Setup
+  - venv and uv
+difficulty: beginner
+estimated_minutes: 40
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
 lang: en
-translation_key: "Python基础/Agent工程路线/01-基础与边界/01-解释器虚拟环境与依赖.md"
-translation_source_hash: 4dfa18726f6a37460244ec75deff1d28f92595825e376961591620260f1d6339
+translation_key: Python基础/Agent工程路线/01-基础与边界/01-解释器虚拟环境与依赖.md
+translation_source_hash: 859d2437950fba89dde0712191750a7aa38f5f7f042aea6aaa7b89c1f2bef637
 translation_route: zh-CN/Python基础/Agent工程路线/01-基础与边界/01-解释器虚拟环境与依赖
 translation_default_route: zh-CN/Python基础/Agent工程路线/01-基础与边界/01-解释器虚拟环境与依赖
 ---
 
-# Interpreter, Virtual Environments, and Dependencies
+# Interpreters, Virtual Environments, and Dependencies
 
-## Objective
+> [!abstract] Core Mental Model
+> - **Diagnose five distinct objects before ever reinstalling Python**: the interpreter (what runs your code), the virtual environment (where packages live), the installer (where wheels land), the dependency declaration (human-maintained range), and the lockfile (exact resolved graph).
+> - **Learn `venv + python -m pip` mechanics first, then use `uv` for daily velocity**: `uv` unifies Python installs, virtualenvs, and lockfiles at 10–100x speed, yet runs on the exact same isolation and locking concepts underneath.
+> - **Never commit `.venv`; always commit `pyproject.toml` + lockfile**: `.venv` is disposable machine-local state, while declarations and lockfiles are the sole source of truth for teammates and CI.
 
-By the end of this lesson, you should be able to identify which Python Windows 11 and PowerShell 7 are using, explain the roles of the interpreter, `venv`, `pip`, dependency declarations, and lock files, and move from `venv + pip` to `uv` when it is useful.
+## Problem and Intuition: Why "`pip install` Succeeded" Still Throws `ModuleNotFoundError`
 
-## First distinguish five things
+Almost every Python developer hits this exact frustration in week one: you run `pip install httpx`, see `Successfully installed httpx`, run `python agent.py`, and immediately get `ModuleNotFoundError: No module named 'httpx'`.
 
-| Thing | Question it answers | Common check |
+Even nastier failures show up in production: Project A needs `pydantic>=2.9`, legacy Script B requires `pydantic==1.10`, both get installed globally, and fixing B breaks A overnight—or an unlocked dependency silently upgrades in CI two weeks later and breaks your release build.
+
+Every single one of these incidents stems from conflating **which interpreter executes your script** with **which environment received the installed package**.
+
+## Architecture and Mechanism: Separating Five Environment Objects
+
+```mermaid
+flowchart LR
+    DECL["Dependency Declaration (pyproject.toml)"] -->|"Resolve graph"| LOCK["Lockfile (uv.lock / pinned requirements)"]
+    LOCK -->|"Deterministic sync"| VENV["Isolated Project Virtual Env (.venv: interpreter + site-packages)"]
+    PY["Base Python Interpreter (3.12 / 3.13 / 3.14)"] -. "Creates" .-> VENV
+    VENV -->|"Executes code (via PATH or direct path)"| APP["Your Agent App & Unit Tests"]
+```
+
+| Object | Core Question Answered | Cross-Platform Sanity Check |
 | --- | --- | --- |
-| Python interpreter | Which program executes a `.py` file? | `python --version`, `Get-Command python` |
-| Virtual environment | Which isolated interpreter and packages does this project use? | `python -c "import sys; print(sys.executable)"` |
-| `pip` package installer | Which distribution is installed into the current environment? | `python -m pip --version` |
-| Dependency declaration | Which packages and versions may or must the project use? | `pyproject.toml` or a requirements file |
-| Locked resolution | Which exact versions did this reproducible installation resolve? | A lock file and its tool documentation |
+| **Python Interpreter** | Which exact binary is executing `.py` files? | `python -c "import sys; print(sys.executable)"` |
+| **Virtual Environment (`.venv`)** | Which isolated `site-packages` directory belongs to this project? | Verify `sys.executable` points inside the project `.venv` |
+| **Package Installer (`pip` / `uv`)** | Which environment is receiving newly installed wheels? | `python -m pip --version` (check the path at the end) |
+| **Dependency Declaration (`pyproject.toml`)** | Which direct libraries and Python versions does this project require? | Inspect `[project]` `requires-python` and `dependencies` |
+| **Lockfile (`uv.lock`, etc.)** | Which exact versions and hashes were resolved for all direct + transitive deps? | Commit to Git so every machine and CI installs identically |
 
-Activating a virtual environment primarily puts its directory at the front of the current shell's `PATH`. The activation script also sets `VIRTUAL_ENV` and may change the prompt. It does not modify source code or guarantee that dependencies have been synchronized from the project declaration.
+### Why "Activating a Virtualenv" Is Not Magic
 
-## Version baseline
+Running `source .venv/bin/activate` (macOS/Linux) or `.\.venv\Scripts\Activate.ps1` (Windows) simply **prepends `.venv/bin` (or `.venv\Scripts`) to your current shell's `PATH`** and sets `VIRTUAL_ENV`.
 
-As of **2026-07-14**, Python.org listed **Python 3.14.6** as the latest stable release; Python 3.15 was still a prerelease branch. The course examples avoid 3.14-only syntax so they can run in still-supported Python 3.11+ environments. A real project should state its supported range in `pyproject.toml` or its runbook and verify it in CI and tests instead of assuming that every Python 3 release behaves the same.
+Two practical consequences follow immediately:
+1. Closing your terminal ends activation because `PATH` changes live only inside that shell process.
+2. Even without activating, **invoking the `.venv` interpreter directly** (`.venv/bin/python` or `.\.venv\Scripts\python.exe`) automatically loads that environment's packages—ideal in CI scripts and restricted Windows execution policies.
 
-The original Python 100 Days course spans several ecosystem eras. Keep the teaching context when you encounter old installation screenshots, package names, or APIs, but use the project's locked versions and current official documentation as the operational source of truth.
+### Why `python -m pip` Always Beats Bare `pip`
 
-## Build a minimum environment with venv + pip
+When a machine holds multiple Python versions, typing bare `pip` relies on `PATH` ordering and can quietly install into a global or stale Python while `python` points to `.venv`. Writing `python -m pip` forces **the exact interpreter you just invoked** to run its own `pip` module, eliminating mismatched installs for good.
 
-In a new practice directory outside this vault, run:
+## Engineering Practice: Standard `venv + pip` and Modern `uv` Side by Side
+
+### Version Baseline (Checked 2026-12-04)
+
+Target **Python 3.12+** for modern AI agent engineering (clean type-parameter syntax, performance wins, mature `asyncio.TaskGroup` and `asyncio.timeout`), staying compatible with stable **Python 3.13 / 3.14** releases. Always declare `requires-python` explicitly in `pyproject.toml` and test it in CI.
+
+### Option A: Standard Library `venv + pip` (Zero External Tools)
+
+```bash
+# macOS / Linux (Bash)
+mkdir -p ~/python-agent-lab && cd ~/python-agent-lab
+python3 -m venv .venv
+source .venv/bin/activate
+python -c "import sys; print(sys.executable)"
+python -m pip --version
+python -m pip check
+```
 
 ```powershell
-New-Item -ItemType Directory -Path "$HOME\python-agent-lab" -Force
+# Windows (PowerShell 7)
+New-Item -ItemType Directory -Path "$HOME\python-agent-lab" -Force | Out-Null
 Set-Location "$HOME\python-agent-lab"
-
-python --version
-Get-Command python
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -c "import sys; print(sys.executable)"
 python -m pip --version
-python -m pip install --upgrade pip
+python -m pip check
 ```
 
-If execution policy prevents activation, directly invoke the environment's interpreter before weakening a machine-wide policy:
+If Windows enterprise policy blocks `.ps1` activation scripts, **do not loosen machine-wide execution policy**—call the interpreter directly instead:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip --version
 .\.venv\Scripts\python.exe .\main.py
 ```
 
-`.venv` is reproducible local state and belongs neither in Git nor in this vault. Removing it does not remove project source code, but you need a dependency declaration and lock information before installing again.
+### Option B: Modern High-Speed `uv` Workflow (2026 Team Default)
 
-## Why use `python -m pip`
+Astral's Rust-based `uv` unifies Python installation, virtual environments, dependency resolution, lockfiles, and command execution at dramatically higher speed than legacy tooling:
 
-A machine can have multiple Pythons and `pip.exe` programs. `python -m pip` explicitly means “have this interpreter execute its `pip` module,” which makes the target environment easier to verify than a bare `pip` command.
-
-Check all three of these:
-
-```powershell
-python -c "import sys; print(sys.executable)"
-python -m pip --version
-python -m pip check
+```bash
+# macOS / Linux (Bash)
+uv init agent-lab && cd agent-lab
+uv python pin 3.12
+uv add httpx pydantic
+uv lock
+uv sync --frozen
+uv run python --version
 ```
 
-The paths should point to the same `.venv`. `pip check` verifies whether installed packages declare compatible dependencies, but it cannot prove correct application behavior or supply-chain safety.
+```powershell
+# Windows (PowerShell 7)
+uv init agent-lab
+Set-Location .\agent-lab
+uv python pin 3.12
+uv add httpx pydantic
+uv lock
+uv sync --frozen
+uv run python --version
+```
 
-## Dependency declaration and locking are different jobs
-
-`pyproject.toml` can declare project metadata, the Python version, and direct dependencies. A requirements file is often used to record or constrain an install set. A lock file is normally produced by a specific tool and records resolved exact versions and the full dependency graph.
-
-A minimal conceptual example:
+Minimal `pyproject.toml` declaration:
 
 ```toml
 [project]
 name = "agent-lab"
 version = "0.1.0"
-requires-python = ">=3.11,<3.15"
-dependencies = []
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "httpx>=0.28,<1.0",
+    "pydantic>=2.10,<3.0",
+]
 ```
 
-The examples in this course use only the standard library, so no third-party dependency needs to be installed. If a project adds an SDK, record why it is needed, its permitted version range, update process, license and security review, regression tests, and rollback target.
+> [!warning] Supply-Chain and Secret Hygiene
+> - Never embed private registry tokens or API keys inside `pyproject.toml`, install URLs, or shell history;
+> - When mixing public PyPI with internal private indexes, guard against **Dependency Confusion** via explicit index scoping approved by security;
+> - Add `.venv/`, `__pycache__/`, and `.env` to `.gitignore` on day one.
 
-Do not put real tokens in dependency files, command history, or installation URLs. Extra package sources can create dependency-confusion risk and must be explicitly configured and reviewed by the organization.
+## Engineering Tradeoffs and Common Pitfalls
 
-## When to use uv
-
-`uv` is Astral's third-party Python project and package-management tool. It can manage Python, virtual environments, dependencies, lock files, and tool execution. Understand the preceding objects first, then consider:
-
-```powershell
-uv init agent-lab
-Set-Location .\agent-lab
-uv run python --version
-uv add httpx
-uv lock
-uv sync
-```
-
-Commands evolve with `uv` releases, so check the official documentation and lock down team conventions when implementing it. The provenance of Python distributions managed by `uv` also differs from the python.org installer; verify it where compliance or runtime-origin requirements apply. `uv` is not a magic layer that removes the need to understand environments.
-
-## Common mistakes and diagnostics
-
-| Symptom | Check first | Common cause |
+| Symptom / Pitfall | Check First | Root Cause & Fix |
 | --- | --- | --- |
-| Installation succeeded but `import` fails | `sys.executable` and `pip --version` | The package was installed into another interpreter |
-| The environment disappears after closing a terminal | Whether it was activated again | Activation affects only the current shell |
-| A teammate cannot reproduce the setup | Dependency declaration, lock file, Python range | Only `.venv` or an informal version was shared |
-| Behavior changes after an upgrade | Resolved versions and changelog | An unbounded dependency was upgraded without regression tests |
-| Git shows many environment files | `.gitignore` and status | `.venv` was accidentally versioned |
+| `pip install` works yet `import` fails | `sys.executable` vs. path in `python -m pip --version` | Installed into a different interpreter; standardize on `python -m pip` or `uv add` |
+| "Zipping `.venv` for teammates is easiest" | `.venv` embeds machine paths & OS binaries | Never share `.venv`; commit `pyproject.toml` + lockfile and run `uv sync` |
+| "`pip check` passed so runtime is safe" | Metadata constraints vs. actual behavior | `pip check` verifies declared version ranges only—not API compatibility or security |
+| "`uv` means I never need to know virtualenvs" | IDE interpreter mismatch or CI cache bugs | Still verify `sys.executable` whenever imports behave unexpectedly |
 
-## Exercise
+## Practice and Self-Check
 
-Create an environment outside the vault and record `python --version`, `sys.executable`, and `python -m pip --version`. Close and reopen PowerShell, then run the same script once by activation and once by directly calling `.venv\Scripts\python.exe`; explain the difference.
+Hands-on drill: In a scratch directory outside your project repo, create a `.venv`, print `sys.executable` both while activated and by calling the `.venv` Python binary directly, and confirm `.venv/` is listed in `.gitignore`.
 
-## Self-check
+1. On a machine with multiple Python installs, why is `python -m pip install ...` far safer than running bare `pip install ...`?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-1. What do the interpreter, virtual environment, and `pip` each do?
-2. Why should `.venv` not be committed while a dependency declaration should be?
-3. Do a version range and a lock file solve the same problem?
-4. Why is `python -m pip` easier to debug than bare `pip`?
-5. Which foundational objects must you still understand before using `uv`?
+- Bare `pip` resolves through `PATH` and can silently point to a global or older Python install while `python` points to your active `.venv`.
+- `python -m pip` guarantees that the exact interpreter you are executing loads its own `pip` module and writes wheels into its own `site-packages`.
+</details>
 
-## Related concepts and next step
+2. What distinct problems do `pyproject.toml` and a lockfile (`uv.lock`) solve, and why should production apps commit both?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
 
-- For PowerShell paths and commands, see the cross-platform material in [[linux-commands/00-index|Linux Commands]]; for version control, see [[git/00-index|Git]].
-- Next, [[python-fundamentals/engineering-route/01-foundations-and-boundaries/02-type-hints-and-data-models|Type Hints and Data Models]] uses explicit types to express tool inputs and outputs.
+- `pyproject.toml` captures human-maintained **direct dependencies and compatible ranges** (e.g., `httpx>=0.28,<1.0`) plus project metadata;
+- The lockfile pins the **exact versions and hashes of every direct and transitive package** across platforms so local dev, CI, and production containers install byte-identical dependency graphs without surprise upstream regressions.
+</details>
+
+3. Why must `.venv` never be committed to Git, and do you lose source code if you delete `.venv`?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- `.venv` is huge (hundreds of MB) and embeds OS/architecture-specific binaries and local paths that break on other machines;
+- Deleting `.venv` only deletes cached third-party installs, never your source files—rebuilding it from `pyproject.toml` and the lockfile takes seconds.
+</details>
+
+4. Why is `uv sync --frozen` superior to an unpinned `pip install -r requirements.txt` inside CI pipelines?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- `--frozen` enforces exact installation from the committed `uv.lock` without silently re-resolving newer versions at build time and removes stale extra packages, guaranteeing reproducible CI builds.
+</details>
+
+## Next Steps and Related Courses
+
+- Master Git workflows, cross-platform shells, HTTP, and container basics in [[api-and-systems-engineering/00-index|API and Systems Engineering Foundations]].
+- Continue to [[python-fundamentals/engineering-route/01-foundations-and-boundaries/02-type-hints-and-data-models|02 Type Hints and Data Models]] to build strong internal contracts with static typing and immutable dataclasses.
 
 ## References
 
-Retrieved on **2026-07-14**.
-
-- [Python downloads and release status](https://www.python.org/downloads/)
-- [Python `venv`](https://docs.python.org/3.14/library/venv.html)
-- [Python Packaging User Guide: pip and virtual environments](https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/)
-- [Python Packaging User Guide: `pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
-- [uv official getting started guide](https://docs.astral.sh/uv/getting-started/)
-- [uv: managed Python distributions](https://docs.astral.sh/uv/concepts/python-versions/)
+- [Official Python Downloads & Release Status](https://www.python.org/downloads/)
+- [Python `venv` Standard Library Docs](https://docs.python.org/3/library/venv.html)
+- [PyPA: Writing `pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
+- [Astral `uv`: Getting Started & Projects](https://docs.astral.sh/uv/getting-started/)

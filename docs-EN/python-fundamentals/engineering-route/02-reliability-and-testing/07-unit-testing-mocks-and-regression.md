@@ -1,170 +1,195 @@
 ---
 title: "Unit Testing, Mocks, and Regression"
-tags: [ ai-agent-engineer, Python, testing ]
-aliases: [ Python unit testing, Python mocks ]
+tags:
+  - AI-Agent-Engineer
+  - python
+  - testing
+aliases:
+  - Python Unit Testing
+  - Python Mocking
+difficulty: beginner
+estimated_minutes: 50
+content_origin: original
+content_status: validated
+source_checked: 2026-12-04
 lang: en
-translation_key: "Python基础/Agent工程路线/02-可靠性与测试/07-单元测试Mock与回归.md"
-translation_source_hash: 47e494b82cc5bfa2c863bdb2d0a7e184694ccbcced95d3ee00f2d62fcb378817
+translation_key: Python基础/Agent工程路线/02-可靠性与测试/07-单元测试Mock与回归.md
+translation_source_hash: 3d0dbcab70b9f8a67d6e0c178e398a0e997078b7b873bd306e40c99aebe7c540
 translation_route: zh-CN/Python基础/Agent工程路线/02-可靠性与测试/07-单元测试Mock与回归
 translation_default_route: zh-CN/Python基础/Agent工程路线/02-可靠性与测试/07-单元测试Mock与回归
 ---
 
 # Unit Testing, Mocks, and Regression
 
-## Objective
+> [!abstract] Core Mental Model
+> - **Test public contracts, not private implementation details**: Valuable unit tests lock down "given input/state → execute public behavior → verify output, side effects, and specific error classes," surviving clean internal refactors intact.
+> - **Prefer explicit dependency injection + lightweight fakes over brittle `mock.patch`**: When you must patch a module-level name, obey the golden rule—**patch where the code under test looks the name up, not where it is defined**.
+> - **Determinism keeps suites fast and trustworthy**: Control files with `tempfile.TemporaryDirectory()`, time via injected `clock`/`sleep`, and randomness via fixed seeds—while remembering that passing mock tests never prove live external API integration.
 
-Use fast, deterministic, repeatable tests to prove core logic and failure contracts. At external boundaries such as files, clocks, and network clients, use substitutes rather than mocking every implementation detail.
+## Problem and Intuition: Why a "95% Coverage Test Suite" Still Breaks on Refactor and Misses Bugs
 
-## What a test should answer
+Engineering teams repeatedly run into two dysfunctional test suites:
+- **Brittle mock tangles**: Tests patch six private helpers and assert exact internal call counts. Refactoring a helper breaks 30 tests even though external behavior is unchanged—yet when a real upstream API renames a JSON key, every mock cheerfully stays green!
+- **Slow, flaky live tests**: Tests call real `time.sleep(2)`, write to hard-coded home directories, or hit live LLM endpoints—taking 12 minutes per CI run and failing randomly on network blips until developers start ignoring red builds.
 
-A useful test fixes at least one observable contract:
+Strong agent backend testing separates test layers cleanly, replaces only true outer boundaries, and permanently freezes every real production bug as a regression test.
 
-```text
-Given input/state → execute public behavior → observe output, side effect, or error
-```
+## Architecture and Mechanism: Test Pyramid and Arrange–Act–Assert (AAA)
 
-Common levels are:
+| Test Layer | Primary Focus | Speed & External Dependencies | Concrete Example |
+| --- | --- | --- | --- |
+| **Unit Test** | Pure logic and single-boundary contracts | Milliseconds; zero network or secrets | Reject invalid enum, duplicate ID, backoff math |
+| **Integration Test** | Real collaboration across two components | Seconds; isolated temp dir or test container | Atomic UTF-8 write read back cleanly from disk |
+| **End-to-End (E2E)** | Full user path through CLI or HTTP entry | Seconds; real entry point invocation | CLI exits `2` with empty `stdout` on malformed JSON |
+| **Regression Test** | Permanently guards against a fixed historical bug | Lives at any layer above | Proves boolean `true` is never accepted as integer `1` |
 
-| Level | Focus | Example |
-| --- | --- | --- |
-| Unit test | Logic and boundaries of one function or module | A forbidden task status is rejected |
-| Integration test | Whether two real components cooperate | A real file can be parsed after it is written |
-| End-to-end test | Whether a user path completes | A CLI generates a report from an input file |
-| Regression test | Whether an observed defect stays fixed | Duplicate IDs were once missed |
+> [!note] Unit Tests ≠ Probabilistic AI Model Evals
+> Unit tests verify **deterministic code contracts** (schemas, ACLs, retry budgets, CLI exit codes). Measuring hallucination rates or multi-step agent task success belongs to statistical evaluation—covered in [[evaluation-framework/00-index|Agent Evaluation Framework and Regression Loops]]. You need both.
 
-A mock test is not an integration test. A test suite should let most core logic run without a network, then use a small number of controlled integration tests to check real SDKs, services, or file formats.
+## Engineering Practice: AAA Structure, `subTest` Matrices, and Where to Patch
 
-## Arrange—Act—Assert
+### 1. Clean AAA Tests with `subTest` and Zero Real Sleep
 
 ```python
+import tempfile
 import unittest
+from pathlib import Path
 
 
-class RetryTests(unittest.TestCase):
-    def test_succeeds_after_one_transient_failure(self) -> None:
-        # Arrange
-        outcomes = iter([TemporaryDependencyFailure(), "ok"])
-        delays: list[float] = []
+class TaskContractTests(unittest.TestCase):
+    def test_retry_succeeds_after_one_transient_failure(self) -> None:
+        # Arrange: inject deterministic clock & sleep so test runs in 0 ms
+        outcomes = iter([TemporaryDependencyError("503"), "ok"])
+        recorded_delays: list[float] = []
+        now = 100.0
 
-        def operation() -> str:
-            value = next(outcomes)
-            if isinstance(value, Exception):
-                raise value
-            return value
+        def fake_clock() -> float:
+            return now
+
+        def fake_sleep(seconds: float) -> None:
+            nonlocal now
+            recorded_delays.append(seconds)
+            now += seconds
+
+        def operation(_timeout: float) -> str:
+            item = next(outcomes)
+            if isinstance(item, Exception):
+                raise item
+            return item
 
         # Act
-        result = retry_transient(
-            operation, attempts=2, sleep=delays.append, base_delay=0.1
+        result = retry_with_deadline(
+            operation,
+            max_attempts=3,
+            total_budget_seconds=5.0,
+            base_delay=0.2,
+            clock=fake_clock,
+            sleep=fake_sleep,
         )
 
-        # Assert
+        # Assert: check observable contract only
         self.assertEqual(result, "ok")
-        self.assertEqual(delays, [0.1])
+        self.assertEqual(recorded_delays, [0.2])
+
+    def test_invalid_statuses_are_rejected(self) -> None:
+        # subTest reports every failing case instead of stopping at the first
+        for bad_status in ("", "DONE", " pending ", None, True, 3):
+            with self.subTest(bad_status=bad_status):
+                with self.assertRaises(TaskValidationError):
+                    parse_task({"task_id": "t-1", "title": "sync", "status": bad_status})
+
+    def test_file_boundary_uses_isolated_temp_dir(self) -> None:
+        # Never write scratch files into repository paths
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sample = Path(tmpdir) / "tasks.json"
+            sample.write_text("[]", encoding="utf-8")
+            self.assertEqual(load_json_bounded(sample), [])
 ```
 
-A test name should describe behavior. Assert only contract-relevant results so a failure is easy to locate.
+### 2. The Golden Rule of `unittest.mock.patch`
 
-## Boundary values and failure paths
+Suppose `worker.py` begins with `from http_client import fetch_data`. When testing `worker.run()`:
+- Wrong: `patch("http_client.fetch_data")` — `worker` already bound its own local reference at import time, so the patch is bypassed!
+- Right: **`patch("worker.fetch_data", autospec=True)`** — always patch **where the tested module looks up the name**. Add `autospec=True` to catch signature typos, and use `AsyncMock` for async boundaries while still testing real timeout and cancellation paths.
 
-For a JSON tool, cover at least:
+### 3. Running This Course's 23 Offline Companion Tests
 
-- minimum valid input and typical valid input;
-- empty input, upper limits, and values just beyond a limit;
-- wrong root type, missing fields, unknown fields, and forbidden enum values;
-- missing files and UTF-8/JSON parsing failures;
-- duplicate IDs, ordering, and deterministic output; and
-- error behavior when output writing fails.
+All 23 zero-dependency standard-library tests live in `content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples/`. Pass `-B` to keep `__pycache__` out of the working tree:
 
-Use `subTest` to organize table-driven cases for one contract:
-
-```python
-def test_invalid_statuses(self) -> None:
-    for status in ("", "DONE", None, 3):
-        with self.subTest(status=status):
-            with self.assertRaises(TaskValidationError):
-                parse_task({"id": "a", "title": "x", "status": status}, 0)
+```bash
+# macOS / Linux (Bash)
+python3 -B -m unittest discover \
+  -s "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples" \
+  -p "test_*.py" -v
 ```
-
-Do not assert only that “an exception was raised.” Prefer a stable exception type or error category; complete natural-language text is brittle when wording changes.
-
-## Make side effects replaceable
-
-The simplest test double is often not `mock.patch`, but an explicit dependency:
-
-```python
-from collections.abc import Callable
-
-
-def create_report(fetch: Callable[[], list[Task]]) -> dict[str, object]:
-    return summarize(fetch())
-```
-
-Tests pass `lambda: [...]`; production passes a real client. The contract is clear and does not depend on internal module names.
-
-When `patch()` is necessary, patch the name where the module under test **looks it up**. If `worker.py` uses `from client import send`, patch `worker.send`, not `client.send`. `autospec=True` can check attributes and call signatures, but it cannot prove the network protocol is correct; dynamic attributes or side-effecting properties can also limit autospec.
-
-Use `AsyncMock` for asynchronous dependencies, while still testing real control flow for cancellation, timeouts, and concurrency limits.
-
-## Files, time, and random values
-
-- Files: use `tempfile.TemporaryDirectory()`, not a fixed repository path.
-- Time: inject `clock()`; assertions should not depend on the wall clock.
-- Waiting: inject `sleep()`; tests should not actually sleep.
-- Randomness: inject a fixed-seed random source, or assert a range instead of one accidental value.
-- Environment variables: pass a dictionary to the loading function, or patch and restore after the test.
-
-Determinism not only stabilizes tests; it also makes Agent tools easier to replay and audit.
-
-## Minimal evidence for a regression test
-
-When fixing a defect, keep the smallest failing input:
-
-1. Write a test that failed before the fix.
-2. Name the test for the defect, not a ticket number.
-3. Make the smallest fix.
-4. Run neighboring tests as well.
-5. If a protocol or security boundary changed, add an integration test and change note.
-
-Coverage says only which lines executed. It cannot prove assertions are sufficient, data represents real distributions, or a system is safe. Use coverage to locate blind spots, not as a quality target in itself.
-
-## Run this course's tests
-
-From the vault root, run:
 
 ```powershell
+# Windows (PowerShell 7)
 python -B -m unittest discover `
-  -s '.\docs-EN\python-fundamentals\examples' `
-  -p 'test_*.py' `
-  -v
+  -s "content/example-resources/en/python-fundamentals/engineering-route/04-project-and-self-assessment/examples" `
+  -p "test_*.py" -v
 ```
 
-`-B` prevents Python from writing `.pyc` files during tests; the tests use temporary directories themselves.
+### 4. Five-Step Regression Discipline
 
-## Exercises
+Whenever fixing a real bug:
+1. Reduce the failure to a minimal input and write a test that **fails before your fix**;
+2. Name the test after the contract bug (`test_rejects_boolean_as_priority_int`), not an opaque ticket ID;
+3. Implement the smallest clean fix;
+4. Run the new test alongside neighboring tests;
+5. If external protocols or permissions changed, add a targeted integration test too.
 
-1. Add task-queue tests for a non-array root, invalid JSON, unknown fields, forbidden status, and an empty string.
-2. Write a test where order changes but summary counts do not; then decide whether `unfinished_ids` should retain input order.
-3. Test `load_settings()` with an ordinary dictionary rather than modifying real `os.environ`.
-4. Find an unnecessary mock and refactor it into a pure function or an explicit dependency.
+## Engineering Tradeoffs and Common Pitfalls
 
-## Self-check
+| Common Pitfall | Real Risk | Engineering Fix |
+| --- | --- | --- |
+| "Write `with self.assertRaises(Exception):`" | A typo raising `NameError` makes the test falsely pass! | Assert the exact domain exception class (e.g., `TaskValidationError`), not brittle prose |
+| "Treat 100% line coverage as proof of correctness" | Executed lines can still lack boundary assertions and hide edge bugs | Use coverage to spot blind spots; drive quality with boundary matrices |
+| "Green mocks prove third-party SDK integration" | Mocks stay green even when a vendor renames response fields | Keep 90% fast offline unit tests plus focused integration tests at real edges |
+| "Call real `time.sleep(1)` inside timeout tests" | Slows feedback loops and flakes under CI CPU contention | Inject fake clocks/sleeps or use millisecond deterministic `asyncio.Event` sync |
 
-- [ ] I can state Given—When—Then for every test.
-- [ ] I can distinguish unit, integration, end-to-end, and regression tests.
-- [ ] I know to patch the lookup location, rather than blindly patch the definition location.
-- [ ] I can control files, time, waiting, and randomness in a test.
-- [ ] I will not claim that coverage or passing mocks prove a real service was verified.
+## Practice and Self-Check
 
-## Related concepts and next step
+Hands-on drill: (1) Find one `mock.patch` in an existing project and eliminate it by passing the dependency as an explicit parameter; (2) run the 23 offline tests above, intentionally break one validation rule in a local copy, and verify how clearly the test failure points to the fault.
 
-- Prerequisite: [[python-fundamentals/engineering-route/02-reliability-and-testing/06-configuration-logging-and-sensitive-information|Configuration, Logging, and Sensitive Information]].
-- Next, [[python-fundamentals/engineering-route/03-concurrency-and-delivery/08-async-concurrency-cancellation-and-rate-limits|Async Concurrency, Cancellation, and Rate Limits]].
-- Evaluation data and model behavior belong to the evaluation course; ordinary unit tests do not replace model-quality evaluation.
+1. If `service.py` imports a function via `from storage import read_item`, why does `patch("storage.read_item")` fail to intercept calls inside `service.py`, and how should you patch it?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- `from storage import read_item` creates a direct local reference inside `service`'s module namespace; mutating `storage.read_item` later leaves `service.read_item` pointing at the original function.
+- Patch where the name is looked up—`patch("service.read_item", autospec=True)`—or better yet, inject `read_item` as a parameter to eliminate patching altogether.
+</details>
+
+2. Why is `with self.assertRaises(Exception):` a dangerous anti-pattern in unit tests?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- `Exception` matches almost every programming bug (`NameError`, `AttributeError`, `TypeError`), turning accidental crashes into false greens. Always assert the specific expected domain error class (such as `TaskValidationError`).
+</details>
+
+3. Can 100% line coverage guarantee a tool validator has no bugs? Give a one-line counterexample.
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **No.** Line coverage tracks execution, not edge-case verification.
+- Counterexample: `def is_valid_limit(n): return isinstance(n, int) and n > 0` hits 100% line coverage on `n = 5` alone, yet silently accepts boolean `True` (`isinstance(True, int) == True`) and absurdly huge integers like `10**9`.
+</details>
+
+4. Why should unit tests isolate file directories, clocks, sleeps, and random number generators?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- All four introduce external nondeterminism: shared paths cause parallel collisions and repo clutter; live clocks break across timezones or midnight rollovers; real sleeps slow CI; unseeded RNG hides flaky edge cases.
+- Using `TemporaryDirectory`, injectable `clock`/`sleep`, and seeded `random.Random(42)` keeps suites instant and 100% reproducible everywhere.
+</details>
+
+## Next Steps and Related Courses
+
+- Extend engineering tests into statistical agent and RAG evaluation in [[evaluation-framework/00-index|Agent Evaluation Framework and Regression Loops]].
+- Continue to [[python-fundamentals/engineering-route/03-concurrency-and-delivery/08-async-concurrency-cancellation-and-rate-limits|08 Async Concurrency, Cancellation, and Rate Limits]] to master coroutines, `Task`s, `TaskGroup`, cooperative scheduling, and `asyncio.Event`!
 
 ## References
 
-Retrieved on **2026-07-14**.
-
-- [Python: `unittest`](https://docs.python.org/3.14/library/unittest.html)
-- [Python: `unittest.mock`](https://docs.python.org/3.14/library/unittest.mock.html)
-- [Python: `tempfile`](https://docs.python.org/3.14/library/tempfile.html)
+- [Python `unittest` Documentation](https://docs.python.org/3/library/unittest.html)
+- [Python `unittest.mock` — Where to Patch](https://docs.python.org/3/library/unittest.mock.html#where-to-patch)
+- [Python `tempfile` Documentation](https://docs.python.org/3/library/tempfile.html)

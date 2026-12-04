@@ -13,34 +13,34 @@ configuration:
     - .obsidian
   defaultDateType: modified
   theme:
-    fontOrigin: local
-    cdnCaching: false
+    fontOrigin: googleFonts
+    cdnCaching: true
     typography:
-      title: Inter
-      header: Inter
+      title: Plus Jakarta Sans
+      header: Plus Jakarta Sans
       body: Inter
       code: JetBrains Mono
     colors:
       lightMode:
-        light: "#FFFFFF"
-        lightgray: "#E6E6E6"
-        gray: "#4A4A4A"
-        darkgray: "#171717"
-        dark: "#000000"
-        secondary: "#000000"
-        tertiary: "#1F1D3D"
-        highlight: "rgba(197, 176, 244, 0.34)"
-        textHighlight: "rgba(220, 238, 177, 0.72)"
+        light: "#FAF9F6"
+        lightgray: "#E4E0D6"
+        gray: "#64748B"
+        darkgray: "#374151"
+        dark: "#111318"
+        secondary: "#4F46E5"
+        tertiary: "#059669"
+        highlight: "rgba(79, 70, 229, 0.08)"
+        textHighlight: "rgba(245, 158, 11, 0.22)"
       darkMode:
-        light: "#0D0D0D"
-        lightgray: "#2A2A2A"
-        gray: "#B6B6B6"
-        darkgray: "#F0F0F0"
-        dark: "#FFFFFF"
-        secondary: "#FFFFFF"
-        tertiary: "#DCEEB1"
-        highlight: "rgba(197, 176, 244, 0.22)"
-        textHighlight: "rgba(220, 238, 177, 0.34)"
+        light: "#0B0E14"
+        lightgray: "#1E2636"
+        gray: "#8A96AC"
+        darkgray: "#CBD5E1"
+        dark: "#F4F7FB"
+        secondary: "#818CF8"
+        tertiary: "#34D399"
+        highlight: "rgba(129, 140, 248, 0.14)"
+        textHighlight: "rgba(251, 191, 36, 0.22)"
 plugins:
   - source: github:quartz-community/note-properties
     enabled: true

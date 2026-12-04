@@ -4,99 +4,281 @@ tags:
   - context-engineering
   - summarization
   - prompt-caching
+  - compaction
+  - context-offloading
 aliases:
   - Context Compression and Caching
-source_checked: 2026-07-21
+difficulty: intermediate
+estimated_minutes: 30
 content_origin: original
 content_status: dynamic
-source_baseline:
-  - OpenAI Compaction and Prompt Caching guides
-  - Anthropic Context Windows, Context Editing, and Prompt Caching documentation
-  - Google Gemini Context Caching documentation
+source_checked: 2026-12-04
 lang: en
 translation_key: 上下文工程/06-裁剪、摘要、压缩与缓存.md
-translation_source_hash: 453e3502638d5715b3ba45dd4d27aedc693d6e27a8df328b7337e4758d4013b5
+translation_source_hash: ef9bb72afca69e39b9624aa0a65cde292731eb5937bc83aac4d3f9d9b795d7f3
 translation_route: zh-CN/上下文工程/06-裁剪、摘要、压缩与缓存
 translation_default_route: zh-CN/上下文工程/06-裁剪、摘要、压缩与缓存
 ---
 
 # Trimming, Summarization, Compression, and Caching
 
-## Objective
+> [!abstract] Core Mental Model
+> - **Climb the compression ladder from lowest risk to highest risk—never jump straight to free-text LLM summaries**: Move in order through **Observation Masking & Tool-Output Offloading → Deterministic Deduplication/Trimming → Structured Extraction → Schema-Bound Summarization → Provider Compaction**. Lossless pointer offloading should always come before lossy rewriting.
+> - **Every compression step needs deterministic fidelity invariants**: Monetary figures, dates, version tags, explicit user refusals, safety policies, and source IDs must be preserved verbatim in structured form so a summarizer never softens *"not yet confirmed"* into *"confirmed."*
+> - **Caching is an economic and latency lever, not semantic compression**: Prompt/Context Caching cuts repeat-prefix spend by 50%–90% and slashes TTFT, but it never enlarges the context window—and mutating older turns on every step destroys cache hits completely.
 
-Choose trimming, extraction, summarization, or caching according to risk, and establish fidelity checks and invalidation policy.
+## 1. Problem & Intuition: Why Adding "Auto-Summarization" Broke Constraints and Raised the Bill
 
-## Five techniques solve different problems
+When a multi-turn agent crosses 15 turns and approaches 60K tokens, many teams reach for an intuitive fix: *"Ask a cheap model to summarize the chat into 500 words."* Within 48 hours of shipping, three production regressions typically appear:
 
-- **Trimming**: Remove content confirmed to be irrelevant or duplicate. It is cheapest, but needs reliable selection rules.
-- **Extraction**: Retain key original sentences, table rows, or fields. Provenance is clear, but surrounding conditions may be lost.
-- **Summarization**: Rewrite content more briefly. It achieves high compression, but can introduce omissions and interpretive bias.
-- **Provider compaction**: An API or SDK turns a long conversation into a smaller state that can continue to be used. Its format, readability, and scope are provider-specific.
-- **Caching**: Reuse repeated prefixes that meet a provider’s rules to reduce some repeated processing cost or latency. It normally does not reduce the semantically counted content in the model window, and it does not guarantee deterministic output.
+1. **Negations quietly flipped**: On turn 4 the user explicitly stated *"Do **not** enable auto-renew, and I have **not** approved the annual upgrade yet."* The summarizer smoothed this into *"User discussed annual plan and renewal options,"* and on turn 18 the agent turned on auto-renew.
+2. **Exact error coordinates vanished**: On turn 6 a coding agent hit `src/auth.py:142`; the summary condensed it to *"Encountered an earlier auth test failure,"* forcing four redundant tool turns on turn 12 to rediscover the exact line number.
+3. **Frequent re-summarization raised costs**: Rewriting the summary every 3 turns mutated the history prefix every 3 turns—driving **prompt-cache hit rates to 0%** and costing more in full-price prefills than the tokens saved.
 
-Perform deterministic deduplication and field extraction before summarizing low-risk narrative. Legal, medical, and safety limits; monetary values; dates; and explicit user refusals should not survive only as free-text summaries. Retain their structured original values and provenance.
+The final stage of GSSC (**Compress**) must therefore be engineered jointly with **lossless offloading**, **programmatic fidelity checks**, and **KV-cache batch economics**.
 
-## Summary contract
+## 2. Architecture & Mechanism: The Six-Tier Ladder, Compaction, and Multi-Provider Caching
 
-Require summary output such as:
+### 2.1 Decision Ladder Across Six Compression & Caching Levers
 
-~~~json
+```mermaid
+flowchart TB
+    Start["Context Nearing Working Budget Threshold"] --> L1{"Mostly Bulky Tool Outputs or Stale Observations?"}
+    L1 -- "Yes" --> A1["1. Tool Offloading & Observation Masking: External Artifact Pointer + Key Lines"]
+    L1 -- "No" --> L2{"Duplicate Chunks or Extractable Structured Fields?"}
+    L2 -- "Yes" --> A2["2. Deterministic Trimming + Structured Field Extraction"]
+    L2 -- "No" --> L3{"Must Condense a 30+ Turn Long Trajectory?"}
+    L3 -- "Yes" --> A3{"Portable Audit Trail or Single-Vendor Runtime?"}
+    A3 -- "Portable & Auditable" --> A4["3. Schema-Bound Summary + Fidelity Invariant Validator"]
+    A3 -- "Single-Vendor Deep Integration" --> A5["4. Native Provider Compaction / Context Editing"]
+    A1 --> Cache["5. Batch Compact at High Watermarks to Protect KV-Cache Prefix"]
+    A2 --> Cache
+    A4 --> Cache
+    A5 --> Cache
+```
+
+### 2.2 Why Observation Masking & Offloading Wins in Late 2026
+
+Inspect token telemetry on real coding or tool-using agents and one fact jumps out: **70%–85% of input tokens are neither user questions nor model prose—they are bulky past tool responses** (full source files, test suites, HTML DOMs, SQL result tables).
+
+**Observation Masking** fixes this with startling simplicity:
+- Keep the tool call record (`read_file(path="src/auth.py")`) and the raw bodies of the most recent 2–3 tool turns;
+- Replace older oversized tool payloads with a single lossless pointer stub:
+  `[OBSERVATION_MASKED turn=3 tool=pytest exit_code=1 artifact=artifact://run-42/step-3-pytest.log summary="2 failed in test_auth.py:142"]`;
+- Keep the raw payload in external storage so the agent can inspect exact lines via `read_artifact` whenever needed.
+
+Compared to LLM summarization, observation masking delivers **zero extra LLM latency, zero summarization hallucination, and near-100% KV-cache hits across normal turns** when triggered in batches at a high watermark (such as 75% of working budget).
+
+### 2.3 Schema-Bound Summary Contracts and Fidelity Invariants
+
+When a long dialogue genuinely requires semantic compression, never accept unverified free prose. Enforce a structured **Summary Contract**:
+
+```json
 {
-  "facts": [{"text": "…", "source_ids": ["s1"]}],
-  "constraints": [{"key": "budget_cny", "value": 3000, "source_id": "u7"}],
-  "open_questions": ["…"],
-  "omitted_sections": ["…"]
+  "summary_version": "sum-v3",
+  "covers_turns": [1, 14],
+  "facts": [
+    {"text": "Order purchased 2026-11-28, standard non-custom item", "source_ids": ["order-9921"]}
+  ],
+  "hard_constraints": [
+    {"key": "budget_usd", "value": 4200, "source_id": "turn-9"},
+    {"key": "allow_auto_renew", "value": false, "source_id": "turn-4"}
+  ],
+  "explicit_refusals": [
+    {"item": "airport hotels", "source_id": "turn-9"}
+  ],
+  "open_questions": ["Preferred floor level for check-in"],
+  "omitted_sections": ["Raw room catalog of 5 rejected hotels from turn 6 (artifact://hotels/step-6)"]
 }
-~~~
+```
 
-Field notes (to keep this JSON directly parseable, explain fields outside the code block):
+Before committing any summary, deterministic code runs an **invariant check** verifying that every active constraint, amount, date, explicit refusal, and valid `source_id` survived intact—rejecting the summary if even one invariant drifted.
 
-- facts holds traceable fact summaries. Each item carries source_ids so later systems can return to the original source for verification.
-- constraints holds structured constraints that compression must not lose. key, value, and source_id respectively identify the constraint, its value, and its evidence.
-- open_questions explicitly retains unresolved questions, preventing a summary from compressing “unknown” into an apparently certain conclusion.
-- omitted_sections records content deliberately not brought forward, leaving a trail for later loading, human audit, and failure diagnosis.
+### 2.4 Self-Managed Summaries vs. Native Provider Compaction
 
-Code should verify that every reference exists and regression-test summaries against critical source text. A summary also needs an input version and generation version; it should become invalid when the source changes.
+Modern APIs ship built-in compaction and context-editing primitives, which must never be confused with human-readable summaries:
 
-## Do not conflate summaries and compaction
+- **OpenAI Compaction** (Responses API): Supports threshold-triggered server compaction or a dedicated `compact` endpoint returning a compacted window containing an encrypted, **opaque `compaction` item**. Pass that opaque item back verbatim on the next request—never regex-edit it, parse it as prose, or treat it as a human-auditable compliance record.
+- **Anthropic Context Editing**: Supports automatic server-side clearing of stale `tool_result` blocks or older thinking blocks in long tool trajectories (keeping the most recent N tool results while pruning older heavy payloads)—essentially managed observation masking.
 
-A human-readable summary should permit auditing of facts, provenance, and omissions. Provider compaction may return machine state that is not meant for human interpretation. For example, OpenAI’s current compaction guide describes server-side threshold-triggered compaction or a separate compact endpoint that can return a new window containing an encrypted, opaque compaction item. A window returned by the separate endpoint must be passed through unchanged as the canonical input to the next call; do not parse it as an ordinary summary or alter it yourself. This is OpenAI’s current API semantic, not a uniform format for all providers.
+Treat both as provider- and snapshot-specific capabilities, and verify on your own long-trajectory eval suite that hard constraints and citations remain recoverable post-compaction.
 
-Whichever method is used, test whether critical constraints, open questions, tool results, and citations remain recoverable after compression. Compression is capacity management performed while the old window is still processable, not a universal remedy after overflow.
+### 2.5 Multi-Provider Prompt / Context Caching Overview
 
-## Caching strategy
+| Provider | Typical Caching Model (checked 2026-12-04) | Engineering Guardrails |
+| --- | --- | --- |
+| OpenAI | Automatic exact-prefix matching once prefix passes minimum token threshold; returns `cached_tokens` in `usage` | Keep prefix byte-identical; use optional `prompt_cache_key` to improve routing stickiness across replicas |
+| Anthropic | Explicit `cache_control` breakpoints (ephemeral caching with configurable TTL tiers) plus automatic breakpoint support; distinguishes cache write vs. low-cost cache read | Place breakpoints after stable System + Tools + shared docs; avoid paying cache-write surcharges on one-off prefixes |
+| Google Gemini | Both automatic implicit caching and explicit `CachedContent` objects with managed TTL | Bind explicit cache handles to `doc_version + tenant_acl_scope` and rotate immediately on document updates |
 
-Place stable policy, tool definitions, and fixed reference material in the prefix; place user input, the current time, and dynamic retrieval results later. Monitor cache reads, writes, and hit rates, but do not hard-code universal cross-provider thresholds, lifetimes, or fields. OpenAI currently uses repeated-prefix matching and reports cache usage; Google’s current APIs vary in their support for implicit and explicit caching; Anthropic has its own breakpoints and counting semantics. Every implementation must return to the current page for the API in use.
+## 3. Concrete Code: Watermark Observation Masker & Summary Invariant Guard
 
-## Failure modes
+### Before: Unchecked Free-Text Summarizer
 
-- A summary writes “confirmed” when the user has not yet confirmed it.
-- Extraction keeps only a conclusion and omits a condition such as “only in this region.”
-- A cache does not expire with permission or document version and reuses content for the wrong user.
-- Budget decisions continue to use the old token estimate after compression.
-- An opaque compaction item is edited as a human summary, breaking the continuous state required by the provider.
+```python
+# Anti-pattern: ask an LLM for a prose recap and overwrite history with zero verification
+def naive_summarize_history(llm_client, history: list[dict]) -> list[dict]:
+    summary_text = llm_client.complete("Summarize the conversation above in under 300 words.")
+    # Risk: dropped amounts, flipped refusals, or vanished source IDs go completely unnoticed
+    return [{"role": "system", "content": f"Prior summary: {summary_text}"}]
+```
 
-## Exercise and self-check
+### After: Batch Observation Masking + Deterministic Fidelity Invariant Validator
 
-From one page of refund policy, extract the amount, period, exceptions, and effective date, retaining an original ID for each. Design a cache-invalidation key for a document update. Self-check: if the summarizer is completely wrong, is raw evidence still traceable, and will program rules block a critical action?
+```python
+from __future__ import annotations
 
-## Mastery check
+from dataclasses import dataclass
+from typing import Any
 
-- [ ] I can distinguish the problems and risks addressed by trimming, extraction, summarization, compaction, and caching.
-- [ ] Monetary values, dates, authorization, user refusals, and safety rules retain structured original values and provenance rather than only free-text summaries.
-- [ ] Compression has regression tests before and after it for key facts, open state, citations, and tool continuity.
-- [ ] I know that a cache hit neither enlarges the context window nor repairs incorrect or stale content.
-- [ ] When using provider compaction, I follow the provider’s current semantics for handling, storing, and protecting its output.
 
-## Next
+class CompressionFidelityError(ValueError):
+    """Reject a compressed state whenever hard constraints, refusals, or source IDs drift."""
 
-Continue to [[context-engineering/07-long-context-failure-modes-and-evaluation|Long-Context Failure Modes and Evaluation]].
 
-## References
+@dataclass(frozen=True)
+class Message:
+    turn: int
+    role: str  # "user" | "assistant" | "tool"
+    content: str
+    tool_name: str | None = None
+    artifact_uri: str | None = None
+    estimated_tokens: int = 0
 
-- [OpenAI: Compaction](https://developers.openai.com/api/docs/guides/compaction) (accessed 2026-07-21)
-- [OpenAI: Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) (accessed 2026-07-21)
-- [Anthropic: Context editing](https://platform.claude.com/docs/en/build-with-claude/context-editing) (accessed 2026-07-21)
-- [Anthropic: Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) (accessed 2026-07-21)
-- [Google: Context caching](https://ai.google.dev/gemini-api/docs/caching) (accessed 2026-07-21)
 
+def mask_stale_tool_observations(
+    messages: list[Message],
+    *,
+    keep_recent_tool_turns: int = 2,
+    inline_token_threshold: int = 400,
+) -> list[Message]:
+    """
+    Batch observation masking: preserve the latest N large tool outputs and replace
+    older bulky tool bodies with lossless artifact pointers. Trigger only at a
+    high-water token threshold (e.g., 75% working budget) to preserve KV-cache hits.
+    """
+    tool_indices = [
+        idx
+        for idx, msg in enumerate(messages)
+        if msg.role == "tool" and msg.estimated_tokens > inline_token_threshold
+    ]
+    protected = set(tool_indices[-keep_recent_tool_turns:])
+
+    compacted: list[Message] = []
+    for idx, msg in enumerate(messages):
+        if idx in tool_indices and idx not in protected:
+            uri = msg.artifact_uri or f"artifact://turn-{msg.turn}/{msg.tool_name or 'tool'}"
+            first_line = msg.content.splitlines()[0][:120] if msg.content else ""
+            masked_text = (
+                f"[OBSERVATION_MASKED turn={msg.turn} tool={msg.tool_name} "
+                f"orig_tokens={msg.estimated_tokens} uri={uri} head={first_line!r}]"
+            )
+            compacted.append(
+                Message(
+                    turn=msg.turn,
+                    role=msg.role,
+                    content=masked_text,
+                    tool_name=msg.tool_name,
+                    artifact_uri=uri,
+                    estimated_tokens=45,
+                )
+            )
+        else:
+            compacted.append(msg)
+    return compacted
+
+
+def verify_summary_invariants(
+    *,
+    summary_payload: dict[str, Any],
+    required_constraints: dict[str, Any],
+    required_refusals: set[str],
+    valid_source_ids: set[str],
+) -> None:
+    """Guarantee that structured compression retains every constraint, refusal, and valid source ID."""
+    summarized_constraints = {
+        item["key"]: item["value"]
+        for item in summary_payload.get("hard_constraints", [])
+    }
+    for key, expected_val in required_constraints.items():
+        if key not in summarized_constraints or summarized_constraints[key] != expected_val:
+            raise CompressionFidelityError(
+                f"Constraint drift after compression: {key!r} expected={expected_val!r}, "
+                f"got={summarized_constraints.get(key)!r}"
+            )
+
+    summarized_refusals = {
+        item["item"] for item in summary_payload.get("explicit_refusals", [])
+    }
+    missing_refusals = required_refusals - summarized_refusals
+    if missing_refusals:
+        raise CompressionFidelityError(
+            f"Explicit user refusals dropped during compression: {sorted(missing_refusals)}"
+        )
+
+    for fact in summary_payload.get("facts", []):
+        for sid in fact.get("source_ids", []):
+            if sid not in valid_source_ids:
+                raise CompressionFidelityError(f"Unknown source_id in summary: {sid!r}")
+```
+
+## 4. Engineering Tradeoffs & Common Pitfalls
+
+| Mechanism | Fidelity | Latency & Spend | KV-Cache Compatibility | Best Role |
+| --- | --- | --- | --- | --- |
+| Tool Offloading / Observation Masking | Very high (lossless external copy) | Minimal (pure code) | High when batch-triggered at watermarks | **First choice** for coding, search, and browser tool loops |
+| Deterministic Trimming & Field Extraction | Very high (exact raw values) | Minimal | High | Amounts, dates, policy tables, duplicate cleanup |
+| Schema-Bound Structured Summary | Medium–high (with invariant validator) | Medium (extra LLM call) | Resets prefix cache once on commit | Milestone rollup across 30+ turn dialogues |
+| Provider Compaction | Provider-managed (opaque) | Low–medium (server-side) | Co-optimized by provider | Single-vendor long sessions where opaque state is acceptable |
+| Prompt / Context Caching | Semantically neutral | Major cost & TTFT drop | Is the cache layer itself | Any multi-turn agent or high-QPS RAG sharing stable prefixes |
+
+**Frequent Mistakes**:
+
+- **Per-turn sliding window (`messages[-10:]`)**: One of the sneakiest **KV-cache killers** in production. Popping the oldest message on every single turn shifts byte position 0 of the history on every call, yielding **0% cache hits**. Instead, let history grow **append-only** up to a high watermark (say 70% budget), then batch-compact down to a low watermark (say 30%)—capturing 90%+ cache hits across all intermediate turns!
+- **Stale explicit caches after document updates**: Rotating a policy to `2026-12` while an explicit cache object still serves `2026-04` lets you serve wrong answers faster and cheaper all week. Always encode `doc_version + acl_scope` into cache keys.
+
+## 5. Self-Check
+
+1. Why does a rolling 10-turn sliding window (dropping the oldest message every turn) often cost *more* in a prompt-cached agent than letting history grow append-only to 20 turns and batch-compacting down to 6 turns?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+KV-caching depends on **exact prefix matching**. Dropping message 1 on turn 11, message 2 on turn 12, and message 3 on turn 13 shifts the prefix start on *every single call*, causing 0% history cache hits and full-price prefill every turn. By contrast, **high-watermark batch compaction** pays one cache rebuild on the compaction turn, then enjoys append-only 100% prefix cache hits across the next dozen turns—yielding lower total spend and faster TTFT.
+
+</details>
+
+2. Your app calls OpenAI's standalone `compact` endpoint and receives an encrypted, opaque `compaction` item. A teammate suggests running a regex replacement inside it to remove a deprecated rule and storing it as your compliance audit log. Why must you block this immediately?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+An opaque encrypted `compaction` item is machine state designed solely to be passed back unmodified to the API on the next turn:
+1. Editing or truncating it breaks cryptographic integrity and corrupts continuation state, causing API errors or erratic model behavior.
+2. Because humans cannot inspect or verify its contents, it cannot serve as a compliance audit log or authoritative business ledger. Maintain business invariants (amounts, refusals, authorizations) independently in your structured `TaskState` and immutable event store.
+
+</details>
+
+3. On turn 18, `verify_summary_invariants` raises `CompressionFidelityError` because the summarizer dropped an explicit user refusal. How should a resilient production runtime recover without breaking the session or losing the refusal?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Use a three-tier fallback chain:
+1. **Targeted single retry**: Feed the exact missing constraint/refusal diff back to the summarizer once and re-run `verify_summary_invariants`.
+2. **Deterministic safety fallback**: Because authoritative `TaskState` lives outside the summary, discard the failed summary and assemble the next pack from **observation-masked history + authoritative `TaskState` + last N raw turns** (or inject code-owned `hard_constraints` and `explicit_refusals` directly into `<state>` instead of trusting the summarizer to echo them).
+3. **Emit telemetry**: Log the failed trace to your offline eval dataset to tighten the summary prompt or upgrade the summarizer model.
+
+</details>
+
+## 6. Verified References
+
+- [OpenAI API Docs: Compaction](https://developers.openai.com/api/docs/guides/compaction) (checked 2026-12-04)
+- [OpenAI API Docs: Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) (checked 2026-12-04)
+- [Anthropic Docs: Context editing](https://platform.claude.com/docs/en/build-with-claude/context-editing) (checked 2026-12-04)
+- [Anthropic Docs: Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) (checked 2026-12-04)
+- [Google Gemini API Docs: Context caching](https://ai.google.dev/gemini-api/docs/caching) (checked 2026-12-04)
+
+## Next Step
+
+Proceed to [[context-engineering/07-long-context-failure-modes-and-evaluation|Long-Context Failure Modes and Evaluation]] to build a position, distractor, conflict, multi-hop, and injection stress matrix that measures real task reliability instead of trusting marketing window specs.

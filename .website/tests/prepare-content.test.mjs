@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { NANOBOT_BASELINE } from "../config/nanobot-baseline.mjs"
 import {
   assertPortablePublishedMarkdown,
   assertCourseMetadataParity,
@@ -64,6 +65,7 @@ function markdownSourcesFrom(root) {
   const sources = []
   const visit = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.name === "__pycache__") continue
       const absolute = path.join(directory, entry.name)
       if (entry.isDirectory()) visit(absolute)
       else if (entry.isFile() && entry.name.endsWith(".md")) {
@@ -86,6 +88,7 @@ function checkedInMarkdownSources(projectRoot, locale) {
       sources.push({
         relativePath: structured.publicPath(source.relativePath),
         markdown: rewriteStructuredRepositoryReferences(source.markdown, locale),
+        sourceMarkdown: source.markdown,
       })
     }
   }
@@ -99,8 +102,10 @@ test("repository content layout separates resources, projects, and landmarks wit
 
   for (const bundle of [chinese, english]) {
     assert.ok(bundle.sourcePaths.has("examples/nanobot/index.md"))
+    assert.ok(bundle.sourcePaths.has("examples/agentforge/index.md"))
+    assert.ok(bundle.sourcePaths.has("examples/hello-agents/index.md"))
     assert.ok(bundle.sourcePaths.has("landmarks/index.md"))
-    assert.ok([...bundle.sourcePaths].some((relative) => relative.endsWith("/examples/test_workflow_engine.py")))
+    assert.ok([...bundle.sourcePaths].some((relative) => relative.endsWith("/examples/workflow_engine/test_workflow_engine.py")))
   }
   assert.equal(existsSync(path.join(projectRoot, "docs-CN", "examples")), false)
   assert.equal(existsSync(path.join(projectRoot, "docs-CN", "landmarks")), false)
@@ -141,7 +146,7 @@ test("nanobot publication keeps learning links internal and source links externa
   assert.match(result, /\[\[examples\/nanobot\/03-一次Turn\/00-一次Turn学习导航\|一次 Turn\]\]/)
   assert.match(result, /\[\[Python基础\/00-目录\|Python\]\]/)
   assert.match(result, /\[\[python-fundamentals\/00-index\|Python\]\]/)
-  assert.match(result, /\[配置\]\(<https:\/\/github\.com\/HKUDS\/nanobot\/blob\/v0\.2\.2\/docs\/configuration\.md>\)/)
+  assert.ok(result.includes(`[配置](<https://github.com/HKUDS/nanobot/blob/${NANOBOT_BASELINE.commit}/docs/configuration.md>)`))
   assert.match(result, /`example\/nanobot\/code-EN\/docs\/configuration`/)
 })
 
@@ -1019,13 +1024,6 @@ test("frozen LangChain reference images use a narrow verified allowlist", () => 
     ]),
     /unreviewed\.png/,
   )
-  const verifiedImagePath = fileURLToPath(
-    new URL("../../docs-CN/LangChain/attachments/images/rag_indexing.png", import.meta.url),
-  )
-  assert.doesNotThrow(() => assertVerifiedLangChainReferenceAsset(
-    "LangChain/attachments/images/rag_indexing.png",
-    readFileSync(verifiedImagePath),
-  ))
   assert.throws(
     () => assertVerifiedLangChainReferenceAsset(
       "LangChain/attachments/images/rag_indexing.png",
@@ -1074,6 +1072,18 @@ test("translation pairs require one current English counterpart for every Chines
     () => assertTranslationPairs(chinese, [{ ...english[0], markdown: english[0].markdown.replace(/[a-f0-9]{64}/, "0".repeat(64)) }]),
     /stale or missing translation_source_hash/,
   )
+})
+
+test("translation fingerprints precede Obsidian-to-public link rewrites", () => {
+  const original = "---\ntitle: Source\n---\n[[Knowledge/AI Agent Engineer/content/example-projects/zh-CN/nanobot/index|Course]]\n"
+  const chinese = [{ relativePath: "examples/nanobot/index.md", sourceMarkdown: original,
+    markdown: rewriteStructuredRepositoryReferences(original, DEFAULT_LOCALE) }]
+  const english = [{ relativePath: "examples/nanobot/index.md", markdown:
+    `---\nlang: en\ntranslation_key: examples/nanobot/index.md\ntranslation_source_hash: ${translationSourceHash(original)}\n---\n# Course\n` }]
+  assert.equal(assertTranslationPairs(chinese, english).pairCount, 1)
+  const transformedHash = translationSourceHash(chinese[0].markdown)
+  assert.throws(() => assertTranslationPairs(chinese, [{ ...english[0], markdown:
+    english[0].markdown.replace(translationSourceHash(original), transformedHash) }]), /stale or missing/)
 })
 
 test("checked-in English pages each map to a current Chinese source page", () => {
@@ -1141,8 +1151,14 @@ test("staged English pages each fingerprint their staged Chinese counterparts", 
   assert.match(englishPrivacy, /hosted Auth Email provider to remain disabled/)
   assert.doesNotMatch(englishPrivacy, /^# /m)
   assert.match(chineseNanobot, /site_page: example-library/)
-  assert.match(chineseNanobot, /github\.com\/HKUDS\/nanobot\/blob\/v0\.2\.2/)
+  assert.ok(chineseNanobot.includes(`github.com/HKUDS/nanobot/blob/${NANOBOT_BASELINE.commit}`))
   assert.match(englishNanobot, /translation_key: "examples\/nanobot\/index\.md"/)
+  const chineseAgentForge = stagedChinese.find((page) => page.relativePath === "examples/agentforge/index.md")?.markdown ?? ""
+  const chineseHelloAgents = stagedChinese.find((page) => page.relativePath === "examples/hello-agents/index.md")?.markdown ?? ""
+  assert.match(chineseAgentForge, /site_page: example-library/)
+  assert.match(chineseHelloAgents, /site_page: example-library/)
+  assert.equal(stagedChinese.filter((page) => /^third_party_stub:\s*true$/m.test(page.markdown)).length, 0)
+  assert.equal(stagedEnglish.filter((page) => /^third_party_stub:\s*true$/m.test(page.markdown)).length, 0)
 })
 
 test("English source language guard permits code literals but rejects untranslated prose", () => {
@@ -1182,8 +1198,8 @@ test("English source language guard permits code literals but rejects untranslat
 
 test("course metadata remains identical across language trees", () => {
   const chinese = [{
-    id: "rag", domain: "retrieval-and-data", catalogOrder: 100, hardPrerequisites: ["json"],
-    tracks: { rag: { order: 100, kind: "core" } },
+    id: "rag", domain: "rag-and-knowledge", catalogOrder: 2300, hardPrerequisites: ["chunking-embedding-retrieval"],
+    tracks: { rag: { order: 340, kind: "core" } },
   }]
   const english = structuredClone(chinese)
   assert.doesNotThrow(() => assertCourseMetadataParity(chinese, english))
@@ -1242,7 +1258,7 @@ test("course discovery accepts fractional orders and ignores nested or supplemen
     { relativePath: "课程甲/00-目录.md", markdown: index("1. 基础", 1) },
     { relativePath: "课程乙/00-目录.md", markdown: index("1. 基础", 1.5) },
     { relativePath: "课程乙/单元/00-目录.md", markdown: index("9. 不应发现", 99) },
-    { relativePath: "维护记录/00-目录.md", markdown: "# 审计记录索引" },
+    { relativePath: "landmarks/00-目录.md", markdown: "# 里程碑索引" },
     { relativePath: "All of AI.md", markdown: "# 路线" },
   ])
 
@@ -1287,7 +1303,7 @@ test("course metadata v2 validates IDs, hard prerequisites, tracks, and catalog 
     `ai_learning_order: ${order}`,
     "ai_learning_schema: 2",
     `ai_learning_id: ${id}`,
-    "ai_learning_domain: agent-runtime",
+    "ai_learning_domain: agent-architecture",
     `ai_learning_catalog_order: ${catalogOrder}`,
     prerequisites.length > 0 ? "ai_learning_hard_prerequisites:" : "ai_learning_hard_prerequisites: []",
     ...prerequisites.map((item) => `  - ${item}`),
@@ -1338,7 +1354,7 @@ test("course metadata v2 fails closed on partial tracks, unknown prerequisites, 
     `ai_learning_order: ${order}`,
     "ai_learning_schema: 2",
     `ai_learning_id: ${id}`,
-    "ai_learning_domain: agent-runtime",
+    "ai_learning_domain: agent-architecture",
     `ai_learning_catalog_order: ${order * 100}`,
     prerequisite ? "ai_learning_hard_prerequisites:" : "ai_learning_hard_prerequisites: []",
     ...(prerequisite ? [`  - ${prerequisite}`] : []),
@@ -1393,7 +1409,7 @@ test("course metadata v2 keeps hard prerequisites visible and earlier in every d
     `ai_learning_order: ${order}`,
     "ai_learning_schema: 2",
     `ai_learning_id: ${id}`,
-    "ai_learning_domain: agent-runtime",
+    "ai_learning_domain: agent-architecture",
     `ai_learning_catalog_order: ${order * 100}`,
     prerequisite ? "ai_learning_hard_prerequisites:" : "ai_learning_hard_prerequisites: []",
     ...(prerequisite ? [`  - ${prerequisite}`] : []),
@@ -1437,7 +1453,7 @@ test("course metadata v2 keeps hard prerequisites visible and earlier in every d
 })
 
 test("course metadata v2 rejects duplicate IDs, catalog positions, and per-role positions", () => {
-  const index = ({ id, order, catalogOrder, trackOrder = 0, domain = "agent-runtime" }) => [
+  const index = ({ id, order, catalogOrder, trackOrder = 0, domain = "agent-architecture" }) => [
     "---",
     "ai_learning_stage: 5. 单 Agent 与工具",
     `ai_learning_order: ${order}`,
@@ -1503,7 +1519,7 @@ test("course metadata v2 rejects malformed schema declarations and tagged track 
     "ai_learning_order: 1",
     "ai_learning_schema: 2",
     "ai_learning_id: course-a",
-    "ai_learning_domain: agent-runtime",
+    "ai_learning_domain: agent-architecture",
     "ai_learning_catalog_order: 100",
     "ai_learning_hard_prerequisites: []",
     "ai_learning_track_agent_app_order: !!int 100",
@@ -1569,7 +1585,7 @@ test("v2 roadmap tables preserve domain catalog order and role track order", () 
     {
       name: "课程丙",
       schema: 2,
-      domain: "agent-runtime",
+      domain: "agent-architecture",
       catalogOrder: 300,
       tracks: { rag: { order: 30, kind: "optional" } },
     },
@@ -1577,12 +1593,12 @@ test("v2 roadmap tables preserve domain catalog order and role track order", () 
   const table = buildRoadmapTable(courses)
   assert.equal((table.match(/\[\[/g) ?? []).length, courses.length)
   assert.ok(table.indexOf("课程甲/00-目录") < table.indexOf("课程乙/00-目录"))
-  assert.match(table, /工程与数学基础/)
-  assert.match(table, /Agent 运行时/)
+  assert.match(table, /工程与模型底座/)
+  assert.match(table, /Agent 运行时与开放协议/)
 
   const tracks = buildRoleTrackTables(courses)
   assert.ok(tracks.indexOf("课程甲/00-目录") < tracks.indexOf("课程乙/00-目录"))
-  assert.match(tracks, /Agent 应用开发/)
+  assert.match(tracks, /Agent 应用与编码工程师/)
   assert.match(tracks, /1 门核心、1 门推荐、0 门可选/)
 })
 
@@ -1605,8 +1621,8 @@ test("roadmap publication replaces one interactive catalog and one role-track re
     tracks: { agent_app: { order: 10, kind: "core" } },
   }])
 
-  assert.match(result, /\| 工程与数学基础 \| \[\[课程甲\/00-目录\\\|课程甲\]\] \|/)
-  assert.match(result, /### Agent 应用开发/)
+  assert.match(result, /\| 工程与模型底座 \| \[\[课程甲\/00-目录\\\|课程甲\]\] \|/)
+  assert.match(result, /### Agent 应用与编码工程师/)
   assert.doesNotMatch(result, /dataviewjs|旧路径/)
   assert.throws(() => replaceRoadmapSnapshots("# 没有课程地图", []), /exactly one interactive Dataview catalog/)
   const generatedCatalog = replaceRoadmapCatalogForPublication([
@@ -1692,7 +1708,7 @@ test("course navigator and homepage consume v2 domains, catalog order, and role 
 test("roadmap source keeps an interactive catalog or its generated static export", () => {
   const roadmapPath = fileURLToPath(new URL("../../docs-CN/All of AI.md", import.meta.url))
   const docsRoot = path.dirname(roadmapPath)
-  const source = readFileSync(roadmapPath, "utf8")
+  const source = readFileSync(roadmapPath, "utf8").replace(/\r\n?/g, "\n")
   const headings = [...source.matchAll(/^## (.+)$/gm)].map((match) => match[1])
   const catalogStarts = source.match(/<!-- AI_LEARNING_CATALOG:START -->/g) ?? []
   const catalogEnds = source.match(/<!-- AI_LEARNING_CATALOG:END -->/g) ?? []
@@ -1753,125 +1769,63 @@ test("roadmap source keeps an interactive catalog or its generated static export
   const expectedV2Ids = [
     "ai-foundations",
     "python-foundations",
-    "data-structures",
-    "json",
-    "api",
-    "markdown",
-    "git",
-    "linux-cli",
-    "regular-expressions",
-    "probability-statistics",
-    "linear-algebra",
-    "calculus",
-    "machine-learning",
+    "data-contracts-and-structures",
+    "api-and-systems-foundations",
+    "math-and-ml-foundations",
     "deep-learning",
-    "vector-fundamentals",
-    "data-cleaning",
-    "data-annotation",
-    "data-visualization",
     "llm-model-selection",
     "prompt-engineering",
     "context-engineering",
     "llm-api",
-    "document-parsing",
-    "knowledge-base",
-    "chunking",
-    "embedding",
-    "vector-database",
-    "semantic-search",
-    "reranking",
+    "agent-memory",
+    "data-and-document-engineering",
+    "chunking-embedding-retrieval",
     "rag",
     "tool-calling",
-    "mcp",
     "agent-core",
-    "environment-agent",
+    "agentic-patterns-and-workflows",
+    "mcp",
     "agent-skills",
-    "agentic-design-patterns",
-    "workflow-automation",
-    "langchain",
-    "crewai",
-    "mlops",
+    "multi-agent-collaboration",
+    "coding-agents-and-harness",
+    "environment-agent",
+    "multimodal-and-realtime-agents",
     "evaluation",
-    "runtime-monitoring",
-    "ai-safety",
-    "ai-governance",
-    "llmops",
     "benchmark-design",
     "synthetic-data",
-    "privacy-enhancing-technologies",
-    "multi-agent-collaboration",
-    "multimodal-ai",
-    "ocr",
-    "speech-recognition",
-    "speech-synthesis",
-    "realtime-multimodal-interaction",
-    "image-generation",
-    "video-generation",
-    "a2a-protocol",
+    "runtime-monitoring",
+    "llmops",
+    "modern-agent-frameworks",
+    "fine-tuning-and-agentic-rl",
+    "inference-and-local-deployment",
+    "ai-safety",
+    "privacy-and-governance",
   ]
   for (const id of expectedV2Ids) {
-    assert.ok(versionedById.has(id), `expected authored v2 course ${id}`)
+    assert.ok(versionedById.has(id), `expected authored v3 course ${id}`)
   }
   assert.equal(versionedById.size, expectedV2Ids.length)
   assert.deepEqual(versionedById.get("context-engineering").hardPrerequisites, ["prompt-engineering"])
-  assert.deepEqual(versionedById.get("document-parsing").hardPrerequisites, ["data-cleaning", "json"])
-  assert.deepEqual(versionedById.get("knowledge-base").hardPrerequisites, ["document-parsing"])
-  for (const id of ["chunking", "embedding", "vector-database", "semantic-search", "reranking"]) {
-    assert.deepEqual(versionedById.get(id).hardPrerequisites, [])
-  }
+  assert.deepEqual(versionedById.get("agent-memory").hardPrerequisites, ["context-engineering"])
+  assert.deepEqual(versionedById.get("data-and-document-engineering").hardPrerequisites, ["data-contracts-and-structures"])
+  assert.deepEqual(versionedById.get("chunking-embedding-retrieval").hardPrerequisites, ["data-and-document-engineering"])
+  assert.deepEqual(versionedById.get("rag").hardPrerequisites, ["chunking-embedding-retrieval"])
   assert.deepEqual(versionedById.get("agent-core").hardPrerequisites, ["tool-calling"])
+  assert.deepEqual(versionedById.get("coding-agents-and-harness").hardPrerequisites, ["agent-core"])
+  assert.deepEqual(versionedById.get("environment-agent").hardPrerequisites, ["agent-core"])
+  assert.deepEqual(versionedById.get("multi-agent-collaboration").hardPrerequisites, ["agent-core"])
+  assert.deepEqual(versionedById.get("modern-agent-frameworks").hardPrerequisites, ["agent-core"])
   assert.deepEqual(versionedById.get("llmops").hardPrerequisites, ["evaluation"])
   assert.deepEqual(versionedById.get("benchmark-design").hardPrerequisites, ["evaluation"])
-  assert.deepEqual(versionedById.get("synthetic-data").hardPrerequisites, [
-    "data-cleaning",
-    "data-annotation",
-    "evaluation",
-  ])
-  assert.deepEqual(versionedById.get("multi-agent-collaboration").hardPrerequisites, ["agent-core"])
-  assert.deepEqual(versionedById.get("a2a-protocol").hardPrerequisites, [])
-  assert.equal(versionedById.get("a2a-protocol").domain, "frontier-reference")
-  assert.deepEqual(versionedById.get("a2a-protocol").tracks.agent_app, {
-    order: 1450,
-    kind: "optional",
-  })
-  assert.deepEqual(versionedById.get("a2a-protocol").tracks.agent_platform, {
-    order: 1700,
-    kind: "optional",
-  })
-  assert.deepEqual(versionedById.get("rag").tracks.rag, { order: 1200, kind: "core" })
-  assert.deepEqual(versionedById.get("chunking").tracks.rag, { order: 700, kind: "core" })
-  assert.deepEqual(versionedById.get("embedding").tracks.rag, { order: 800, kind: "core" })
-  assert.deepEqual(versionedById.get("vector-database").tracks.rag, { order: 900, kind: "core" })
-  assert.deepEqual(versionedById.get("semantic-search").tracks.rag, { order: 1000, kind: "core" })
-  assert.deepEqual(versionedById.get("reranking").tracks.rag, { order: 1100, kind: "core" })
-  assert.deepEqual(versionedById.get("runtime-monitoring").tracks.agent_platform, {
-    order: 1300,
-    kind: "core",
-  })
-  assert.deepEqual(versionedById.get("ai-safety").tracks.agent_platform, {
-    order: 1400,
-    kind: "core",
-  })
-  assert.deepEqual(versionedById.get("ai-governance").tracks.agent_platform, {
-    order: 1500,
-    kind: "core",
-  })
-  assert.deepEqual(versionedById.get("multimodal-ai").tracks.multimodal_realtime, {
-    order: 200,
-    kind: "core",
-  })
-  assert.deepEqual(versionedById.get("ocr").tracks.multimodal_realtime, {
-    order: 250,
-    kind: "recommended",
-  })
-  assert.deepEqual(versionedById.get("speech-recognition").tracks.multimodal_realtime, {
-    order: 300,
-    kind: "core",
-  })
-  assert.deepEqual(versionedById.get("speech-synthesis").tracks.multimodal_realtime, {
-    order: 400,
-    kind: "core",
-  })
+  assert.deepEqual(versionedById.get("synthetic-data").hardPrerequisites, ["evaluation"])
+  assert.deepEqual(versionedById.get("fine-tuning-and-agentic-rl").hardPrerequisites, ["evaluation"])
+  assert.deepEqual(versionedById.get("inference-and-local-deployment").hardPrerequisites, ["deep-learning"])
+  assert.deepEqual(versionedById.get("rag").tracks.rag, { order: 340, kind: "core" })
+  assert.deepEqual(versionedById.get("coding-agents-and-harness").tracks.agent_app, { order: 400, kind: "core" })
+  assert.deepEqual(versionedById.get("runtime-monitoring").tracks.agent_platform, { order: 540, kind: "core" })
+  assert.deepEqual(versionedById.get("ai-safety").tracks.agent_platform, { order: 700, kind: "core" })
+  assert.deepEqual(versionedById.get("privacy-and-governance").tracks.agent_platform, { order: 720, kind: "core" })
+  assert.deepEqual(versionedById.get("multimodal-and-realtime-agents").tracks.multimodal_realtime, { order: 430, kind: "core" })
   const trackCounts = Object.fromEntries(
     ["agent_app", "rag", "agent_platform", "multimodal_realtime"].map((role) => [
       role,
@@ -1879,10 +1833,10 @@ test("roadmap source keeps an interactive catalog or its generated static export
     ]),
   )
   assert.deepEqual(trackCounts, {
-    agent_app: 32,
-    rag: 35,
-    agent_platform: 38,
-    multimodal_realtime: 29,
+    agent_app: 22,
+    rag: 20,
+    agent_platform: 27,
+    multimodal_realtime: 20,
   })
 })
 
@@ -1978,7 +1932,7 @@ test("published course Markdown rejects the legacy local project root before red
       markdown: "从项目根目录运行：`docs\\Agent 核心`",
     },
     {
-      relativePath: "维护记录/历史快照.md",
+      relativePath: "landmarks/历史快照.md",
       markdown: localRoot,
     },
   ]))

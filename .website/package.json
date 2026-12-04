@@ -20,6 +20,7 @@
     "scan:repo": "node scripts/scan-public-repository.mjs",
     "test:supabase": "node --test tests/supabase.integration.mjs",
     "test": "node --test tests/*.test.mjs",
+    "check:nanobot": "node scripts/check-nanobot-learning.mjs",
     "validate": "node scripts/validate-site.mjs"
   },
   "dependencies": {

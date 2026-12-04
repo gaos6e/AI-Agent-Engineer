@@ -6,162 +6,47 @@ tags:
   - Skill
 lang: en
 translation_key: "examples/nanobot/08-源码实践/04-编写一个Workspace-Skill.md"
-translation_source_hash: ea29aab54950f8259f2155a66d9efe3b115e7463f17bfebb6de6e8e85c994911
 translation_route: zh-CN/examples/nanobot/08-源码实践/04-编写一个Workspace-Skill
 translation_default_route: zh-CN/examples/nanobot/08-源码实践/04-编写一个Workspace-Skill
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 1e3ab5b7a0cf7e0557eefc49e8671e53be8347a7c21edf780468e720a9161ac7
 ---
 
-# Write a Workspace Skill
+# Lab 4: verify a Skill reaches this Turn
 
-## Exercise objective
+Run `skill_lab.py`, stored next to offline_lab.py:
 
-Create a read-only Session-inspection Skill in an isolated workspace. Observe summary injection, on-demand loading, and Tool use without modifying nanobot source code.
-
-## Prerequisites
-
-- Read [[examples/nanobot/07-extension-development/02-add-a-skill|Add a Skill]].
-- Have at least one Session in the lab workspace.
-- Have `rg` on `PATH`; if it is unavailable, remove `rg` from the requirements below.
-
-## Source to read
-
-- `nanobot/agent/skills.py::SkillsLoader`
-- `nanobot/agent/context.py::build_system_prompt`
-- `nanobot/skills/weather/SKILL.md`
-- `tests/agent/test_skills_loader.py`
-- `tests/command/test_skill_command.py`
-
-## Predict before running
-
-- Does a new Skill enter every system prompt in full?
-- If the folder name differs from the frontmatter name, which one does the loader use?
-- How does `/skill` display a Skill whose requirements are unavailable?
-- Can a Skill grant the Agent file permissions it did not already have?
-
-## Procedure
-
-### 1. Create the directory
-
-Create this structure in the lab workspace:
-
-```text
-skills/
-└── session-auditor/
-    └── SKILL.md
+```powershell
+python (Join-Path $nbExamples "skill_lab.py")
 ```
 
-Use this content:
+It creates a temporary trace-review Skill and uses the real SkillsLoader to check identity, summary/body separation, explicit invocation, disabled behavior, and missing environment dependencies. It then checks the body marker in the first real AgentLoop model request. The workspace is removed after exit. `summary_contains_body=false` is expected; `real_loop_request_contains_body=true` establishes end-to-end injection.
+
+Write your own Skill under a dedicated instance workspace at `skills/trace-review/SKILL.md`. A minimal version is:
 
 ```markdown
 ---
-name: session-auditor
-description: Read-only inspection of nanobot Session JSONL files for learning and debugging.
-metadata:
-  nanobot:
-    requires:
-      bins:
-        - rg
-      env: []
+name: trace-review
+description: Review an Agent trace using request, tool, result, and response evidence.
 ---
 
-# Session Auditor
+# Trace review
 
-## Use when
-
-Use this skill when the user asks to inspect how one nanobot Session was persisted.
-
-## Procedure
-
-1. Confirm the workspace and session key.
-2. List session files; do not guess the filename.
-3. Read only the metadata line and the final four message records.
-4. Never print credentials, full system prompts, or unrelated sessions.
-5. Report roles, timestamps, tool-call relationships, and relevant metadata.
-6. Separate confirmed facts from unknowns.
-
-## Safety boundaries
-
-- Do not edit, delete, rename, or repair Session files.
-- Stop if the target Session is ambiguous.
-- Redact secrets and unnecessary personal content.
-
-## Verification
-
-End with the exact file inspected and the number of records read.
+Identify the request, tool call id, tool result, and final response.
+Report observations separately from assumptions.
+Do not invent events absent from the trace.
 ```
 
-### 2. Verify discovery
+Modify the SKILL constant in a lab copy to include a unique marker and compare summary with the explicit RuntimeContextBlock. Replace `$trace-review` in the current message with an ordinary review request. The explicit block disappears while the summary stays in the system prompt; this does not prove a model cannot read the Skill on demand. Try a mismatched name and directory, observe valid_skill_metadata=false, and explain why raw loading can still read a local file.
 
-Run with the same configuration and workspace:
+**Acceptance:** your Skill text, request evidence for its unique marker, and explanations for no explicit invocation, disabled, and missing-dependency controls. Test adherence with a live instance only if desired; offline injection does not promise compliance. See the [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/07-extension-development/02-add-a-skill|Skill contract]].
 
-```powershell
-nanobot agent `
-  --config "$nanobotLab\config.json" `
-  --workspace "$nanobotLab\workspace" `
-  --message "/skill"
-```
+## Source check
 
-The list should include `session-auditor`.
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-### 3. Inspect the system prompt
-
-Break in `ContextBuilder.build_system_prompt()` and verify that:
-
-- `always_skills` does not contain this Skill;
-- the Skill summary contains its name, description, and path;
-- the complete body has not yet been inserted directly.
-
-### 4. Trigger the Skill
-
-```powershell
-nanobot agent `
-  --config "$nanobotLab\config.json" `
-  --workspace "$nanobotLab\workspace" `
-  --session "learning:skill" `
-  --message "Use session-auditor to inspect learning:tool-call. Report only the role order and Tool Call relationships."
-```
-
-Observe whether the Agent:
-
-- reads the Skill first;
-- then lists and reads the Session;
-- respects read-only access and minimum disclosure;
-- reports the actual file and record count.
-
-## Expected observations
-
-- A normal Skill first appears in the prompt as a summary.
-- The model decides whether to read the complete `SKILL.md`.
-- A Skill constrains the workflow, but actual file access still occurs through the `read_file` and `list_dir` Tools.
-- Workspace and built-in Skills use the same loader entry point.
-- Model decisions may affect behavior, so loader facts should be established through tests.
-
-## Completion criteria
-
-- `/skill` discovers the Skill.
-- Its context summary is correct.
-- The Agent reads the full Skill at least once.
-- The inspection does not modify the Session.
-- The report satisfies the Skill's Verification section.
-- `git status` shows no change under `code-EN`.
-
-## Verification
-
-Run the loader tests:
-
-```powershell
-Set-Location "example\nanobot\code-EN"
-python -m pytest tests\agent\test_skills_loader.py -q
-python -m pytest tests\command\test_skill_command.py -q
-```
-
-Then try a negative case: temporarily replace the requirement with a nonexistent command, verify that availability changes, and restore it afterward.
-
-## Review questions
-
-1. Why is the full body not inserted into every system prompt by default?
-2. If the model does not read the Skill, how can you distinguish a discovery failure from a model decision?
-3. Why is a bare instruction such as “do not leak secrets” insufficient?
-4. When should this Skill be marked as always loaded? Is that appropriate here?
-
-Next: [[examples/nanobot/08-source-practice/05-build-a-read-only-tool-plugin|Build a read-only Tool plugin]]
+- [nanobot/agent/skills.py::SkillsLoader](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/skills.py#L51)
+- [nanobot/agent/loop.py::AgentLoop._build_turn](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py#L1865)

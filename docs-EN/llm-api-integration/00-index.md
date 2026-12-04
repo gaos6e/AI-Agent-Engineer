@@ -1,135 +1,139 @@
 ---
-title: "LLM API Integration Learning Path"
+title: "LLM API Integration"
 tags:
-  - ai-agent-engineer
+  - AI-Agent-Engineer
   - llm-api
   - learning-path
 aliases:
   - LLM API Integration Index
   - Large Language Model API Integration
-source_checked: 2026-07-22
-source_baseline:
-  - OpenAI Responses API Reference and openai-python 2.46.0
-  - OpenAI API Authentication and Workload Identity Federation
-  - OpenAI Codex Authentication and OpenClaw agent runtimes
-  - Anthropic Messages API and anthropic-python 0.117.0
-  - Gemini Interactions v1 and google-genai 2.12.1
-  - RFC 9110 HTTP Semantics and WHATWG Server-sent events
+difficulty: intermediate
+estimated_hours: "12-16"
 content_origin: original
 content_status: dynamic
-ai_learning_stage: 3. LLM Application Fundamentals
-ai_learning_order: 21
+source_checked: 2026-12-04
+source_baseline:
+  - OpenAI Responses API Reference and official openai-python SDK
+  - OpenAI API Authentication, Prompt Caching, and Workload Identity Federation
+  - Anthropic Messages API, Prompt Caching, and official anthropic-python SDK
+  - Google Gemini Interactions v1, Context Caching, and official google-genai SDK
+  - OpenAI-Compatible Gateways (vLLM, Ollama, LiteLLM)
+  - RFC 9110 HTTP Semantics, WHATWG Server-Sent Events, and OTel GenAI Semantic Conventions
 ai_learning_schema: 2
 ai_learning_id: llm-api
-ai_learning_domain: model-and-context
-ai_learning_catalog_order: 2100
+ai_learning_domain: llm-and-context
+ai_learning_catalog_order: 1400
 ai_learning_hard_prerequisites: []
-ai_learning_track_agent_app_order: 400
+ai_learning_track_agent_app_order: 260
 ai_learning_track_agent_app_kind: core
-ai_learning_track_rag_order: 400
+ai_learning_track_rag_order: 260
 ai_learning_track_rag_kind: core
-ai_learning_track_agent_platform_order: 400
+ai_learning_track_agent_platform_order: 260
 ai_learning_track_agent_platform_kind: core
+ai_learning_track_multimodal_realtime_order: 260
+ai_learning_track_multimodal_realtime_kind: core
 lang: en
 translation_key: LLM API集成/00-目录.md
-translation_source_hash: a07e8057bf9aaccdf02caa4064cec5952b3837fb17633b3b04496fbb26eeadfe
+translation_source_hash: 899fa4bb52934dacad82dacd44b52e6ca0d9cf6af2f15dec4bf2d454c2ba2e61
 translation_route: zh-CN/LLM-API集成/00-目录
 translation_default_route: zh-CN/LLM-API集成/00-目录
 ---
 
 # LLM API Integration
 
-> Source review date: 2026-07-22. Endpoints, SDK methods, authentication, default retries, model identifiers, event types, rate limits, storage defaults, and pricing can change. This course teaches stable integration boundaries and fixes an auditable contract baseline for three providers. Real integrations must still follow the pinned official documentation, SDK version, machine schema, and live integration tests.
+> [!abstract] Core Mental Model
+> - **Calling an LLM is not an ordinary REST request**: it is high-latency distributed I/O with streaming state machines, non-deterministic outputs, dynamic rate quotas, prompt-cache economics, and genuine cross-provider protocol divergence.
+> - **Trap vendor differences inside the adapter boundary**: application code should depend only on a stable internal contract (`operation_id`, required capabilities, bounded terminal states). Adapters translate requests to OpenAI Responses, Anthropic Messages, Gemini Interactions v1, or local vLLM/Ollama gateways—and fail closed whenever a required capability cannot be mapped faithfully.
+> - **Reliability comes from layered boundaries, not sprinkling `retry` everywhere**: connect, read, per-attempt, and business deadlines each have distinct owners, only one layer owns retries, HTTP 200 with a first token never proves completion, and real side effects stay decoupled from generation.
+> - **Separate offline contract evidence from live conformance**: offline fixtures catch parsing, interleaving, and truncation regressions in milliseconds, but they never replace pinned-SDK integration suites and live smoke tests.
 
-## Course overview
+> Source check date: 2026-12-04. Provider endpoints, SDK methods, prompt-caching billing fields, model IDs, rate limits, and retention policies evolve continuously. This course teaches durable architectural boundaries and maintains auditable contract baselines for three major APIs (OpenAI Responses, Anthropic Messages, Gemini Interactions v1) plus OpenAI-compatible gateways. Always verify production integrations against your pinned SDK versions, official documentation, and integration tests.
 
-LLM API integration brings prompts, context, and tool calls into running software. An introductory example often consists of one request, while a production system must also handle authentication, layered timeouts, a single retry budget, rate limits, structured outputs, in-stream failures, usage, logs, privacy, and provider differences. This course practices at two layers: first, a provider-neutral offline client contract teaches reliability responsibilities; then it separately parses the current Reference/SDK event projections and continuation contracts for OpenAI Responses, Anthropic Messages, and Gemini Interactions v1. Canonical events belong only to the first layer. The second layer does not force the providers' identity, terminal-state, storage, or replay semantics into a single abstraction, and it does not present offline fixtures as real SSE bytes or live conformance.
+## Why Quickstart Demos Break on Day One in Production
 
-## Place in the overall learning path
+Getting a five-line SDK quickstart running takes three minutes. Exposing it to real user traffic reliably triggers five classic production failures:
 
-This course is the engineering outlet for LLM application fundamentals. [[modern-llm-capabilities-and-model-selection/00-index|Modern LLM Capabilities and Model Selection]] provides candidate and task-level acceptance contracts; [[prompt-engineering/00-index|Prompt Engineering]] provides task and output contracts; [[context-engineering/00-index|Context Engineering]] provides evidence and state. This course owns reliable transport, parsing, observability, and error control. Tool Calling, RAG, agent frameworks, and LLMOps all depend on these foundations.
+1. **Multiplicative retry storms**: the SDK retries twice by default, your application wraps it in 3 retries, and your job queue retries 4 times—turning one throttled request into `3 × 3 × 5 = 45` upstream calls and melting your quota.
+2. **HTTP 200 false successes**: an SSE stream opens with `200 OK`, streams half an answer to the UI, and then emits an in-stream `error` or drops the socket. Code that only checks the HTTP status persists a truncated answer as truth.
+3. **Mysterious 2× bill and latency spikes**: putting a live timestamp at the start of the system prompt busts the prompt-cache prefix on every single turn, collapsing cache hit rates to zero and inflating both TTFT and input token spend.
+4. **Silent degradation behind "OpenAI-compatible" gateways**: swapping `base_url` to a local Ollama or vLLM gateway assuming identical semantics—only to discover `strict` structured schemas were quietly ignored, tool arguments drifted, or missing usage metrics got coerced into `0`.
+5. **Credential and identity mix-ups**: stuffing a personal ChatGPT/Codex OAuth token into `OPENAI_API_KEY`, or leaking long-lived static API keys into frontend bundles or CI logs.
 
-## Learning goals
+This course tackles these failures in two layers: **Layer 1** builds a provider-agnostic reliable client core (environment and secret hygiene, client/stream lifecycles, structured and streaming state machines, timeouts and retries, prompt caching, and observability). **Layer 2** dissects the real protocol contracts of OpenAI Responses, Anthropic Messages, Gemini Interactions v1, and OpenAI-compatible gateways through hands-on walkthroughs and offline contract test suites.
 
-- Build a minimal Python environment with `venv + pip` in Windows 11 / PowerShell 7, and read secrets safely.
-- Understand the responsibility boundary among HTTP, official SDKs, and application adapters.
-- Construct version-traceable messages, model configuration, and request metadata.
-- Correctly handle structured outputs, SSE streaming events, refusals, truncation, and mid-stream errors.
-- Design bounded, jittered retries for temporary failures such as timeouts, 429s, connection failures, and 5xxs; do not retry permanent errors.
-- Record request IDs, prompt versions, usage, latency, and outcome states while protecting sensitive content.
-- Use a stable `operation_id` to correlate attempts for one business operation, and separate model generation from external side effects.
-- Explicitly reject provider features that cannot be mapped equivalently through a capability check.
-- Handle Responses Items/calls, Messages blocks/tool-use, and Interactions steps/interactions separately for identity and terminal state; do not infer associations from array position.
-- Distinguish stateful handles, stateless replay, provider storage/retention, owned logs, and durable business state; do not mistake `store=false` for end-to-end non-retention.
-- Distinguish Platform API keys, workload short-lived tokens, and ChatGPT/Codex OAuth; do not conflate identically named models, authentication, actual backends, and agent runtimes.
-- Understand the respective proof boundaries of fixture contract tests, SDK integration tests, live model evaluation, and production audit.
+## Course Architecture Overview
 
-## Prerequisites
+```mermaid
+flowchart TD
+    APP["Application Layer (Stable Contract / operation_id / Authz)"] --> CAP{"Capability Gate"}
+    CAP -- "Missing required capability" --> FAIL["Fail Closed (unsupported_capability)"]
+    CAP -- "Supported" --> ADP["Provider Adapter Layer (Single Retry Owner / Timeouts / Redacted Telemetry)"]
+    ADP --> OAI["OpenAI Responses API (Items / call_id / prompt_cache_key)"]
+    ADP --> ANT["Anthropic Messages API (Blocks / tool_use_id / cache_control)"]
+    ADP --> GEM["Gemini Interactions v1 (Steps / event_id / CachedContent)"]
+    ADP --> GW["OpenAI-Compatible Gateway (vLLM / Ollama / LiteLLM)"]
+    OAI --> SM["Bounded SSE State Machine (Release Only on Provider Terminal)"]
+    ANT --> SM
+    GEM --> SM
+    GW --> SM
+    SM --> OBS["Usage + Cache Hit Rate + OTel Trace"]
+    SM --> LEDGER["Host Validation / Authz / Execution Ledger"]
+```
 
-- Basic Python functions, classes, exceptions, and JSON.
-- Basic HTTP request/response, status-code, and environment-variable concepts.
-- Prompt and context engineering are helpful prerequisites, but can be filled in while learning.
+## Where This Course Fits in the Roadmap
 
-## Recommended order
+This course sits in the **Models, Prompting, Context & Memory** domain of the [[all-of-ai|Full Learning Roadmap]] and serves as the engineering transport layer for the entire agent stack. It has no course-level hard prerequisites, though basic Python and HTTP fluency help:
 
-1. [[llm-api-integration/01-environment-dependencies-and-secret-management|Environment, Dependencies, and Secret Management]]: build a reproducible local environment without exposing secrets.
-2. [[llm-api-integration/02-http-sdks-and-request-lifecycle|HTTP, SDKs, and the Request Lifecycle]]: understand the layers a call actually passes through.
-3. [[llm-api-integration/03-messages-configuration-and-version-awareness|Messages, Configuration, and Version Awareness]]: design a provider-neutral request contract.
-4. [[llm-api-integration/04-structured-output-and-streaming-responses|Structured Output and Streaming Responses]]: parse complete and incremental results correctly.
-5. [[llm-api-integration/05-timeouts-errors-rate-limiting-and-retries|Timeouts, Errors, Rate Limits, and Retries]]: apply controlled retries only to recoverable errors.
-6. [[llm-api-integration/06-usage-observability-and-provider-adapters|Usage, Observability, and Provider Adapters]]: make requests traceable, comparable, and replaceable.
-7. [[llm-api-integration/07-project-reliable-client-and-self-tests|Reliable Client Project and Self-Tests]]: run unit tests with a mock transport.
-8. [[llm-api-integration/08-project-provider-contract-tests|Provider Contract Tests]]: parse the current streaming tool-call contracts of three providers and construct correct continuations.
-9. [[llm-api-integration/09-common-openai-responses-api-patterns|Common OpenAI Responses API Patterns]]: move from a minimal request to multi-turn state, streaming, structured output, tools, retrieval, and image input.
-10. [[llm-api-integration/10-openai-platform-api-keys-and-codex-oauth-authentication-routing-and-runtime|OpenAI Platform API Keys and Codex OAuth: Authentication, Routing, and Runtime]]: distinguish Platform, WIF, and Codex OAuth, and understand OpenClaw authentication, model routing, and runtime selection.
+- **Upstream inputs**: [[modern-llms-and-reasoning/00-index|Modern LLMs, Reasoning Models, and Selection]] defines candidate models and hard gates; [[prompt-engineering/00-index|Prompt Engineering]] defines task and output contracts; [[context-engineering/00-index|Context Engineering]] governs context budgets and KV-cache prefix stability.
+- **Downstream consumers**: [[tool-calling/00-index|Tool Calling and ACI Tool Design]], [[agent-core/00-index|Agent Core Runtime]], [[rag/00-index|Reranking, Agentic RAG, and GraphRAG]], and [[multimodal-and-realtime-agents/00-index|Multimodal and Real-Time Voice Agents]] all run on top of this integration layer.
+- **Operations and governance**: [[observability-and-monitoring/00-index|Observability, OTel GenAI Tracing, and Monitoring]] and [[llmops/00-index|LLMOps, Release Governance, and FinOps]] consume the usage and trace telemetry emitted here; [[inference-and-local-deployment/00-index|Inference Engines, Constrained Decoding, and Local Deployment]] dives deep into self-hosted vLLM/SGLang serving; [[ai-safety/00-index|Agent Security, Red-Teaming, and Defense in Depth]] and [[privacy-and-governance/00-index|Privacy Engineering, Compliance, and AI Governance]] govern data residency, ZDR, and redacted logging.
 
-## Hands-on projects
+## Syllabus and Learning Roadmap
 
-First complete the [[llm-api-integration/07-project-reliable-client-and-self-tests|reliable client project]]: [[llm-api-integration/examples/reliable_client.py|reliable_client.py]] defines strict request/response contracts, error classification, `Retry-After`, exponential backoff, jitter, dual attempt/deadline limits, and a canonical streaming state machine with event/text resource boundaries. Twenty-two offline tests validate success and failure paths.
+| No. | Lesson | Core Engineering Problem Solved | Difficulty | Est. Time |
+| ---: | --- | --- | --- | ---: |
+| 01 | [[llm-api-integration/01-environment-dependencies-and-secret-management\|Environment, Dependencies, and Secret Management]] | Cross-platform isolated environments, pinned SDKs, WIF short-lived credentials, and client lifecycles | Beginner | 25 min |
+| 02 | [[llm-api-integration/02-http-sdks-and-request-lifecycle\|HTTP, SDKs, and the Request Lifecycle]] | Seven-stage failure diagnosis, eliminating multiplicative retries, and SDK vs. gateway tradeoffs | Intermediate | 30 min |
+| 03 | [[llm-api-integration/03-messages-configuration-and-version-awareness\|Messages, Configuration, and Version Awareness]] | Provider-agnostic contracts, stateful handles vs. stateless replay, and prompt-cache prefix layout | Intermediate | 30 min |
+| 04 | [[llm-api-integration/04-structured-output-and-streaming-responses\|Structured Output and Streaming Responses]] | Strict schema validation, bounded SSE state machines, refusals, truncation, and in-stream errors | Intermediate | 35 min |
+| 05 | [[llm-api-integration/05-timeouts-errors-rate-limiting-and-retries\|Timeouts, Errors, Rate Limiting, and Retries]] | Separating throttle 429 from quota-exhausted 429, `Retry-After`, jittered backoff, and idempotency | Intermediate | 30 min |
+| 06 | [[llm-api-integration/06-usage-observability-and-provider-adapters\|Usage, Observability, and Provider Adapters]] | Prompt-caching usage/headers, OTel GenAI tracing, vLLM/Ollama adapters, and retention governance | Intermediate | 35 min |
+| 07 | [[llm-api-integration/07-project-reliable-client-and-self-tests\|Project: Reliable Client Core and Self-Tests]] | Run and dissect the zero-dependency reliable client core and its 22 offline regression tests | Intermediate | 40 min |
+| 08 | [[llm-api-integration/08-project-provider-contract-tests\|Project: Three-Provider Contract Tests]] | Parse three streaming tool-call protocols and five continuation builders independently (99 tests) | Advanced | 55 min |
+| 09 | [[llm-api-integration/09-common-openai-responses-api-patterns\|Common OpenAI Responses API Patterns]] | End-to-end patterns from minimal text to streaming, structured outputs, tools, caching, and local endpoints | Intermediate | 45 min |
+| 10 | [[llm-api-integration/10-openai-platform-api-keys-and-codex-oauth-authentication-routing-and-runtime\|OpenAI Platform API Keys and Codex OAuth: Authentication, Routing, and Runtime]] | Distinguish Platform keys, WIF, and Codex OAuth while separating backend routing from agent runtimes | Intermediate | 30 min |
 
-Then complete the [[llm-api-integration/08-project-provider-contract-tests|provider contract tests]]: a standard-library implementation separately consumes OpenAI/Gemini typed SSE projections and an Anthropic wire-SSE envelope projection, and releases calls only after a provider terminal state. Five constructors validate stateful/stateless continuation, **caller-validated canonical history**, caller controls, complete result sets, and prior/current storage boundaries. The constructors perform bounded JSON, identity, and required-field checks, but do not turn arbitrary caller history into a provider-authenticated session. Ninety-nine tests cover event drift, interleaving, truncation, errors, replay, official-source host/path attacks, Anthropic fallback-beta fail-closed behavior, and resource limits. The two layers total 121 tests, but still do not replace real SDK/API integration tests.
+## Offline Companion Reference Implementations
 
-## Mastery standard
+This course ships two pure-Python standard-library reference implementations requiring zero secrets and zero network calls, backed by **121 unit tests** verified under both standard mode and `-O` optimized mode:
 
-- Explain why an SDK's default retry plus a second wrapping retry can multiply attempts.
-- Set boundaries for connection, first byte, whole request, and business deadline rather than waiting indefinitely.
-- Distinguish parseable JSON, schema compliance, semantic correctness, and an authorized action.
-- Continue handling error events and incomplete termination after streaming HTTP has returned a success status.
-- Isolate provider differences behind a stable application interface without pretending that all parameter semantics are identical.
-- Locate the configuration and failure reason for a request without recording raw sensitive content.
-- Run the 22 reliable-client tests and 99 provider-contract tests, and demonstrate that unknown exceptions, permanent errors, in-stream failures, error association, resource-limit violations, and missing terminal events are never misclassified as success.
-- Explain why SDK automatic retries, provider call IDs, business idempotency keys, and exactly-once are different mechanisms.
+| Layer | File Link | Scope & Verification |
+| --- | --- | --- |
+| Layer 1: Reliable Client Core | [[llm-api-integration/examples/reliable_client.py\|reliable_client.py]] | Strict request/response contracts, error taxonomy, `Retry-After`, jittered backoff, attempt/deadline budgets, and bounded canonical stream state machine |
+| Layer 1 Tests | [[llm-api-integration/examples/test_reliable_client.py\|test_reliable_client.py]] | 22 unit tests covering validation, retry exhaustion, deadlines, unknown errors, stream aborts, and resource caps |
+| Layer 2: Provider Contracts | [[llm-api-integration/examples/provider_contracts/provider_contracts.py\|provider_contracts.py]] | Independent state machines for OpenAI Responses, Anthropic Messages, and Gemini Interactions v1 plus five continuation builders |
+| Layer 2 Tests | [[llm-api-integration/examples/provider_contracts/test_provider_contracts.py\|test_provider_contracts.py]] | 99 positive and negative tests covering interleaving, schema drift, truncation, replays, URL hygiene, and bounds enforcement |
+| OpenAI Fixture | [[llm-api-integration/examples/provider_contracts/fixtures/openai_responses_tool_stream.json\|openai_responses_tool_stream.json]] | Responses API `sequence_number`, argument deltas, item lifecycle, and terminal output |
+| Anthropic Fixture | [[llm-api-integration/examples/provider_contracts/fixtures/anthropic_messages_tool_stream.json\|anthropic_messages_tool_stream.json]] | Messages API named SSE envelopes, `ping`, `input_json_delta`, and `message_stop` |
+| Gemini Fixture | [[llm-api-integration/examples/provider_contracts/fixtures/gemini_interactions_tool_stream.json\|gemini_interactions_tool_stream.json]] | Interactions GA v1 `event_id`, argument deltas, optional `status_update`, and `requires_action` |
 
-## Relationship to other knowledge bases
+## What You Will Be Able to Ship
 
-- [[modern-llm-capabilities-and-model-selection/00-index|Modern LLM Capabilities and Model Selection]] defines candidate hard gates, multi-trial evaluation, and Pareto decisions; this course provides replaceable, observable adapters and real probe evidence for each candidate.
-- Template versions and schemas from [[prompt-engineering/00-index|Prompt Engineering]] should enter request metadata.
-- Budgets, sources, and state from [[context-engineering/00-index|Context Engineering]] should be validated before sending.
-- [[tool-calling-function-calling/00-index|Tool Calling (including Function Calling)]] must keep incomplete streams and retries separate from real side effects.
-- LLMOps manages cross-environment releases and costs, while monitoring manages production alerts; [[ai-safety/00-index|AI Safety]], [[privacy-computing/00-index|Privacy-Preserving Computation]], and [[ai-governance/00-index|AI Governance]] constrain logging, data residency, permissions, and audit.
+1. Set up reproducible, leak-free Python environments on macOS/Linux and Windows, choosing appropriately between API keys, short-lived WIF tokens, and controlled proxy gateways.
+2. Design layered timeouts and a single retry budget for any LLM call, distinguishing transient throttle 429s from quota exhaustion and eliminating multiplicative retry storms.
+3. Build bounded SSE stream state machines and strict structured-output pipelines that keep `completed`, `refused`, `truncated`, and in-stream errors cleanly separated—never executing half-streamed tool arguments.
+4. Parse prompt-caching usage fields and rate-limit headers across OpenAI, Anthropic, Gemini, and local vLLM/Ollama endpoints to compute real cache hit rates alongside redacted OTel traces.
+5. Run and extend all 121 offline contract tests to catch protocol drift, broken continuations, and silent capability degradation before shipping live traffic.
 
-## Primary references
+## Verified References
 
-- [OpenAI: API errors](https://developers.openai.com/api/docs/guides/error-codes) (accessed 2026-07-21)
-- [OpenAI: Rate limits](https://developers.openai.com/api/docs/guides/rate-limits) (accessed 2026-07-21)
-- [OpenAI: Streaming API responses](https://developers.openai.com/api/docs/guides/streaming-responses) (accessed 2026-07-21)
-- [OpenAI: Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) (accessed 2026-07-21)
-- [OpenAI: Conversation state](https://developers.openai.com/api/docs/guides/conversation-state) (accessed 2026-07-21)
-- [OpenAI: official Python SDK](https://github.com/openai/openai-python) (accessed 2026-07-21)
-- [OpenAI: Function calling](https://developers.openai.com/api/docs/guides/function-calling) (accessed 2026-07-21)
-- [OpenAI: Responses streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events) (accessed 2026-07-21; event fields cross-checked against the current API Reference and SDK types)
-- [Anthropic: API errors](https://platform.claude.com/docs/en/api/errors) (accessed 2026-07-21)
-- [Anthropic: Rate limits](https://platform.claude.com/docs/en/api/rate-limits) (accessed 2026-07-21)
-- [Anthropic: Streaming Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) (accessed 2026-07-21)
-- [Anthropic: Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) (accessed 2026-07-21)
-- [Anthropic: Fine-grained tool streaming](https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming) (accessed 2026-07-21)
-- [Anthropic: Mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) (accessed 2026-07-21)
-- [Anthropic: Refusals and fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback) (accessed 2026-07-21)
-- [Anthropic: API and data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) (accessed 2026-07-21)
-- [Google: Troubleshooting guide](https://ai.google.dev/gemini-api/docs/troubleshooting) (accessed 2026-07-21)
-- [Google: Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) (accessed 2026-07-21)
-- [Google: Gemini Interactions overview](https://ai.google.dev/gemini-api/docs/interactions-overview) (accessed 2026-07-21)
-- [Google: Interactions API v1 reference](https://ai.google.dev/api/interactions-api-v1) (accessed 2026-07-21)
-- [Google: Gemini function calling](https://ai.google.dev/gemini-api/docs/function-calling) (accessed 2026-07-21)
-- [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110)
-- [WHATWG: Server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+- [OpenAI: Responses API Reference](https://developers.openai.com/api/docs/api-reference/responses)
+- [OpenAI: Prompt Caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+- [OpenAI: Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) & [Streaming API responses](https://developers.openai.com/api/docs/guides/streaming-responses)
+- [OpenAI: API errors](https://developers.openai.com/api/docs/guides/error-codes) & [Rate limits](https://developers.openai.com/api/docs/guides/rate-limits)
+- [Anthropic: Messages API Reference](https://platform.claude.com/docs/en/api/messages) & [Prompt Caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+- [Anthropic: Streaming Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) & [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls)
+- [Google: Gemini Interactions overview](https://ai.google.dev/gemini-api/docs/interactions-overview) & [Interactions API v1 reference](https://ai.google.dev/api/interactions-api-v1)
+- [Google: Gemini Context Caching](https://ai.google.dev/gemini-api/docs/caching) & [Google Gen AI SDK for Python](https://github.com/googleapis/python-genai)
+- [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110) & [WHATWG: Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+- [OpenTelemetry: GenAI Semantic Conventions](https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/)

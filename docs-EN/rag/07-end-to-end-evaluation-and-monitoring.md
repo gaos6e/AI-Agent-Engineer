@@ -7,17 +7,24 @@ tags:
 aliases:
   - RAG Evaluation and Monitoring
   - RAG Evaluation
-source_checked: 2026-07-22
+difficulty: advanced
+estimated_minutes: 35
+source_checked: 2026-12-04
 content_origin: original
 content_status: validated
 lang: en
 translation_key: RAG/07-端到端评测与监控.md
-translation_source_hash: 71b9aaf0e68e5037248f9b312a7098c5d459fc4f14d8db7d5e7c5dbbebf56339
+translation_source_hash: d27916453b417cb1e1a966edc3ed66979183713c695694d4b18c5112fce1d270
 translation_route: zh-CN/RAG/07-端到端评测与监控
 translation_default_route: zh-CN/RAG/07-端到端评测与监控
 ---
 
 # End-to-End Evaluation and Monitoring
+
+> [!abstract] Core Mental Model
+> - **One end-to-end accuracy number hides root causes—track all eight layers**: ingestion freshness, routing accuracy, zero ACL leakage, Recall@k, context coverage, answer quality, claim citation support, and P95 latency/cost must be measured independently.
+> - **Never delegate deterministic invariants to an LLM judge**: enforce ACL boundaries, citation ID existence, version matching, and forbidden-substring checks with deterministic assertions. Pin model, rubric, and human-alignment sets whenever using RAGAS/ARES-style automated judges.
+> - **Bind every eval artifact to its live knowledge snapshot**: a valid release report records `source snapshot`, `tombstone`, `authorization_revision`, and `index_generation`, and tests no-answer, conflict, revocation, and dependency-fallback slices explicitly.
 
 ## Learning objectives
 
@@ -178,7 +185,7 @@ An evaluator must not only print “pass” in a terminal. At minimum, output an
 
 ```mermaid
 flowchart LR
-    A["source snapshot + tombstone/auth + index manifest<br/>and versioned query cases"] --> B["RAG execution: public response + protected audit trace"]
+    A["source snapshot + tombstone/auth + index manifest (versioned query cases)"] --> B["RAG execution: public response + protected audit trace"]
     B --> C["layered evaluation artifact + SHA-256"]
     C --> D["LLMOps manifest: bind release and artifact"]
     D --> E["Canary candidate/control observation in the same window"]
@@ -240,12 +247,35 @@ For each, write route, qrels/facts, forbidden sources, expected status, and answ
 
 ## Self-check
 
-1. Why can improved candidate recall fail to improve answers?
-2. Should authorization filtering use an LLM judge or deterministic tests? Why?
-3. Which two errors matter simultaneously for no-answer questions?
-4. Why do automated judges need a human-alignment set?
-5. Why must release gates include fallback, p99, and cost?
-6. Why is “0 leaks observed this period” still insufficient proof of correct access control?
+1. **Why can improved candidate recall fail to improve answers?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Even after the gold chunk enters Stage-1 candidates, it can still be lost downstream: the reranker may demote it behind hard negatives, context selection may trim it due to token budgets or `document_cap`, or the generator may overlook it in the middle of a long context. Always pair recall metrics with context coverage and claim-support metrics.
+   </details>
+
+2. **Should authorization filtering use an LLM judge or deterministic tests? Why?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Always use **deterministic tests**. Authorization isolation is a binary security invariant where stochastic judge drift or prompt sensitivity is unacceptable. Paired cross-tenant, cross-role, and revocation test cases checked against `forbidden_document_ids` and `forbidden_output_substrings` give repeatable, zero-ambiguity verification.
+   </details>
+
+3. **Which two errors matter simultaneously for no-answer questions?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Track both **hallucinated answer rate** (fabricating answers when evidence is absent) and **false abstention rate** (refusing legitimate answerable queries). Tracking only hallucination rewards a trivial system that refuses everything; balancing both calibrates abstention thresholds safely.
+   </details>
+
+4. **Why do automated judges need a human-alignment set?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   LLM judges exhibit length bias, position bias, self-preference, and blind spots around subtle numbers or negations. Measuring agreement (e.g., Cohen's kappa or F1) against a frozen human-labeled calibration set verifies that automated trend lines track real quality and catches scoring drift when judge models change.
+   </details>
+
+5. **Why must release gates include fallback, p99, and cost?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   A +2% offline accuracy gain (for example from multi-query fan-out plus heavy reranking) that triples unit cost, pushes P99 latency from 1.8 s to 6 s, or crashes when the reranker times out degrades the production system overall. Release gates must hold quality, security, tail latency, fallback resilience, and unit economics together.
+   </details>
+
+6. **Why is “0 leaks observed this period” still insufficient proof of correct access control?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Zero observed leaks without denominator and negative-coverage reporting may simply mean the suite lacked cross-tenant, post-revocation, cache-hit, or tombstone adversarial cases. Trustworthy security gates report negative-test counts, active `authorization_revision`, and mark uncovered slices honestly as `unknown`.
+   </details>
 
 ## Summary and next step
 

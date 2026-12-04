@@ -9,206 +9,49 @@ lang: zh-CN
 translation_key: examples/nanobot/06-工程与安全/01-asyncio并发、取消与资源清理.md
 translation_route: en/examples/nanobot/06-engineering-and-security/01-asyncio-concurrency-cancellation-and-cleanup
 translation_default_route: zh-CN/examples/nanobot/06-工程与安全/01-asyncio并发、取消与资源清理
+
+
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
 ---
 
-# asyncio 并发、取消与资源清理
+# 并发、取消与清理：找到任务所有者
 
-## 对应源码
+入门只学了 await 和 Task，现在把它们放回真实 Loop。先运行 cancel，说明 Task 被取消后 Provider 的 finally 仍完成。
 
-| 主题 | 源码 |
-|---|---|
-| 总队列消费和任务创建 | `nanobot/agent/loop.py::AgentLoop.run`、`_dispatch` |
-| Session 串行与任务取消 | `nanobot/agent/loop.py::_cancel_active_tasks` |
-| Tool 批次并发 | `nanobot/agent/runner.py::_partition_tool_batches`、`_execute_tools` |
-| 外部进程和 Shell | `nanobot/agent/tools/shell.py::ExecTool` |
-| MCP 资源清理 | `nanobot/agent/loop.py::close_mcp` |
-| Gateway 关闭 | `nanobot/cli/commands.py::_run_gateway` |
+## 四层并发不要混为一谈
 
-## 学习目标
+| 层 | 当前控制 | 保护什么 |
+| --- | --- | --- |
+| 总线消息分派 | 每条新会话创建 Task | 其他会话和优先命令的响应能力 |
+| 同 Session | 共享 Lock；活跃会话有 pending 注入 | 历史顺序和本轮输入一致性 |
+| `_dispatch` 全局入口 | 正数 NANOBOT_MAX_CONCURRENT_REQUESTS 对应 gate | 同时进入的总线 Turn 数量 |
+| 工具/Subagent | 安全工具批次 / 独立 Semaphore | 不同资源与副作用边界 |
 
-读完后，你应当能够：
+全局并发变量未设或非正时 `_dispatch` 不限总数。`process_direct` 共享 Session lock，但不走 `_dispatch` 的 gate；API/SDK 还可能有自己的控制。不能把某一层的限制概括成全系统统一限制。
 
-- 解释“同一 Session 串行、不同 Session 并行”的实现；
-- 说明同一 Turn 内多个 Tool Call 何时可以并行；
-- 跟踪 `/stop` 到 `Task.cancel()` 和 checkpoint 恢复；
-- 找出 Gateway 正常关闭时的清理顺序。
+活跃 Session 的新消息可进入 pending Queue，Runner 在指定边界注入；这不同于两个主 Turn 同时写一份历史。锁字典使用可回收引用避免 idle Session 永久占用；不要绕过同一 key 的锁自行调用私有阶段。
 
-## 前置知识
+## 停止是协议，而非一个布尔值
 
-- 知道协程只有在 `await` 等让出控制权时才会切换；
-- 知道 `asyncio.Lock` 保护临界区，`Semaphore` 限制并发数；
-- 知道取消会在被取消的协程中抛出 `asyncio.CancelledError`，因此清理后通常还要继续抛出。
+优先 `/stop` 必须能在主请求等待时进入，所以 Loop 分派 Task 后继续收消息。取消目标 Task 时，调用者还要 await/gather 等待清理。Runner 对 CancelledError 重新抛出；普通 except Exception 不应把它改成“成功回复”。工具网络、子进程和异步 transport 的关闭需要各自所有者处理。
 
-## 1. 先区分四种并发
+AgentLoop 的 aclose 处理活动/后台任务、Subagent 和执行资源；Gateway/SDK/API 的组装层还要关闭自有 MCP、服务与客户端。`stop()` 改运行标志，不等于所有资源已经关闭。进程被强制结束时 Python finally 不保证执行。
 
-nanobot 中至少有四个不同层面的并发：
+**实践：**读 `test_loop_concurrency.py` 的两个 key 与同 key 断言，画出重叠/不重叠区；在 cancel 实验中取消前后各设断点，核对 entered、cleaned、task.cancelled。增加共享列表修改后，用锁保护跨 await 的读改写区，解释锁保护的数据而非“整个异步世界”。
 
-| 层面 | 是否并行 | 控制位置 |
-|---|---|---|
-| 不同 Session 的 Turn | 可以 | `AgentLoop.run()` 与 `_dispatch()` |
-| 同一 Session 的多个 Turn | 串行；新消息还可能作为 mid-turn injection | `_session_locks`、`_pending_queues` |
-| 同一次模型响应中的多个 Tool Call | 仅安全工具可组成并发批次 | `AgentRunner._partition_tool_batches()` |
-| Gateway 的 Agent、Channel、WebUI、健康检查 | 并发运行 | `nanobot/cli/commands.py::_run_gateway()` 内的 tasks |
+**完成依据：**能指出谁保留 Task 引用、谁取消、谁等待、谁清资源；理解并发不等于线程，也不等于安全并行。
 
-把这四层混成一句“nanobot 是异步的”，会让调试几乎失去方向。
+## 源码核对
 
-## 2. 从总队列到每个 Session
+以下链接固定到 v0.3.5 的 commit；测试链接是进一步验证入口，是否实际运行见版本记录。
 
-`AgentLoop.run()` 持续从 `MessageBus.consume_inbound()` 取消息。普通消息会创建一个 `_dispatch(msg)` task，因此主循环还能继续接收 `/stop` 或其他会话的新消息。
-
-```mermaid
-sequenceDiagram
-    participant Bus as MessageBus
-    participant AL as AgentLoop.run
-    participant A as Session A Task
-    participant B as Session B Task
-
-    Bus->>AL: A 的消息
-    AL->>A: create_task(_dispatch)
-    Bus->>AL: B 的消息
-    AL->>B: create_task(_dispatch)
-    Note over A,B: 两个 Session 可并行推进
-```
-
-`_dispatch()` 随后取得两个限制器：
-
-1. `_session_locks[session_key]`：保证同一 Session 只有一个 owner；
-2. `_concurrency_gate`：限制整个 AgentLoop 同时处理的请求数。
-
-全局并发上限来自环境变量 `NANOBOT_MAX_CONCURRENT_REQUESTS`，源码默认值是 `3`；设置为 `0` 或负数时不创建 `Semaphore`，即不做这层限制。
-
-> [!important] 两个限制器解决不同问题
-> Session lock 保护会话顺序与状态；全局 semaphore 保护 Provider、CPU、内存和下游工具不被无限并发压垮。
-
-## 3. 同一 Session 的后续消息
-
-当 Session 正在运行时，`AgentLoop` 会公布一个最大长度为 20 的 `_pending_queues[session_key]`。后续普通消息优先进入该队列，供 `AgentRunner` 在迭代边界注入，而不是启动一个竞争 Turn。
-
-特殊情况：
-
-- priority command 会内联处理；
-- 可分派命令不会作为自然语言注入；
-- 队列满时，源码回退为排队等待 Session lock 的新 task；
-- Turn 结束后，尚未消费的消息会重新发布到 inbound bus，避免静默丢失。
-
-这说明 `_pending_queues` 不是普通消息积压队列，而是“正在运行 Turn 的可注入邮箱”。
-
-## 4. Tool Call 并发不是默认全开
-
-主循环创建 `AgentRunSpec` 时启用 `concurrent_tools=True`，但 `AgentRunner` 不会无条件 `gather()` 所有工具。
-
-`_partition_tool_batches()` 检查每个 Tool 的 `concurrency_safe`：
-
-- 可安全并发的相邻调用可以进入同一批次，由 `asyncio.gather()` 执行；
-- 非并发安全的 Tool 单独形成批次；
-- 各批次仍按顺序运行。
-
-`Tool.concurrency_safe` 的基类默认值位于：
-
-- `nanobot/agent/tools/base.py::Tool.concurrency_safe`
-
-一个典型理由是：读操作可能并行安全，而会修改共享文件、进程或会话状态的操作通常需要串行。新增 Tool 时不能因为它是 `async def` 就宣称并发安全。
-
-## 5. `/stop` 如何变成取消
-
-控制命令最终调用 `AgentLoop._cancel_active_tasks(key)`，从 `_active_tasks` 取出该 Session 尚未完成的 task 并调用 `cancel()`。
-
-取消随后沿调用栈传播：
-
-```mermaid
-flowchart TD
-    A["/stop"] --> B["_cancel_active_tasks"]
-    B --> C["Task.cancel()"]
-    C --> D["AgentRunner / Tool / Provider 收到 CancelledError"]
-    D --> E["ExecTool 杀死并回收子进程"]
-    D --> F["AgentLoop 尝试恢复 runtime checkpoint"]
-    E --> G["重新抛出 CancelledError"]
-    F --> G
-```
-
-关键实现：
-
-- `AgentLoop._cancel_active_tasks()`
-- `AgentLoop._dispatch()` 的 `except asyncio.CancelledError`
-- `AgentRunner.run()` 与 `_run_tool()` 的取消分支
-- `ExecTool.execute()` 与 `_kill_process()`
-
-`ExecTool` 在超时或取消时都会终止 subprocess，并等待进程退出，避免遗留僵尸进程。取消分支完成清理后再次 `raise`，让上层知道这次 Turn 并未正常结束。
-
-## 6. 为什么取消后还能看到部分过程
-
-工具循环期间，Runner 会把 checkpoint 写入 Session metadata。`AgentLoop._dispatch()` 捕获取消后，调用 `_restore_runtime_checkpoint()`，尝试把已经形成的 assistant/tool 消息恢复到 Session 历史，再保存 Session。
-
-因此，取消的语义不是“回滚整个 Turn”，而更接近：
-
-> 停止后续执行，同时尽力保留已经发生且有教学价值的中间结果。
-
-这也是 Agent 系统与数据库事务的重要区别。真实世界的工具副作用通常无法自动撤销。
-
-## 7. Gateway 正常关闭
-
-Gateway 启动时并发运行 AgentLoop、ChannelManager，以及按配置启用的 WebUI/健康服务。收到关闭信号后，`nanobot/cli/commands.py` 的 `finally` 路径会执行清理，核心顺序包括：
-
-1. 取消仍运行的 runtime tasks；
-2. `gather(..., return_exceptions=True)` 等待它们收尾；
-3. 停止 Channel；
-4. 关闭 MCP 连接和后台任务；
-5. `SessionManager.flush_all()` 以 `fsync=True` 重写缓存中的 Session；
-6. 恢复信号处理器。
-
-`AgentLoop.close_mcp()` 特别说明：stdio MCP transport 使用 AnyIO cancel scope，应该在打开它的 task 中关闭。
-
-## 8. 调试方法
-
-### 观察跨 Session 并发
-
-用两个不同 Session 同时发送一个会等待数秒的请求，给以下位置打断点：
-
-- `AgentLoop.run()` 创建 task 的位置；
-- `AgentLoop._dispatch()` 的 `async with lock, gate`；
-- `AgentRunner._request_model()`。
-
-记录每个 task 的 `session_key` 和进入时间。预期：不同 key 可以重叠，同一 key 不会同时拥有 lock。
-
-### 观察取消
-
-给一个会执行长命令的 Turn 发送 `/stop`，观察：
-
-- `_cancel_active_tasks()` 返回的取消数；
-- `ExecTool._kill_process()`；
-- `_restore_runtime_checkpoint()`；
-- Session JSONL 是否保存了取消前的 tool result。
-
-> [!caution] 不要用具有破坏性副作用的命令做取消实验
-> 取消只能停止尚未完成的进程，不能可靠撤销已经写入外部系统的数据。
-
-## 9. 源码与测试
-
-源码：
-
-- `nanobot/agent/loop.py::run`
-- `nanobot/agent/loop.py::_dispatch`
-- `nanobot/agent/loop.py::_cancel_active_tasks`
-- `nanobot/agent/loop.py::close_mcp`
-- `nanobot/agent/runner.py::_execute_tools`
-- `nanobot/agent/runner.py::_partition_tool_batches`
-- `nanobot/agent/tools/shell.py::ExecTool`
-- `nanobot/cli/commands.py::_run_gateway`
-
-测试：
-
-- `tests/agent/test_unified_session.py`
-- `tests/agent/test_runner_injections.py`
-- `tests/agent/test_stop_preserves_context.py`
-- `tests/agent/test_runner_tool_execution.py`
-- `tests/agent/test_loop_tool_context.py`
-- `tests/session/test_session_fsync.py`
-
-## 自检
-
-1. 为什么只有 `_session_locks` 还不够？
-2. 一个 Tool 是只读操作，是否就一定能把 `concurrency_safe` 设为 `True`？
-3. 取消 Turn 为什么不能等同于回滚？
-4. `_pending_queues` 中未消费的消息为什么要重新发布？
-
-下一篇：[[examples/nanobot/06-工程与安全/02-错误、重试与数据一致性|错误、重试与数据一致性]]
+- [nanobot/agent/loop.py::AgentLoop.run](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py#L1261)
+- [nanobot/agent/loop.py::AgentLoop._dispatch](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py#L1391)
+- [nanobot/agent/loop.py::AgentLoop.process_direct](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py#L2318)
+- [nanobot/agent/loop.py::AgentLoop.aclose](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/loop.py#L1532)
+- [tests/agent/test_loop_concurrency.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/agent/test_loop_concurrency.py)
+- [tests/agent/test_session_lock_lifecycle.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/agent/test_session_lock_lifecycle.py)

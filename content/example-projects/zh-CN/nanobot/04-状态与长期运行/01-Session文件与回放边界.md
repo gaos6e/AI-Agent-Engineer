@@ -9,226 +9,43 @@ lang: zh-CN
 translation_key: examples/nanobot/04-状态与长期运行/01-Session文件与回放边界.md
 translation_route: en/examples/nanobot/04-state-and-long-running-work/01-session-files-and-replay-boundaries
 translation_default_route: zh-CN/examples/nanobot/04-状态与长期运行/01-Session文件与回放边界
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
 ---
 
-# Session 文件与回放边界
+# Session：保存的对话与模型回放不同
 
-## 对应源码
+Session 有 key、messages、metadata、时间、归档边界和可选 provider_state。`SessionManager` 管缓存和高层操作，`SessionStore` 是存储协议，默认 `JsonlSessionStore` 实现文件持久化。不要把“SessionManager”理解成唯一可用数据库。
 
-| 主题 | 源码 |
-|---|---|
-| Session 内存对象与回放 | `nanobot/session/manager.py::Session`、`Session.get_history` |
-| JSONL 加载、修复和原子保存 | `nanobot/session/manager.py::SessionManager` |
-| Session Key 规范 | `nanobot/session/keys.py` |
-| Turn 读取与保存调用点 | `nanobot/agent/loop.py::AgentLoop._state_build`、`_save_turn`、`_state_save` |
+## 新版路径与 JSONL
 
-## 学习目标
+默认存储是 **`<config-dir>/sessions/<workspace-id>/*.jsonl`**，不再是 `<workspace>/sessions/`。workspace 下 `.nanobot/workspace-id` 标识其命名空间。存储根必须位于 agent workspace 外，避免 Agent 普通文件工具直接修改自己的会话数据库；把 config 放在 workspace 内会违反这个约束。
 
-读完后，你应当能够：
+CLI 学习实例令 config 与 workspace 成为同一个 instance 目录里的兄弟项。移动、复制 workspace 或共享存储涉及命名空间认领与迁移，不能简单推断“路径相同就会话相同”。工具读取会话应走明确的会话能力，而非任意文件路径。
 
-- 读懂 Session JSONL；
-- 解释 metadata、messages 和 `last_consolidated`；
-- 说明 Session 为什么不会把磁盘内容原样全部回放；
-- 理解原子保存和损坏恢复的基本策略。
+JSONL 由元数据、消息和必要的 provider-state 记录构成。每行可独立 JSON 解码，但不代表任意行都可作为消息回放。provider state 是供应商协议的续接信息，不是用户可读的 Memory。
 
-## 前置知识
+## 为什么 get_history 不是 messages 的别名
 
-- 理解 JSONL；
-- 已阅读一次 Turn 的 SAVE 阶段；
-- 推荐补充 [[JSON/04-文件、JSON Lines与流式处理|文件、JSON Lines 与流式处理]]。
+回放从已提交摘要边界之后开始，并处理合法起始、孤立工具结果、隐藏标记、命令记录及可选 token/message 限制。摘要存在时，旧记录可以仍保留在 transcript，模型回放却从摘要检查点继续。“模型没看到”不等于“磁盘已删除”。
 
-## 1. Session 对象
+`add_message()` 追加并更新时间；它不会自动调用存储层。保存使用文件锁、临时文件与替换，特定路径还处理检查点侧文件。原子替换避免半文件可见，不代表 Session、Memory 与外部工具副作用构成一个事务。损坏修复也不保证无损，先保留副本再研究恢复。
 
-定义：
+## 实践与自检
 
-- `nanobot/session/manager.py::Session`
+session 实验创建独立 SessionManager，执行两轮并新建 manager 重载。核对 stored_roles、jsonl_files 与 second_request。脚本结束会删除临时数据；若要研究文件格式，在复制版脚本的临时目录上下文结束前设断点，查看 `sessions.sessions_dir`，不要修改真实会话。
 
-核心字段：
+再构造一组 assistant tool_calls + tool result，研究 get_history 的合法后缀；用页末 history 与 store 测试核验。**完成依据：**解释存储协议/缓存/回放的分工，指出 system 为什么不作为新增用户历史保存，区分摘要替代与物理删除。主线可继续[[Knowledge/AI Agent Engineer/content/example-projects/zh-CN/nanobot/07-扩展开发/01-新增Tool|Tool 扩展]]。
 
-| 字段 | 含义 |
-|---|---|
-| `key` | Session 唯一标识 |
-| `messages` | 已持久化消息 |
-| `created_at` | 创建时间 |
-| `updated_at` | 最近更新时间 |
-| `metadata` | Goal、checkpoint、UI 等 Session 级状态 |
-| `last_consolidated` | 已归档到 Memory history 的消息边界 |
+## 源码核对
 
-`last_consolidated` 如果损坏或越界，会在 `__post_init__` 中重置，避免错误 offset 隐藏全部历史。
+以下链接固定到 v0.3.5 的 commit；测试链接是进一步验证入口，是否实际运行见版本记录。
 
-## 2. 文件位置
-
-默认位于：
-
-```text
-<workspace>/sessions/*.jsonl
-```
-
-`SessionManager.safe_key()` 将 Session key 转换为安全文件名。文件名不是理解归属的唯一依据，metadata 记录中仍保存原 key。
-
-## 3. JSONL 结构
-
-保存时第一行是 metadata record，后面每行是一条消息。示意：
-
-```jsonl
-{"_type":"metadata","key":"cli:direct","created_at":"...","updated_at":"...","metadata":{},"last_consolidated":0}
-{"role":"user","content":"你好","timestamp":"..."}
-{"role":"assistant","content":"你好！","timestamp":"..."}
-```
-
-实际字段以当前 `SessionManager.save()` 为准。
-
-这种格式的优点：
-
-- 可逐行读取；
-- 损坏时可尝试保留合法行；
-- 列表页只读 metadata 和少量 preview；
-- 不必一次解析一个巨大 JSON 数组。
-
-## 4. `add_message()` 只负责追加
-
-`Session.add_message()`：
-
-- 添加 role；
-- 添加 content；
-- 添加 timestamp；
-- 合并附加 kwargs；
-- 更新 `updated_at`。
-
-它不负责：
-
-- schema 完整性；
-- Tool Call 边界；
-- 上下文预算；
-- 磁盘写入。
-
-合法化和保存由上层负责。
-
-## 5. `get_history()` 返回可回放视图
-
-Session 可能保存很多消息，但 `get_history()` 会根据：
-
-- `last_consolidated`；
-- `max_messages`；
-- `max_tokens`；
-- user/tool 边界；
-- tool call 配对；
-- command/内部消息过滤；
-- 时间戳选项；
-- media/CLI/MCP breadcrumb
-
-返回适合 ContextBuilder 的历史。
-
-```text
-Session.messages
-  → 排除已 consolidation 的前缀
-  → 截取最近消息/token
-  → 找到合法 user 起点
-  → 修复 Provider replay
-  → 可选添加 user timestamp
-  → history
-```
-
-## 6. 为什么只给 user 消息加时间
-
-`_annotate_message_time()` 只为 user turn 添加时间前缀。
-
-原因写在源码注释中：
-
-- 如果每条 assistant 历史都带 `[Message Time: ...]`；
-- 模型可能通过 in-context imitation 在自己的回复中重复该格式；
-- 这会把内部 metadata 泄露给用户。
-
-用户时间已经足够为相邻 assistant 回复提供相对时间锚点。
-
-这是一个典型的“上下文内容会反过来训练当前行为”的工程取舍。
-
-## 7. 合法后缀
-
-`retain_recent_legal_suffix()` 用于硬裁剪后保留可回放的最近片段。合法后缀不能：
-
-- 从孤立 tool result 开始；
-- 留下没有 tool result 的 assistant Tool Call；
-- 破坏 user/assistant/tool 的协议边界。
-
-因此“保留最后 N 条”不是简单切片。
-
-## 8. 原子保存
-
-`SessionManager.save()` 使用：
-
-```text
-写入 .jsonl.tmp
-  → flush
-  → 可选 fsync 文件
-  → os.replace
-  → 可选 fsync 目录
-```
-
-正常运行保存默认不一定每次 fsync；优雅关闭或明确要求 durable save 时可以启用。
-
-这保证：
-
-- 目标文件不会被普通写入过程截断；
-- replace 在同一文件系统中是原子的；
-- 临时文件写失败时清理。
-
-Windows 上目录 fsync 可能因权限而跳过。
-
-## 9. 损坏恢复
-
-SessionManager 读取时会：
-
-- 逐行解析；
-- 跳过或记录损坏；
-- 尝试恢复合法内容；
-- 在只读列表/metadata 路径中避免因为一处损坏丢失所有条目。
-
-但恢复不代表可以忽视磁盘损坏。调试时应保留原文件，不要先手工清空。
-
-## 10. Session metadata 中可能有什么
-
-常见内部状态：
-
-- `goal_state`
-- `runtime_checkpoint`
-- `pending_user_turn`
-- `_last_summary`
-- workspace scope；
-- WebUI title/显示状态；
-- continuation 计数。
-
-这些键多数是内部契约。扩展不应随意写入同名字段。
-
-## 观察任务
-
-使用隔离学习 workspace：
-
-1. 完成两轮 CLI 对话；
-2. 找到对应 Session JSONL；
-3. 对照 `Session.messages` 和文件行；
-4. 调用 `get_history(max_messages=...)` 的相关测试；
-5. 观察 user 时间戳何时添加；
-6. 不修改文件，记录 metadata 键。
-
-## 源码与测试
-
-- `nanobot/session/manager.py`
-- `nanobot/session/keys.py`
-- `tests/agent/test_session_manager_history.py`
-- `tests/agent/test_session_atomic.py`
-- `tests/agent/test_cursor_recovery.py`
-- `tests/agent/test_session_delete.py`
-- `tests/agent/test_max_messages_config.py`
-
-## 自检
-
-1. 为什么 Session JSONL 第一行单独保存 metadata？
-2. 为什么 `get_history()` 不能只是 `messages[-120:]`？
-3. 为什么 assistant 时间戳可能污染未来回复？
-4. `os.replace` 解决什么问题，fsync 又解决什么问题？
-5. `last_consolidated` 为什么必须验证边界？
-
-## 下一步
-
-阅读 [[examples/nanobot/04-状态与长期运行/02-Compaction、Memory与Dream|Compaction、Memory 与 Dream]]。
+- [nanobot/session/manager.py::Session](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L276)
+- [nanobot/session/manager.py::Session.get_history](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L344)
+- [nanobot/session/manager.py::SessionStore](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L526)
+- [nanobot/session/manager.py::JsonlSessionStore](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/session/manager.py#L548)
+- [tests/session/test_session_store.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/session/test_session_store.py)
+- [tests/agent/test_session_manager_history.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/tests/agent/test_session_manager_history.py)

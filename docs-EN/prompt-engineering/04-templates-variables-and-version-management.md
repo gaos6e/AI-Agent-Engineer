@@ -1,96 +1,208 @@
 ---
 title: "Templates, Variables, and Version Management"
 tags:
+  - AI-Agent-Engineer
   - prompt-engineering
   - prompt-template
   - versioning
 aliases:
-  - Prompt-template version management
-source_checked: 2026-07-21
+  - Prompt Template Versioning
+  - Prompt-as-Code
+difficulty: intermediate
+estimated_minutes: 50
 content_origin: original
 content_status: dynamic
-source_baseline:
-  - OpenAI Prompt engineering guide
-  - OpenAI reusable-prompt migration and deprecation guides
-  - Anthropic Prompt engineering overview
+source_checked: 2026-12-04
 lang: en
 translation_key: 提示词工程/04-模板、变量与版本管理.md
-translation_source_hash: 09f7bcde43b62729088bf973ef65592bba35fa7de2857c6ac14ab4b389c04b9b
+translation_source_hash: 493616340569407b96620b0ace62edc9277430125dda1d4f8608a605c94e461b
 translation_route: zh-CN/提示词工程/04-模板、变量与版本管理
 translation_default_route: zh-CN/提示词工程/04-模板、变量与版本管理
 ---
 
 # Templates, Variables, and Version Management
 
-## Goal of this lesson
+> [!abstract] Core Mental Model
+> - **Prompt-as-Code in Git is the only durable source of truth**: Keep prompt templates, schemas, and eval fixtures right beside application code under code review, CI tests, and atomic rollback—vendor-hosted prompt UIs come and go (major providers retired legacy hosted prompt objects in 2026).
+> - **Human version strings drift; pair them with automated SHA-256 content digests**: Logging `prompt_id + prompt_version + prompt_sha256 + schema_sha256 + model_snapshot_id` guarantees exact contract reconstruction months later.
+> - **Put static prefixes first and volatile variables last**: This both prevents template-injection bugs (never pass untrusted input through `str.format()` or executable templates) and unlocks massive KV-Cache / Prompt Caching savings!
 
-Turn strings scattered through code into engineering assets with an owner, a version, and evaluation evidence.
+## Problem and Intuition: How Editing Half a Sentence Doubled the Token Bill Overnight
 
-## Parts of a template
+A team stored production prompts inside a third-party web console. One afternoon, an operator added `"Current server time: {now_iso}"` to line 1 of the system prompt and tweaked two instructions live.
 
-Separate stable content from variables:
+Within a week, two surprise alerts fired:
+1. **Prompt Caching hit rate plunged from 82% to 0%**: Because line 1 changed every single second, the entire 4,000-token static policy and example prefix missed cache on every request—nearly quadrupling input token bills!
+2. **JSON validation errors doubled with no clean rollback**: The web UI had no Git diff tied to the backend schema or offline regression tests; meanwhile, another service rendered customer tickets via `template.format(user_input=text)` and crashed with `KeyError` the moment a customer pasted a JSON snippet containing `{"error": 500}`!
 
-- **policy:** task objective, output contract, and non-negotiable boundaries;
-- **examples:** a small set of reviewed examples;
-- **context:** retrieved evidence with its source;
-- **input:** current user data;
-- **metadata:** template version, language, and experiment group. Fields not sent to the model stay in application code.
+Treating prompts as **versioned, typed, hash-verified, cache-aware code assets** eliminates every one of these headaches.
 
-Do not pass arbitrary JSON containing braces directly to Python **str.format()**, and do not render user input by executing template expressions. Choose a simple renderer that substitutes declared variables only, and validate their length, type, and provenance.
+## Architecture and Mechanism: Prompt-as-Code Lifecycle and Cache-Friendly Ordering
 
-### Where templates belong
+```mermaid
+flowchart LR
+    subgraph GIT["Git Repository (Single Audited Source of Truth)"]
+        TPL["Prompt Template (Immutable prefix + declared slots)"]
+        SCH["Output Schema (response.schema.json)"]
+        EVAL["Frozen Regression Suite (cases.json)"]
+    end
+    GIT -->|"Compute SHA-256 at load/build"| MAN["Version Fingerprint (prompt_version + sha256 + schema_sha256)"]
+    MAN --> CI["CI Offline Regression Gate (Single-variable check)"]
+    CI -->|"Passed"| REL["Canary Rollout & Live Trace Logging"]
+    REL -->|"Regression spotted"| RB["One-Click Atomic Rollback via Git Tag / Release Bundle"]
+```
 
-A robust default is to keep prompt bodies, schemas, and cases next to application code as reviewed assets: put them under version control, send them through code review, and make them rollback-able with the application version. If a provider-hosted feature still exists, treat it only as a dynamic release or runtime mechanism. Tested repository assets and their release mapping remain the auditable source of truth.
+### 1. Five Logical Template Sections Ordered from Most Static to Most Volatile
 
-This is changing functionality, so old tutorials are not enough. According to OpenAI prompt-engineering, migration, and deprecation pages checked on **2026-07-21**, reusable prompt objects were announced as deprecated on **2026-06-03**, and **v1/prompts** and related objects are scheduled to stop service on **2026-11-30**. The stated migration direction is to move prompt content into application code and manage it with typed parameters, repository review, tests, and release processes. This timeline describes OpenAI's current announcement only; it does not apply to other providers and may change in the future.
+Ordering sections top-to-bottom by **ascending volatility** maximizes provider Prompt Caching / KV-Cache hits automatically:
 
-## A version is not a filename ending in v2
+| Order | Section | Volatility | Cache Stability | Message Channel |
+| --- | --- | --- | --- | --- |
+| **1 (Top)** | `policy` (stable task goal, hard constraints, output schema) | Weekly / monthly releases | **Highest (core cached prefix)** | `developer` / `system` |
+| **2** | `examples` (curated static boundary examples) | Weekly / monthly releases | **Highest (cached alongside policy)** | `developer` / `system` |
+| **3** | `context` (retrieved provenance-tagged evidence or read-only state) | Per request (or cached per shared doc) | Medium / Low | Separate data block / `user` |
+| **4 (Bottom)** | `input` (current user input + volatile timestamps/request metadata) | Every single request | Zero cache | `user` (strictly serialized) |
+| **App-side only** | `metadata` (`prompt_version`, `sha256`, experiment arm) | Per release | **Never sent to LLM**; logged in traces | Application runtime |
 
-At minimum, a reproducible call records:
+### 2. Why `str.format()` and Executable Template Engines Are Unsafe for User Input
 
-~~~text
-prompt_id: ticket-router
-prompt_version: 1.3.0
-schema_version: 1.1.0
-model_configuration_id: provider-alias-2026-07
-evaluation_set: routing-golden-2026-07
-~~~
+- **Brace crashes & attribute traversal**: Customer logs containing `{"order": 123}` crash `template.format(...)` with `KeyError`, and attacker-controlled format strings allow `{obj.__class__.__init__.__globals__}` introspection leaks.
+- **Server-Side Template Injection (SSTI)**: Passing untrusted text through an unsandboxed Jinja2 evaluation pass risks remote code execution.
 
-A wording fix with no expected behavior change can use a patch version. A field or rule change should use a larger version increment and migrate consumers. The specific versioning scheme matters less than ensuring an old request can identify the prompt, schema, and configuration used at the time. A version string can still be forgotten, so important experiments should also record content hashes of the prompt, schema, and dataset. This course project rejects a case whose declared version differs from the code assets.
+Use a **zero-expression, single-pass allowlisted variable renderer** for developer config variables, and isolate untrusted user payloads via `json.dumps()` in a separate `user` message.
 
-## Release process
+## Engineering Practice: Hash-Verified, Drift-Proof Prompt Loader in Python 3.12+
 
-1. Submit a narrowly scoped prompt and schema change.
-2. Evaluate it on fixed offline cases and controlled online shadow traffic.
-3. Inspect overall metrics and critical slices, especially high-risk failures.
-4. Roll out to a small share, monitoring parsing errors, latency, usage, and human corrections.
-5. Expand only after the threshold is met; retain the ability to quickly return to the prior version.
+```python
+from __future__ import annotations
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from string import Template
 
-Do not change the prompt, model, retrieval, and post-processing in the same experiment, because the result cannot then be attributed to a cause.
 
-## Privacy and logging
+@dataclass(frozen=True, slots=True)
+class PromptAsset:
+    prompt_id: str
+    version: str
+    schema_version: str
+    developer_template: str
+    prompt_sha256: str
+    schema_sha256: str
 
-Do not log full raw prompts by default. Hashes, versions, field lengths, redacted error categories, and request IDs are often sufficient. If samples must be retained, determine access controls, retention duration, and deletion procedures first. Keys may come only from environment variables or a secret-management service, never from a template.
 
-## Practice and self-check
+def sha256_lf(text: str) -> str:
+    """Normalize CRLF to LF before hashing so Windows and Linux checkouts yield identical digests."""
+    return hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
 
-Design a prompt-change record that includes the reason for change, the failure category expected to improve, evaluation-set version, passing threshold, rollback condition, and owner. Self-check: three months later, can you reproduce the exact contract that produced a particular bad output?
 
-## Mastery check
+def load_verified_prompt_asset(
+    *,
+    prompt_id: str,
+    version: str,
+    schema_version: str,
+    template_text: str,
+    schema_path: Path,
+    expected_variables: frozenset[str],
+) -> PromptAsset:
+    # 1. Verify template placeholders match the declared variable allowlist exactly
+    tpl = Template(template_text)
+    found_vars = frozenset(tpl.get_identifiers())
+    if found_vars != expected_variables:
+        raise ValueError(
+            f"Prompt template variables drift: found={sorted(found_vars)} expected={sorted(expected_variables)}"
+        )
 
-- [ ] Prompt body, schema, cases, and model configuration all have traceable versions.
-- [ ] Variables have an explicit type, length, and provenance; high-privilege policy is not concatenated with user text.
-- [ ] An experiment changes one major factor at a time and states rollout and rollback thresholds in advance.
-- [ ] Before using a provider-hosted object, I check its current lifecycle and migration announcements.
+    schema_raw = schema_path.read_text(encoding="utf-8")
+    # Confirm schema file is valid JSON
+    json.loads(schema_raw)
 
-## Next step
+    return PromptAsset(
+        prompt_id=prompt_id,
+        version=version,
+        schema_version=schema_version,
+        developer_template=template_text,
+        prompt_sha256=sha256_lf(template_text),
+        schema_sha256=sha256_lf(schema_raw),
+    )
 
-Continue to [[prompt-engineering/05-evaluation-driven-iteration|Evaluation-driven iteration]] to add executable evidence to the release process.
+
+def render_safe_messages(asset: PromptAsset, *, allowed_vars: dict[str, str], user_payload: dict[str, object]) -> list[dict[str, str]]:
+    """
+    Safe rendering boundary:
+    - Developer layer uses string.Template (no attribute access or code execution) on vetted config vars;
+    - Untrusted user payloads never enter policy templates—serialized via json.dumps() into user role!
+    """
+    developer_content = Template(asset.developer_template).substitute(allowed_vars)
+    serialized_user = json.dumps(user_payload, ensure_ascii=False)
+    return [
+        {"role": "developer", "content": developer_content},
+        {"role": "user", "content": serialized_user},
+    ]
+```
+
+### Release Cadence and Minimal Privacy Logging
+
+- **Five-step rollout**: Small single-variable PR → frozen offline regression + slice gates → guarded shadow traffic → canary watching parse errors, cache hit rate, spend, and human overrides → full rollout with one-click rollback.
+- **Keep raw prompts out of general logs**: Logging `trace_id + prompt_id + prompt_version + prompt_sha256 + schema_sha256 + input_chars + error_code` gives 100% traceability without dumping customer PII into shared logs.
+
+> [!note] Avoid Vendor-Hosted Prompt Lock-In
+> Recent industry history proves hosted prompt registries are volatile surfaces—for example, OpenAI retired legacy reusable `v1/prompts` objects in late 2026 and guided teams back to version-controlled code. Keep Git as your canonical source of truth and treat external dashboards purely as replaceable runners.
+
+## Engineering Tradeoffs and Common Pitfalls
+
+| Common Pitfall | Operational Fallout | Better Engineering Practice |
+| --- | --- | --- |
+| "Name files `prompt_v2_final_new.txt`" | Impossible to tell which exact bytes produced a live bug | Version in Git + semver + automated `prompt_sha256` and `schema_sha256` on every trace |
+| "Put `now = 2026-12-04 14:32:18` on line 1 of the System Prompt" | Busts Prompt Caching every second, spiking bills and TTFT | Keep static policy/examples at the very top; place per-request timestamps at the end of `user` |
+| "Let ops hot-edit live prompts in a DB admin panel without CI" | One enum typo crashes production parsers immediately | Route all prompt edits through CI regression gates or switch only among pre-verified release bundles |
+| "Ship prompt, model, and retrieval edits in the same deploy" | Zero root-cause attribution if metrics dip | Enforce single-variable experiments and atomic release manifests |
+
+## Practice and Self-Check
+
+Hands-on drill: Draft a prompt change-review template capturing hypothesis, target failure slice, frozen eval version, no-regression red lines, cache-hit check, rollback bundle, and owner—confirming you could reconstruct the exact contract three months later from trace metadata alone.
+
+1. Why log both `prompt_version` (e.g., `"1.3.0"`) and automated content digests (`prompt_sha256`, `schema_sha256`) on production traces?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- During urgent hotfixes, engineers frequently edit prompt text or schema bounds while forgetting to bump the manual version string—leaving two distinct contracts sharing `"1.3.0"`.
+- Automated LF-normalized SHA-256 digests change on even a single character edit, guaranteeing 100% forensic reproducibility.
+</details>
+
+2. Why should live timestamps (`2026-12-04T14:32:18Z`) or unique `request_id`s never sit at the top of a System / Developer Prompt?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- Provider Prompt Caching / KV-Cache reuse requires an **exact token-for-token identical prefix**.
+- Injecting per-request volatile tokens at line 1 invalidates caching for all thousands of static policy, tool, and example tokens beneath it—multiplying input costs and degrading time-to-first-token (TTFT). Place volatile fields at the end of the `user` message.
+</details>
+
+3. What two hazards make Python `str.format()` dangerous for rendering untrusted user inputs into prompts, and what replaces it?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- (1) **Crash hazard**: ordinary user text containing braces (`{"err": 500}`) throws `KeyError`/`ValueError`;
+- (2) **Security leak**: attacker-controlled format placeholders can inspect internal object attributes (`{obj.__class__.__init__.__globals__}`).
+- Replacement: keep untrusted user payloads completely out of policy templates via `json.dumps()` in a separate `user` message, and render developer config slots with `string.Template` verified against an identifier allowlist.
+</details>
+
+4. Why is storing prompts and schemas in your own Git repository (Prompt-as-Code) far more resilient than keeping them exclusively in a model provider's web console?
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- Hosted prompt registries carry vendor lock-in and deprecation risk (illustrated by 2026 retirements of legacy hosted prompt objects), whereas Git gives you code review, automated CI drift/regression checks, atomic syncing with backend validators, and instant rollbacks.
+</details>
+
+## Next Steps and Related Courses
+
+- Master KV-Cache prefix stability and full context architecture in [[context-engineering/00-index|Context Engineering]].
+- Continue to [[prompt-engineering/05-evaluation-driven-iteration|05 Evaluation-Driven Iteration]] to back every template change with per-case regression diffs!
 
 ## References
 
-- [OpenAI: Prompt engineering](https://developers.openai.com/api/docs/guides/prompt-engineering) (accessed 2026-07-21)
-- [OpenAI: Migrate from prompt objects](https://developers.openai.com/api/docs/guides/prompting/migrate-from-prompt-object) (accessed 2026-07-21)
-- [OpenAI: API deprecations—Reusable prompts](https://developers.openai.com/api/docs/deprecations#2026-06-03-reusable-prompts) (accessed 2026-07-21)
-- [Anthropic: Prompt engineering overview](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview) (accessed 2026-07-21)
-
+- [OpenAI: Prompt Engineering & Prompt Caching](https://developers.openai.com/api/docs/guides/prompt-engineering)
+- [OpenAI: API Deprecations & Migration Guides](https://developers.openai.com/api/docs/deprecations)
+- [Anthropic: Prompt Engineering Overview & Prompt Caching](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview)
+- [Python `string.Template` Documentation](https://docs.python.org/3/library/string.html#template-strings)

@@ -7,17 +7,24 @@ tags:
 aliases:
   - Agent Runtime Loop
   - Agent Harness
-source_checked: 2026-07-21
+difficulty: intermediate
+estimated_minutes: 35
+source_checked: 2026-12-04
 content_origin: original
 content_status: dynamic
 lang: en
-translation_key: Agent 核心/01-Agent Loop与环境反馈.md
-translation_source_hash: d31530055c41fb50636889f1cc70400ea608d8ff0b79c60b103e6a152cb0d7d5
-translation_route: zh-CN/Agent-核心/01-Agent-Loop与环境反馈
-translation_default_route: zh-CN/Agent-核心/01-Agent-Loop与环境反馈
+translation_key: Agent核心/01-Agent Loop与环境反馈.md
+translation_source_hash: 0557340d975b7edf80abe5cf980178d230ff1ac755a3516f7f24c934ff554784
+translation_route: zh-CN/Agent核心/01-Agent-Loop与环境反馈
+translation_default_route: zh-CN/Agent核心/01-Agent-Loop与环境反馈
 ---
 
 # Agent Loop and Environment Feedback
+
+> [!abstract] Core Mental Model
+> - **Agent = probabilistic decision maker + deterministic harness**: wrapping an LLM in an unbounded `while True` loop is a demo, not a system. In production, roughly 80% of reliability comes from deterministic harness code outside the model—schema validation, hard budgets, authorization gates, frozen approvals, and external verifiers.
+> - **Every iteration must converge on environment facts**: the model only emits a structured `Proposal` (request a tool call, ask the user, or claim completion); real state advancement comes from normalized `Observation` records tagged with provenance and trust labels.
+> - **ACI and harness engineering often beat model swaps**: narrow, self-documenting, error-recoverable Action/Observation interfaces (Agent–Computer Interfaces) shrink the attack surface and lift task completion rates far more reliably than adding extra prompt paragraphs.
 
 ## Objective
 
@@ -57,7 +64,7 @@ Model capabilities change; runtime rules for permissions, budgets, and evidence 
 
 ## The minimal closed loop
 
-~~~mermaid
+```mermaid
 flowchart LR
     G["Goal + authoritative state"] --> C["Assemble minimal context"]
     C --> M["Model proposes a proposal"]
@@ -69,11 +76,11 @@ flowchart LR
     S --> V["Verifier checks progress and completion evidence"]
     V -->|Continue| C
     V -->|Complete, fail, or cancel| W
-~~~
+```
 
 *Figure 1: The model only proposes a next action; the deterministic runtime owns execution and termination. Text alternative: a goal and authoritative state enter model decision; the proposal passes schema, policy, permission, budget, and approval in order. An allowed action produces an observation with provenance and trust labels. After state is written, a verifier decides whether to continue or stop. This Mermaid diagram is an abstraction of this lesson’s six-component contract and the ReAct and SWE-agent original papers.*
 
-~~~text
+```text
 goal + authoritative state + selected context
   ↓
 model proposes: action / ask-human / finish-candidate
@@ -86,40 +93,84 @@ adapter normalizes observation + provenance + trust label
   ↓
 state transition + event + progress/verifier
   ↺ continue or enter an explicit terminal/waiting state
-~~~
+```
 
-Pseudocode:
+Compare a fragile **naive loop (Before)** with a **bounded deterministic harness (After)** in Python 3.12+:
 
-~~~python
-while state.phase in RUNNABLE:  # Only a runnable phase may continue the decision loop.
-    if cancelled() or budget.exhausted(state):  # Check cancellation and hard budget before uncontrolled work continues.
-        return stop_with_reason(state)  # Persist the stop reason rather than disguising it as success.
+**Before (Anti-pattern: handing control directly to model text)**
 
-    context = build_minimal_context(state)  # Assemble only trusted state and context needed for this decision.
-    proposal = model.decide(context)  # The model makes a recommendation; it has no execution authority yet.
-    action = parse_and_validate(proposal)  # Parse a finite action union and validate its structure first.
+```python
+# Anti-pattern: no budgets, no tool allowlist, chat history as state, trusts model's "done" text
+def naive_agent(user_goal: str, llm, shell_tool) -> str:
+    messages = [{"role": "user", "content": user_goal}]
+    while True:  # Missing step, time, cost, and no-progress limits
+        reply = llm.chat(messages)
+        if "FINAL_ANSWER:" in reply:  # Trusts model prose with zero external verification
+            return reply
+        # Executes raw model text directly; any indirect prompt injection owns the host
+        output = shell_tool(reply)
+        messages.append({"role": "assistant", "content": reply})
+        messages.append({"role": "user", "content": output})  # Raw huge output floods context
+```
 
-    if action.requires_human:  # High-risk or uncertain work leaves final control with a human.
-        return checkpoint_and_pause(state, action)  # Freeze and persist the action; do not guess it again on resume.
+**After (Recommended: strict proposal vs. harness boundary)**
 
-    observation = tool_host.execute(action)  # A controlled tool host calls the tool, never raw model text.
-    state = apply_observation(state, normalize(observation))  # Normalize the result and write an auditable state transition.
+```python
+from dataclasses import dataclass
+from typing import Literal
 
-    verdict = verifier.check(state)  # External evidence determines whether the goal advanced or completed.
-    if verdict.is_terminal:  # The verifier, not the model, determines that a terminal state was reached.
-        return finish_with_evidence(state, verdict)  # Store completion or failure evidence and return an explicit result.
-~~~
+type ProposalKind = Literal["tool_call", "ask_user", "finish_candidate", "refuse"]
 
-Every arrow is both an interface and a place where failures and tests belong.
+@dataclass(frozen=True)
+class ActionProposal:
+    kind: ProposalKind
+    tool: str | None
+    arguments: dict[str, object]
+    reason_summary: str  # Short auditable rationale; never depends on hidden CoT
 
-## ReAct supplies an idea, not a complete production architecture
+def run_bounded_loop(state, model, policy_gate, tool_host, verifier, budget) -> object:
+    while state.phase in {"running", "resumed"}:
+        # 1. Hard controls first: check cancellation and budgets before any model call
+        if state.cancelled or budget.exhausted(state):
+            return state.stop_with_reason("budget_exhausted" if not state.cancelled else "cancelled")
 
-The original ReAct paper alternates reasoning traces, action, and environment observation so a model can update its plan from external information. Engineering should preserve the loop—actions obtain facts and facts correct the next step—but should not copy two things mechanically:
+        # 2. Project only the high-signal context view needed for this turn
+        context = state.build_minimal_context()
+        raw_proposal = model.decide(context)
 
-1. A model’s private chain of thought need not be exposed to logs or users. Structured actions, short auditable rationales, external evidence, and state changes are enough.
-2. A paper’s task loop does not automatically include authorization, idempotency, checkpoints, privacy, or production recovery. Those belong to the runtime.
+        # 3. Parse into a finite union and enforce deterministic policy gates
+        decision = policy_gate.validate(state, raw_proposal)
+        if decision.status == "reject":
+            return state.fail_closed(decision.reason)
+        if decision.status == "require_human":
+            return state.checkpoint_and_pause(decision.frozen_action)
 
-Treat ReAct as a cognitive pattern of decision–action–observation, not as a safety framework.
+        # 4. Controlled tool host executes with least privilege and returns a labeled Observation
+        if decision.action.kind == "tool_call":
+            observation = tool_host.execute(decision.action)
+            state = state.apply_observation(observation)
+
+        # 5. External verifier—never model prose—decides whether a terminal state was reached
+        verdict = verifier.check(state, proposal=decision.action)
+        if verdict.is_terminal:
+            return state.finish_with_evidence(verdict)
+    return state
+```
+
+Every boundary (`build_minimal_context` → `policy_gate.validate` → `tool_host.execute` → `verifier.check`) is both a clean interface and an offline fault-injection seam you can unit-test without calling a live LLM.
+
+## From ReAct to Modern Harness Engineering
+
+The original ReAct paper alternates reasoning traces, actions, and environment observations so a model can adjust its plan using external facts. By 2026, production engineering crystallized that cognitive loop into **Deterministic Harness Engineering** (explored deeply for software repos in [[coding-agents-and-harness/00-index|Coding Agents and Harness Engineering]]):
+
+| Dimension | Paper-Grade ReAct Prototype | Production Deterministic Harness |
+| --- | --- | --- |
+| Reasoning & audit | Appends raw CoT text into prompt history | Never depends on exposing private CoT; persists structured `Proposal`, external `Receipt`, and state events |
+| Tool interface | Broad free-text commands or open search | Strict typed schemas + narrow ACI (`apply_patch`, `run_test`) + structured self-correcting errors |
+| Termination & verification | Stops whenever the model emits `Finish[answer]` | External verifier checks passing tests, diff bounds, downstream receipts, and negative safety invariants |
+| Recovery & safety | Assumes a single benign in-memory process | Hard budgets, cycle/oscillation detection, atomic checkpoints, frozen approvals, and untrusted-observation isolation |
+
+Treat ReAct as the cognitive pattern of decision–action–observation, and treat the **harness** as the deterministic engineering substrate that makes that pattern safe, recoverable, and testable in production.
 
 ## What one iteration does
 
@@ -131,14 +182,14 @@ Include only high-signal content needed for this decision: the goal, current pha
 
 Do not infer actions from free text. Have a provider adapter turn model output into a finite union:
 
-~~~jsonc
+```jsonc
 { // Structured action proposal for runtime parsing.
   "kind": "tool_call", // Union arm: this proposal requests a tool call.
   "tool": "read_ticket", // Only a suggested tool name; runtime still checks the allowlist.
   "arguments": {"ticket_id": "ticket-7"}, // The target must be compared again with authorized scope.
   "reason_summary": "Read the current state before choosing the next step." // An auditable rationale, not a hidden reasoning trace.
 }
-~~~
+```
 
 > [!note] JSONC teaching notation
 > JSON examples with line-end explanations use JSONC. Remove every slash comment before sending copied content to a strict JSON API.
@@ -218,14 +269,14 @@ Budget exhaustion should return budget_exhausted with completed effects and safe
 
 ## Minimum trace fields
 
-~~~text
+```text
 run_id, trace_id, step, state_version,
 model/provider/config, proposal_kind,
 action_id, tool, arguments_digest,
 authorization/approval decision,
 observation provenance/result category,
 latency, usage, retry, next_phase, stop_reason
-~~~
+```
 
 Sensitive parameters and results need not be logged in clear text. Field names, irreversible digests, and controlled references are often safer. Do not treat hidden reasoning traces as a debugging dependency.
 
@@ -254,20 +305,59 @@ Then replace the model with a fixed policy. If the runtime can still reject unau
 ## Self-check
 
 1. What may the model decide, and what may the runtime decide?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+The **model / policy** may only emit a structured proposal from a finite union (`tool_call`, `ask_user`, `finish_candidate`, `refuse`) based on the current context view. The **runtime / harness** owns the control plane: schema validation, tool allowlists, principal authorization, hard budgets, approval pauses, tool execution, authoritative state transitions, and final termination via an external verifier. Model text can never rewrite control-plane rules.
+
+</details>
+
 2. Why cannot ReAct’s environment-feedback idea replace production authorization and recovery?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+ReAct describes a cognitive loop where external observations steer the next reasoning step, implicitly assuming a benign single process that never crashes and never sees hostile input. Production agents face concurrent workers, unknown outcomes after timeouts, indirect prompt injection, data-egress risks, and cross-deployment restarts—deterministic safety and recovery invariants that only the runtime harness can enforce.
+
+</details>
+
 3. Why must tool results carry provenance and a trust label?
-4. After a model proposes finish_candidate, who determines completed?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Web pages, ticket notes, emails, and third-party APIs all originate from untrusted environments. Tagging every observation with `source` (tool/resource and call ID) and `trust` (such as `untrusted`) provides two concrete guarantees: auditability and conflict resolution across sources, and structural isolation in context assembly and policy checks so external text can never escalate into a system policy or approval grant.
+
+</details>
+
+4. After a model proposes `finish_candidate`, who determines `completed`?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+The **runtime together with an external verifier**—never the model alone. The verifier validates positive completion evidence (passing tests, downstream receipts, target resource version, or human sign-off) as well as negative invariants (no out-of-scope file edits, no leaked secrets, no unconfirmed side effects). If evidence is missing, the runtime refuses completion or transitions to `failed`, `blocked`, or `waiting_input`.
+
+</details>
+
 5. Why might improving an action/observation interface outperform adding more prompt text?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Prompts are soft instructions that degrade under long context or adversarial text, whereas a well-engineered ACI (Agent–Computer Interface) removes whole classes of mistakes structurally. Narrow typed tools like `apply_patch` and `run_test` shrink the authorization surface compared to raw shell execution, and high-signal observations (exit codes, exact line numbers, actionable errors) give the model clean feedback that can be benchmarked via deterministic A/B evaluation.
+
+</details>
 
 You have mastered this lesson when you can independently draw the six-component map and the five stages of an iteration.
 
 ## Next
 
-Continue to [[agent-core/02-boundary-between-agents-and-workflows|The Boundary Between Agents and Workflows]] to decide when an Agent should not be used at all.
+Continue to [[agent-core/02-boundary-between-agents-and-workflows|The Boundary Between Agents and Workflows]] to decide when an Agent should not be used at all. To take deterministic harness engineering into real software repositories later, see [[coding-agents-and-harness/00-index|Coding Agents and Harness Engineering]].
 
 ## References
 
-The following are original papers or first-party engineering sources, obtained or rechecked on 2026-07-21.
+The following are original papers or first-party engineering sources, checked on 2026-12-04.
 
 - Yao et al., [ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629)
 - Yang et al., [SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering](https://arxiv.org/abs/2405.15793)

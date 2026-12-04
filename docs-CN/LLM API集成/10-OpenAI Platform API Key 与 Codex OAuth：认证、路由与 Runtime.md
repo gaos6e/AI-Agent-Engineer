@@ -9,7 +9,9 @@ tags:
 aliases:
   - OpenAI API Key 与 Codex OAuth
   - OpenAI 认证与 Runtime 路由
-source_checked: 2026-07-22
+source_checked: 2026-12-04
+difficulty: intermediate
+estimated_minutes: 30
 source_baseline:
   - "OpenAI API Overview: Authentication"
   - OpenAI Workload Identity Federation
@@ -25,7 +27,23 @@ translation_default_route: zh-CN/LLM-API集成/10-OpenAI-Platform-API-Key-与-Co
 
 # OpenAI Platform API Key 与 Codex OAuth：认证、路由与 Runtime
 
-> 资料核验日期：2026-07-22。本文补充 [[LLM API集成/09-OpenAI Responses API常见用法|09-OpenAI Responses API 常见用法]] 的“怎样调用”部分：它不改写 09 的请求、流式和工具循环，而是回答“这次调用究竟以谁的身份、经由哪个后端和 runtime 执行”。认证方法、套餐权限、模型目录和 OpenClaw 路由都可能变化，部署前以 [OpenAI API Authentication](https://developers.openai.com/api/reference/overview#authentication)、[Workload Identity Federation](https://developers.openai.com/api/docs/guides/workload-identity-federation) 与 [OpenClaw OpenAI provider](https://docs.openclaw.ai/providers/openai) 为准。
+> [!abstract] 核心心智模型
+> - **先分清三张“身份证”**：OpenAI Platform API Key、工作负载身份联合（WIF）短期令牌与 ChatGPT/Codex OAuth 归属完全不同的计费面、模型目录与授权边界，绝不能因为都走 HTTP Bearer 头就混用。
+> - **拆清四层正交概念**：认证（Auth Profile）、模型名（`provider/model`）、实际请求后端（Platform API vs Codex app-server）与 Agent Runtime（`openclaw` vs `codex`）彼此独立；看到同名模型不代表走同一后端或同一计费路径。
+> - **生产自动化优先走 Platform API Key 或 WIF**：不要把个人 ChatGPT/Codex OAuth refresh token 复制进 CI/CD 或多实例后端服务中充当机器身份。
+
+> 资料核验日期：2026-12-04。本文补充 [[LLM API集成/09-OpenAI Responses API常见用法|09-OpenAI Responses API 常见用法]] 的“怎样调用”部分：它不改写 09 的请求、流式和工具循环，而是回答“这次调用究竟以谁的身份、经由哪个后端和 runtime 执行”。认证方法、套餐权限、模型目录和 OpenClaw 路由都可能变化，部署前以 [OpenAI API Authentication](https://developers.openai.com/api/reference/overview#authentication)、[Workload Identity Federation](https://developers.openai.com/api/docs/guides/workload-identity-federation) 与 [OpenClaw OpenAI provider](https://docs.openclaw.ai/providers/openai) 为准。
+
+```mermaid
+flowchart TD
+    NEED{"你的调用场景"} -- "独立 Python 后端 / CI / 批处理" --> PLAT["Platform API Key 或 WIF 短期令牌"]
+    NEED -- "个人订阅驱动的 OpenClaw / Codex 客户端" --> OAUTH["ChatGPT / Codex OAuth (PKCE)"]
+    PLAT --> API["api.openai.com/v1/responses (Platform 项目计费与目录)"]
+    OAUTH --> BR{"OpenClaw agentRuntime 策略"}
+    BR -- "id: codex (fail closed)" --> CODEX["Codex app-server (Codex 托管 Loop 与订阅目录)"]
+    BR -- "id: openclaw (显式桥接)" --> OCLAW["OpenClaw Embedded Runtime (自管 Loop 与工具)"]
+    PLAT -. "显式 --method api-key" .-> OCLAW
+```
 
 ## 先给结论：先分清三张“身份证”
 
@@ -59,15 +77,22 @@ print(response.output_text)  # 读取 SDK 提供的最终文本便利属性。
 
 该 client 面向 `api.openai.com` 的 Responses endpoint。官方文档规定它接受 Platform API Key 或 WIF 交换得到的短期 OpenAI access token；这里没有把 ChatGPT/Codex OAuth 列为标准 Responses API 的认证选项。[API Authentication](https://developers.openai.com/api/reference/overview#authentication)
 
-安全的本机学习配置可以是：
+安全的本机学习配置（仅限当前终端会话，切勿写入持久脚本、Git 或前端）：
+
+**Bash（macOS / Linux）：**
+
+```bash
+export OPENAI_API_KEY="YOUR_API_KEY"
+export OPENAI_MODEL="gpt-5.4-mini"
+# 不要把 ChatGPT/Codex OAuth access token 填入 OPENAI_API_KEY
+```
+
+**PowerShell（Windows）：**
 
 ```powershell
-# 只在当前 PowerShell 会话注入由 secret manager 提供的 Platform 项目密钥；占位符不是可用密钥。
-$env:OPENAI_API_KEY = "<Platform project API key from secret manager>"  # 仅供当前终端内的 Platform SDK 读取，绝不写入持久文件。
-$env:OPENAI_MODEL = "<Platform model allowed by this project>"  # 将模型选择集中到运行时配置，而不是散落在业务代码中。
-
-# 不要把 ChatGPT/Codex OAuth access token 写进 OPENAI_API_KEY。
-# 不把真实值写入 .ps1、真实配置、Markdown、Git 或前端代码；.env.example 也只能保留占位符。
+$env:OPENAI_API_KEY = "YOUR_API_KEY"
+$env:OPENAI_MODEL = "gpt-5.4-mini"
+# 不要把 ChatGPT/Codex OAuth access token 填入 OPENAI_API_KEY
 ```
 
 ### WIF 是 Platform API 的无长期密钥替代，不是第三种套餐
@@ -216,13 +241,24 @@ Runtime 只决定 agent loop 的执行者，不替代认证选择。OpenClaw 的
 3. 生效的是 model-scoped、provider-scoped，还是 `auto` runtime policy？
 4. 该账号/项目在**对应目录**中是否真的提供此模型与能力？
 
-可先运行不暴露凭据的诊断命令：
+可先运行不暴露凭据的诊断命令（Bash 与 PowerShell 语法一致）：
+
+**Bash（macOS / Linux）：**
 
 ```bash
-openclaw models status  # 查看模型、Provider、认证和 runtime 的聚合诊断状态。
-openclaw models auth list --provider openai  # 仅列出 OpenAI profile 元数据，不输出认证秘密。
-openclaw config get agents.defaults.model --json  # 检查 agent 默认模型引用的有效配置。
-openclaw config get models.providers.openai.agentRuntime --json  # 检查 OpenAI Provider 的实际 runtime 策略。
+openclaw models status
+openclaw models auth list --provider openai
+openclaw config get agents.defaults.model --json
+openclaw config get models.providers.openai.agentRuntime --json
+```
+
+**PowerShell（Windows）：**
+
+```powershell
+openclaw models status
+openclaw models auth list --provider openai
+openclaw config get agents.defaults.model --json
+openclaw config get models.providers.openai.agentRuntime --json
 ```
 
 ## 7. 最小安全清单
@@ -232,6 +268,28 @@ openclaw config get models.providers.openai.agentRuntime --json  # 检查 OpenAI
 - 每个 OpenClaw agent 使用明确的 auth profile 与必要的 `auth.order`；更换 OAuth 登录后，重新检查 `models auth list` 和 runtime，而不是猜测哪个 token 生效。
 - 固定模型引用不等于固定行为。升级 OpenClaw、Codex app-server、模型目录或 provider 配置后，重新验证 runtime、工具、上下文上限、计费路径和失败恢复。
 - 对自动化任务优先采用 Platform API Key/WIF；Codex 官方也将 API Key 视为共享自动化环境的默认选择，而 ChatGPT/Codex access token 仅适用于受信任的自动化环境。[Codex Authentication](https://learn.chatgpt.com/docs/auth)
+
+## 自测题与参考解析
+
+1. **既然 OpenAI Platform API Key、WIF access token 与 ChatGPT/Codex OAuth token 在 HTTP 层都以 Bearer token 形式传递，为什么不能把 Codex OAuth token 直接填进 `OPENAI_API_KEY` 供 Python `OpenAI()` SDK 使用？**
+   <details><summary>查看参考答案与解析</summary>
+   标准 Platform API（`api.openai.com/v1/responses`、`/v1/files`、`/v1/batches` 等）的官方认证合同仅接受 Platform API Key 或通过 WIF 换取的项目 Service Account 短期令牌；ChatGPT/Codex OAuth 面向的是个人/工作区订阅路径与 Codex app-server，拥有独立的额度窗口和模型目录。把 OAuth token 塞进通用 Python SDK 不仅违反认证合同会导致鉴权失败，还会混淆个人订阅与项目级机器审计边界。
+   </details>
+
+2. **在 OpenClaw 中执行 `openclaw models auth login --provider openai` 登录成功后，为什么独立运行的 Python 脚本仍然无法调用 OpenAI Responses API？**
+   <details><summary>查看参考答案与解析</summary>
+   不带 `--method` 的 `openclaw models auth login --provider openai` 默认走的是 ChatGPT/Codex OAuth 流，并把令牌保存在 OpenClaw 专属的 agent auth profile 中。独立 Python 进程既不会自动读取该 profile，也不应窃取或复用它的 refresh token；Python 服务必须通过 `OPENAI_API_KEY`（Platform API Key）或 WIF 独立配置服务端凭据。
+   </details>
+
+3. **同样在配置里写着同一个模型名 `openai/<model>`，为什么 `agentRuntime: { id: "codex" }` 与 `agentRuntime: { id: "openclaw" }` 在生产行为和故障表现上可能截然不同？**
+   <details><summary>查看参考答案与解析</summary>
+   模型名只是逻辑引用，而 `agentRuntime` 决定究竟由谁掌管 agent loop、工具调用循环、会话存储与上下文压缩（compaction）。`codex` 模式把执行权交给 bundled Codex harness / app-server 且采用 fail-closed 策略；`openclaw` 模式则由 OpenClaw 嵌入式运行时接管 transcript 与动态工具。排查“同名模型效果或额度不一致”时，必须按“认证 profile → 实际后端 → runtime 策略 → 目录可用性”四层逐一核对。
+   </details>
+
+4. **团队要在私有 CI/CD 流水线中自动运行文档审核 Agent，应该在 Platform API Key、WIF 短期令牌和个人 Codex OAuth 之间如何选型？**
+   <details><summary>查看参考答案与解析</summary>
+   首选 **WIF 短期令牌**（若 CI 平台如 GitHub Actions / 云构建支持 OIDC 联邦），它无需在 CI 中存放长期静态密钥且天然绑定到受限 OpenAI 项目的 Service Account；若暂不具备 WIF 条件，次选受最小权限和月度预算限制的专用 **Platform API Key**（存入 CI Secret Manager 并定期轮换）。绝不应把个人 ChatGPT/Codex OAuth refresh token 复制进共享 CI runner。
+   </details>
 
 ## 主要参考资料
 

@@ -9,22 +9,29 @@ tags:
 aliases:
   - Three-Provider Contract Project
   - OpenAI Anthropic Gemini Contract Tests
-source_checked: 2026-07-21
+source_checked: 2026-12-04
+difficulty: advanced
+estimated_minutes: 55
 source_baseline:
   - OpenAI Responses API Reference and openai-python 2.46.0
   - Anthropic Messages API and anthropic-python 0.117.0
   - Gemini Interactions v1 and google-genai 2.12.1
 content_origin: original
 content_status: validated
-execution_verified: 2026-07-21
+execution_verified: 2026-12-04
 lang: en
 translation_key: LLM API集成/08-项目-三家Provider合同测试.md
-translation_source_hash: cf3a221d0f37d7c9a86fd5839d9d43ffaac66a8f66838d9cd853678f0afac261
+translation_source_hash: 4dcb4f76618d7ceaae59a22645a16c81dfb0efb0791b2aebb4396c65ea05a4f6
 translation_route: zh-CN/LLM-API集成/08-项目-三家Provider合同测试
 translation_default_route: zh-CN/LLM-API集成/08-项目-三家Provider合同测试
 ---
 
 # Project: Three-Provider Contract Tests
+
+> [!abstract] Core Mental Model
+> - **There is no lossless universal wire JSON for tool calling**: OpenAI Responses (`output` Items + `call_id`), Anthropic Messages (`content` blocks + `tool_use_id`), and Gemini Interactions v1 (`steps` + `call_id`) diverge on streaming correlation, terminal gates, stateful handles, and storage defaults. Do not paper over real protocol differences by renaming fields.
+> - **Respect the three release gates**: `provisional delta received` ≠ `provider terminal reached` ≠ `host execution authorized`. Interleaved parallel calls and truncated turns must settle cleanly at the turn terminal before touching the host execution ledger.
+> - **99 offline tests protect protocol seams without faking live conformance**: fixtures catch drift, replay attacks, and bound violations in milliseconds, but production rollouts still require pinned-SDK integration suites and gated live smoke tests.
 
 > [!important] Evidence boundary
 > This project is completely offline: it reads no secrets, imports no provider SDKs, and calls no real APIs. It proves that, against the **official API Reference and SDK type baselines pinned on 2026-07-21**, event-projection parsing, identity association, terminal gates, and continuation payloads satisfy a local contract. When consulting machine schemas, separately check their API version; do not mix a `v1beta` union into stable `v1`. The OpenAI/Gemini fixtures are `typed-sse-projection`; the Anthropic fixture is `wire-sse-envelope-projection`. They are not real SSE bytes, SDK instances, or live-conformance evidence.
@@ -93,13 +100,24 @@ All three fixtures pin provider, API family/version, contract revision, SDK base
 
 ## Run the project
 
-Use only the Python 3.11 standard library. From the project root that contains both `docs-EN/` and `.website/`, run:
+Uses only the Python standard library (Python 3.11+, recommended 3.12+). From the repository root, run with **Bash (macOS/Linux)** or **PowerShell (Windows)**:
+
+**Bash (macOS / Linux):**
+
+```bash
+pushd "content/example-resources/en/llm-api-integration/examples/provider_contracts" >/dev/null
+python3 -B -W error -m unittest -v test_provider_contracts.py
+python3 -O -B -W error -m unittest -v test_provider_contracts.py
+popd >/dev/null
+```
+
+**PowerShell (Windows):**
 
 ```powershell
-Push-Location -LiteralPath 'docs-EN\llm-api-integration\examples\provider_contracts'  # Enter the provider-contract example directory so tests import fixtures predictably.
-py -3.11 -B -W error -m unittest -v test_provider_contracts.py  # Run the three-provider offline contract regression tests normally.
-py -3.11 -O -B -W error -m unittest -v test_provider_contracts.py  # Repeat in optimized mode to show critical checks do not depend on bare assert.
-Pop-Location  # Restore the working directory from before the command.
+Push-Location -LiteralPath 'content\example-resources\en\llm-api-integration\examples\provider_contracts'
+python -B -W error -m unittest -v test_provider_contracts.py
+python -O -B -W error -m unittest -v test_provider_contracts.py
+Pop-Location
 ```
 
 `-B` prevents bytecode output, `-W error` treats warnings as failures, and `-O` proves that critical gates do not rely on bare `assert` that an optimizer removes. Tests make no network calls and have no real waits.
@@ -292,7 +310,10 @@ OpenAI's default must also be distinguished by API family: an omitted Responses 
 | Continuation | exact call-ID sets, native tool shape for all three, caller controls, field-overwrite prevention, Anthropic system capability gate and `is_error`, OpenAI/Gemini prior-storage proof separated from current `store` |
 | Data boundary | non-UTF-8, non-finite values, overly deep/large/long JSON, malformed URL, event/fragment limits, nested snapshot mutation after parse, caller-owned-config mutation prevention, protected audit not added by a constructor |
 
-These tests check real seams rather than merely asserting that “the program did not crash.” The final row proves only that constructors do not add protected audit on their own. Callers must still separate internal audit from model-visible results as in [[tool-calling-function-calling/05-results-errors-and-untrusted-data|Tool Result dual projection]]. If a caller places a secret directly in `ModelVisibleToolResult.output`, no serializer can restore correct data classification for it.
+These tests check real seams rather than merely asserting that “the program did not crash.” The final row proves only that constructors do not add protected audit on their own. Callers must still separate internal audit from model-visible results as in [[tool-calling/05-results-errors-and-untrusted-data|Tool Result dual projection]]. If a caller places a secret directly in `ModelVisibleToolResult.output`, no serializer can restore correct data classification for it.
+
+> [!note] Contract Divergence on OpenAI-Compatible Gateways and Local Engines
+> If your stack routes through vLLM, Ollama, or LiteLLM gateways, do not assume full parity with this project's OpenAI Responses contract. Most gateways still default to legacy Chat Completions semantics, where tool-call event names, `strict` schema enforcement, reasoning items, and prompt-cache usage differ from native Responses. Maintain an explicit capability matrix and dedicated recorded fixtures per gateway target, failing closed on missing features.
 
 ## What the project does not prove
 
@@ -322,15 +343,54 @@ The offline suite always remains the default test. A live suite must not cause o
 
 ## Self-check questions
 
-1. Why can OpenAI `response.completed` still not be a final user answer?
-2. What are the respective purposes of a Responses function-call Item `id` and `call_id`?
-3. Why must Anthropic replay complete assistant content instead of only `tool_use`? What is lost when thinking, server tools, and client tools mix?
-4. What does each of `message_stop`, `content_block_stop`, and `stop_reason=tool_use` prove?
-5. Why is Gemini `status_update` neither a required event nor an authority that can override terminal status?
-6. Why must `previous_interaction_id` separately prove prior storage and decide current `store`, and why cannot tools/system/configuration be omitted?
-7. Why cannot a Gemini SSE step `index` be used directly as a final `steps` array index?
-8. Why are SDK default retries, provider call IDs, and business idempotency keys three different mechanisms?
-9. When should unknown fields be accepted, and when must an unknown event/block/status fail closed?
+1. **Why can OpenAI `response.completed` still not be a final user answer?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   `response.completed` means only that the current model inference step finished cleanly. Its `output` list may contain solely one or more `function_call` Items and no user-facing message. The orchestrator must inspect `output`, execute authorized calls, submit `function_call_output` items, and loop until a validated final `message` or `refusal` arrives.
+   </details>
+
+2. **What are the respective purposes of a Responses function-call Item `id` and `call_id`?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Item `id` correlates intra-stream events (`output_item.added`, `arguments.delta`, `arguments.done`, `output_item.done`) belonging to one output item. `call_id` is the cross-turn correlation key required in `function_call_output.call_id` when returning tool results. Passing Item `id` instead of `call_id` breaks continuation matching.
+   </details>
+
+3. **Why must Anthropic replay complete assistant content instead of only `tool_use`? What is lost when thinking, server tools, and client tools mix?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Anthropic Messages is stateless and requires full-history replay. Dropping assistant prose, `thinking`/`redacted_thinking` blocks and their cryptographic signatures, or `server_tool_use` and server-tool results breaks signature validation on the next turn and strips away reasoning and server-retrieved context, causing API errors or repeated tool calls.
+   </details>
+
+4. **What does each of `message_stop`, `content_block_stop`, and `stop_reason=tool_use` prove?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   - `content_block_stop`: proves only that one block's deltas have finished so its JSON can be parsed—not that the turn is executable.
+   - `stop_reason=tool_use` (in `message_delta`): proves the model intentionally paused to request client tools rather than hitting `max_tokens` or `refusal`.
+   - `message_stop`: proves the SSE message stream terminated cleanly. All three must hold before releasing tools to the host executor.
+   </details>
+
+5. **Why is Gemini `status_update` neither a required event nor an authority that can override terminal status?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   In Gemini Interactions v1, `interaction.status_update` is an optional intermediate progress notification that may be omitted completely. Only the terminal `interaction.completed` payload carries the authoritative final `status` (such as `requires_action` or `completed`).
+   </details>
+
+6. **Why must `previous_interaction_id` separately prove prior storage and decide current `store`, and why cannot tools/system/configuration be omitted?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   A prior Interaction can be referenced via `previous_interaction_id` only if it was stored and remains within retention, whereas the current request's `store` flag independently governs whether the *new* Interaction is persisted. Furthermore, `previous_interaction_id` does not inherit `tools`, `system_instruction`, or generation config, so omitting them silently drops safety and tool rules on turn 2.
+   </details>
+
+7. **Why cannot a Gemini SSE step `index` be used directly as a final `steps` array index?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   The Interactions v1 spec treats `index` strictly as an intra-stream correlation key tying `step.start`, `step.delta`, and `step.stop` together—without promising zero-based, contiguous, or final-array alignment (negative or non-contiguous int32 values are permitted). Aggregate deltas by `index`, then correlate durably via `call_id` and `interaction_id`.
+   </details>
+
+8. **Why are SDK default retries, provider call IDs, and business idempotency keys three different mechanisms?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   - SDK retries re-send HTTP requests at the transport layer without guaranteeing server-side deduplication;
+   - Provider call IDs are freshly minted on every new generation attempt after a timeout;
+   - Business idempotency keys are generated and persisted by the host for real external writes (payments, emails, DB mutations) to guarantee at-most-once execution across retries and crashes.
+   </details>
+
+9. **When should unknown fields be accepted, and when must an unknown event/block/status fail closed?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Tolerate additive optional metadata fields on known objects (preserving raw payloads for CI diff review) so minor API additions do not break production. Conversely, fail closed on unknown control-flow events, content blocks (e.g., an unsupported `fallback` block), terminal statuses, or hosted tool steps that could alter execution semantics and trigger unsafe side effects.
+   </details>
 
 ## Mastery checklist
 
@@ -377,4 +437,4 @@ The offline suite always remains the default test. A live suite must not cause o
 
 ## Next step
 
-Bind the provider call identity produced by this project to the trusted execution context of [[tool-calling-function-calling/07-tool-calling-evaluation-and-offline-project|Tool Result v2]]. For persistence, continue to [[tool-calling-function-calling/08-project-sqlite-persistent-idempotency-and-outbox-recovery|SQLite Idempotency and Outbox Recovery]]. Return to [[llm-api-integration/00-index|LLM API Integration Learning Path]].
+Bind the provider call identity produced by this project to the trusted execution context of [[tool-calling/07-tool-calling-evaluation-and-offline-project|Tool Result v2]]. For persistence, continue to [[tool-calling/08-project-sqlite-persistent-idempotency-and-outbox-recovery|SQLite Idempotency and Outbox Recovery]]. Return to [[llm-api-integration/00-index|LLM API Integration]].

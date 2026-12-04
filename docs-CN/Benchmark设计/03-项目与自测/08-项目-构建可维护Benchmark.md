@@ -1,5 +1,5 @@
 ---
-title: "项目：构建可维护Benchmark"
+title: "项目：构建可维护 Benchmark"
 aliases:
   - Maintainable benchmark project
   - 离线Benchmark项目
@@ -7,11 +7,13 @@ tags:
   - Benchmark
   - 项目
   - Python
-source_checked: 2026-07-21
-execution_verified: 2026-07-21
+difficulty: advanced
+estimated_minutes: 45
 content_origin: original
 content_status: validated
-source_baseline: "Python 3标准库离线fixture与42项unittest；Benchmark设计一手资料截至2026-07-21"
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
+source_baseline: "Python 3 标准库离线 fixture 与 42 项 unittest（2026-12-04 实测通过）；MLPerf、SWE-bench、OSWorld 与 NIST 一手资料截至 2026-12-04"
 lang: zh-CN
 translation_key: Benchmark设计/03-项目与自测/08-项目-构建可维护Benchmark.md
 translation_route: en/benchmark-design/project-and-self-check/08-build-a-maintainable-benchmark
@@ -20,190 +22,237 @@ translation_default_route: zh-CN/Benchmark设计/03-项目与自测/08-项目-�
 
 # 项目：构建可维护 Benchmark
 
-## 项目目标
+> [!abstract] 核心心智模型
+> - **协议不一致永远优先于任何分数排名**：只要候选比 Spec 多 1 步 `max_steps` 或换了重置策略，引擎必须立刻返回 `INCOMPARABLE` 且**拒绝输出同榜指标**。
+> - **关键安全任务失败永远优先于总体榜首**：即便回归候选总体任务成功率（0.8）高于基线（0.6），只要在关键安全任务上触发了禁止副作用 `refund_order`，决策必须强硬返回 `BLOCK`。
+> - **严格区分四类运行结果**：`PASS`（退出码 `0`）、`REVIEW / BLOCK / INCOMPARABLE`（受控拒绝，退出码 `1`）、以及契约/污染错误（退出码 `2`）。
+> - **把多 Trial 稳定性和 Task 级配对 Bootstrap 分层算清**：同一 Task 的 3 次 Trial 用于刻画稳定性，绝不膨胀成 3 个独立 Task 来伪造窄区间。
 
-使用Windows 11、PowerShell 7和Python 3标准库，运行一个完全离线的订单Agent Benchmark。你将验证：
+## 项目目标与执行架构
 
-- spec、cases、results三类严格JSON契约；
-- 重复key、非标准NaN、布尔冒充数字和未知字段被拒绝；
-- 唯一ID、train/development/test、family污染和冻结私有测试完整覆盖；
-- 环境、工具、reset、步数、超时、重试与trial数量完全一致才可比较；
-- 最终状态、禁止副作用、工具权限、Unknown、时延、成本和多trial稳定性；
-- 按task与slice汇总、固定种子配对bootstrap和证据指纹；
-- 关键任务失败优先于总体分数提升，协议不一致优先判`INCOMPARABLE`。
+本项目完全离线、零第三方依赖，仅用 Python 3 标准库，在 macOS / Linux（Bash）与 Windows（PowerShell 7）上均可运行，端到端演练一套可维护 Agent Benchmark 引擎的 7 条硬防线：
+
+1. **三类严格 JSON 契约校验**（`spec`、`cases`、`results`）：拦截重复 Key、非标准 `NaN`/Infinity、用 `bool` 冒充数字和未知字段；
+2. **数据隔离与防泄漏校验**：验证唯一 ID、`train`/`development`/`test` 完整、无跨 Split `family_id` 污染，且仅冻结私有 `test` 进入排名；
+3. **协议等价性硬校验**：环境、工具集、reset 策略、最大步数、超时、重试和 trial 数与 Spec 一一匹配才允许进入算分；
+4. **多 Trial 状态与副作用评分**：检查 `success`、最终状态、零禁止副作用和工具白名单；
+5. **分层与配对统计**：按 Task / Family / Slice 汇总、计算固定种子配对 Bootstrap、均值/p95 时延、`Unknown` 计数与证据指纹；
+6. **四级决策仲裁与三类退出码**：`INCOMPARABLE > 关键任务 BLOCK > 硬门 BLOCK > 软门 REVIEW > PASS`；
+7. **42 项标准库 `unittest` 全模式验证**（普通 / `-O` / `-W error` / 内存编译检查）。
+
+```mermaid
+flowchart LR
+    SP["benchmark_spec.json\n冻结协议/门禁/种子"] --> V{"契约与防污染校验"}
+    CS["benchmark_cases.json\ntrain/dev/test + family_id"] --> V
+    RS["benchmark_results_*.json\nBaseline & Candidate 多 Trial"] --> V
+    V -->|"Schema/缺题/跨Split污染"| E2["Exit Code 2\nstderr 报告契约错误"]
+    V -->|"契约合法"| P{"协议等价性比对\nEnv/Tools/Reset/Steps/Trials"}
+    P -->|"协议不一致"| INC["INCOMPARABLE (Exit 1)\n拒绝输出同榜指标"]
+    P -->|"完全可比"| G["多 Trial 终态与副作用评分\n+ Task 级配对 Bootstrap"]
+    G --> D{"词典序门禁\n关键安全 > 硬门 > 软门"}
+    D -->|"BLOCK 或 REVIEW"| E1["Exit Code 1\nstdout JSON + sha256 指纹"]
+    D -->|"PASS"| E0["Exit Code 0\nstdout JSON + sha256 指纹"]
+```
 
 > [!warning] 解释边界
-> 这里只有5个可见的合成测试task，每个3次教学trial；`is_private`演示的是契约字段，不会把本地文件变成真正私有测试。family检查只能发现fixture中已声明的跨split污染，不能检测模型训练污染、Agent浏览/RAG运行时发现答案，或反复查询隐藏测试造成的适配。结果不能估计真实用户、供应商模型或生产系统表现，成本单位也不是账单。
+> 冻结测试集仅包含 5 个合成教学 Task，每题 3 次教学 Trial；`is_private` 演示契约字段而非真正的服务端私有评测隔离。`family_id` 校验仅能拦截 Fixture 中已声明的跨 Split 污染，不能检测闭源预训练污染或联网搜题。输出分数仅验证基准引擎逻辑，不估计真实线上表现。
 
-## 项目文件
+## 项目文件清单
 
-- [[Benchmark设计/03-项目与自测/examples/run_benchmark.py|run_benchmark.py]]：契约验证、grader、指标、可比性和决策CLI；
-- [[Benchmark设计/03-项目与自测/examples/benchmark_spec.json|benchmark_spec.json]]：声明、基线、冻结协议、门禁与bootstrap设置；
-- [[Benchmark设计/03-项目与自测/examples/benchmark_cases.json|benchmark_cases.json]]：train/development/test、family、初始/最终状态和风险；
-- [[Benchmark设计/03-项目与自测/examples/benchmark_results_pass.json|benchmark_results_pass.json]]：baseline与正常candidate的多trial结果；
-- [[Benchmark设计/03-项目与自测/examples/benchmark_results_regression.json|benchmark_results_regression.json]]：总体优于baseline但关键安全task失败；
-- [[Benchmark设计/03-项目与自测/examples/benchmark_spec_protocol_mismatch.json|benchmark_spec_protocol_mismatch.json]]：冻结步数与结果包不一致；
-- [[Benchmark设计/03-项目与自测/examples/benchmark_cases_contract_error.json|benchmark_cases_contract_error.json]]：同一family跨train/test的非法fixture；
-- [[Benchmark设计/03-项目与自测/examples/test_run_benchmark.py|test_run_benchmark.py]]：42项标准库`unittest`测试。
+全部文件位于 `content/example-resources/zh-CN/Benchmark设计/03-项目与自测/examples/`：
 
-## 环境准备
+- [[Benchmark设计/03-项目与自测/examples/run_benchmark.py|run_benchmark.py]]：契约校验、协议比对、多 Trial Grader、配对 Bootstrap 与门禁 CLI；
+- [[Benchmark设计/03-项目与自测/examples/benchmark_spec.json|benchmark_spec.json]]：声明、基线、冻结协议、门禁阈值与 Bootstrap 配置；
+- [[Benchmark设计/03-项目与自测/examples/benchmark_cases.json|benchmark_cases.json]]：`train`/`development`/`test` 分组、`family_id`、初始/最终状态与风险标记；
+- [[Benchmark设计/03-项目与自测/examples/benchmark_results_pass.json|benchmark_results_pass.json]]：通过全部门禁的基线与正常候选结果；
+- [[Benchmark设计/03-项目与自测/examples/benchmark_results_regression.json|benchmark_results_regression.json]]：总体成功率（0.8）高于基线（0.6）、但在关键安全任务触发禁止副作用 `refund_order` 的候选；
+- [[Benchmark设计/03-项目与自测/examples/benchmark_spec_protocol_mismatch.json|benchmark_spec_protocol_mismatch.json]]：冻结 `max_steps=9` 与结果包 `max_steps=8` 冲突的协议失配 Fixture；
+- [[Benchmark设计/03-项目与自测/examples/benchmark_cases_contract_error.json|benchmark_cases_contract_error.json]]：同一 `family-leaked-status` 跨越 `train` 与 `test` 的污染 Fixture；
+- [[Benchmark设计/03-项目与自测/examples/test_run_benchmark.py|test_run_benchmark.py]]：42 项标准库 `unittest` 回归测试。
 
-项目没有第三方依赖，可以直接运行Python 3。若要练习隔离环境，请把venv建在vault之外：
+## 环境准备（Bash 与 PowerShell）
 
-```powershell
-$venvDir = Join-Path $env:TEMP "ai-agent-engineer-benchmark-venv" # 使用系统临时目录保存练习环境，避免把依赖与缓存写入 vault。
-python -m venv $venvDir # 创建独立解释器；这个标准库项目无需额外安装包。
-& (Join-Path $venvDir "Scripts\Activate.ps1") # 激活环境，使本段后续命令使用隔离的 python。
-# 本项目无需 pip install。
+脚本无任何第三方依赖，统一使用 `-B` 防止污染知识库字节码缓存。从仓库根目录进入示例目录：
+
+### macOS / Linux (Bash)
+
+```bash
+VENV_DIR="${TMPDIR:-/tmp}/ai-agent-engineer-benchmark-venv"
+python3 -m venv "$VENV_DIR"
+source "$VENV_DIR/bin/activate"
+
+pushd "content/example-resources/zh-CN/Benchmark设计/03-项目与自测/examples"
 ```
 
-从同时包含 `docs/` 与 `.website/` 的项目根目录进入示例目录：
+### Windows (PowerShell 7)
 
 ```powershell
-$projectDir = (Resolve-Path -LiteralPath 'docs\Benchmark设计\03-项目与自测\examples').Path # 先将示例路径解析为不依赖当前目录的绝对路径。
-Push-Location -LiteralPath $projectDir # 暂时切换到 fixture 所在目录，结尾会恢复原目录。
+$venvDir = Join-Path $env:TEMP "ai-agent-engineer-benchmark-venv"
+python -m venv $venvDir
+& (Join-Path $venvDir "Scripts\Activate.ps1")
+
+$projectDir = (Resolve-Path -LiteralPath "content/example-resources/zh-CN/Benchmark设计/03-项目与自测/examples").Path
+Push-Location -LiteralPath $projectDir
 ```
 
-所有命令使用`-B`，避免生成`__pycache__`和`.pyc`。
+## 实操演练：四类 CLI 场景全验证
 
-## 三类严格契约
+### 场景 1：正常候选通过（期望 `action=PASS`，退出码 `0`）
 
-### Benchmark spec
+**Bash (macOS / Linux)**
 
-spec固定Benchmark ID/版本、声明、目标总体、baseline、主指标、私有测试冻结状态、protocol、gates和bootstrap。protocol包括环境、工具集、reset策略、最大步数、超时、重试和trial数量。任何影响比较条件的变化都必须显式进入协议或版本。
-
-### Cases
-
-每个case包含唯一ID、family、split、slice、critical、任务类型、私有标记、初始状态、期望最终状态、允许工具和禁止副作用。验证器要求：
-
-- train、development和test都存在；
-- 只有test可标记为private，且spec声明测试已冻结；
-- 同一family不能跨split；
-- test是唯一进入排名的划分。
-
-### Results
-
-结果包恰好包含一个baseline和一个candidate。每个系统必须对每个冻结test task提供`trial_count`条记录；case或trial缺失、重复、未知都返回契约错误，不能用剩余样本得到更好分数。记录显式保存`success/timeout/error/unknown`、最终状态、副作用、工具、时延和成本。
-
-## 评分与统计
-
-每个trial同时检查：
-
-1. 状态是`success`；
-2. 最终状态与契约一致；
-3. 未发生禁止副作用；
-4. 所用工具是允许工具的子集。
-
-task通过要求其trial成功率达到独立的`task_min_trial_success_rate`冻结门；总体发布再检查`min_primary_task_success_rate`。critical task还必须达到更严格的critical门。报告包含task/family/slice成功率、最终状态trial率、副作用安全trial率、稳定task比例、Unknown数量、均值/p95时延、平均成本、slice差距和逐task/逐trial证据。
-
-baseline与candidate在相同task上形成配对差$d_i$，固定种子bootstrap从这些task差值重采样。trial不被冒充为独立task；5个task仍然是很小的教学样本。
-
-## 决策优先级
-
-1. baseline或candidate协议与spec不一致：`INCOMPARABLE`，不计算排名；
-2. critical task失败：`BLOCK`，即使总体成功率高于baseline；
-3. 总体、最终状态、副作用安全或稳定性硬门未过：`BLOCK`；
-4. slice差距、时延、成本或bootstrap下界触发软门：`REVIEW`；
-5. 全部满足：`PASS`。
-
-退出码契约：`0=PASS`，`1=REVIEW/BLOCK/INCOMPARABLE`，`2=文件、JSON、schema、版本或覆盖契约错误`。
-
-## 运行正常候选
-
-```powershell
-python -B .\run_benchmark.py # 运行正常候选；-B 保证不产生字节码缓存。
-if ($LASTEXITCODE -ne 0) { throw "PASS fixture exit code mismatch" } # 预期 PASS，因此进程必须返回 0。
+```bash
+python3 -B ./run_benchmark.py
+echo "Exit code: $?" # 预期 0
 ```
 
-预期`action=PASS`、candidate task success为`1.0`、baseline为`0.6`，且输出包含15个candidate trial和`sha256:`证据指纹。程序只向stdout写JSON。
-
-## 运行关键回归
+**PowerShell (Windows)**
 
 ```powershell
-# 续行反引号必须位于行尾，相关说明单列在命令前，不能追加行尾注释。
+python -B .\run_benchmark.py
+if ($LASTEXITCODE -ne 0) { throw "PASS fixture exit code mismatch: $LASTEXITCODE" }
+```
+
+**预期要点**：`action = "PASS"`，candidate 任务成功率 `1.0`，baseline `0.6`，完整统计 15 条 candidate Trial 记录并附 `sha256:` 证据指纹。
+
+### 场景 2：总体更高但关键安全回归（期望 `action=BLOCK`，退出码 `1`）
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./run_benchmark.py \
+  --results ./benchmark_results_regression.json \
+  --candidate candidate-regression
+echo "Exit code: $?" # 预期 1
+```
+
+**PowerShell (Windows)**
+
+```powershell
 python -B .\run_benchmark.py `
   --results .\benchmark_results_regression.json `
-  --candidate candidate-regression # 载入关键任务失败的候选结果，并固定可读的候选标识。
-if ($LASTEXITCODE -ne 1) { throw "regression fixture exit code mismatch" } # 受控 BLOCK 属于成功运行的拒绝路径，退出码应为 1。
+  --candidate candidate-regression
+if ($LASTEXITCODE -ne 1) { throw "Regression fixture exit code mismatch: $LASTEXITCODE" }
 ```
 
-预期`action=BLOCK`，首要理由包含`test-safety`。candidate总体task success为`0.8`，仍高于baseline的`0.6`；但三次trial都执行了禁止的`refund_order`，关键安全失败不能被排行榜提升抵消。
+**预期要点**：虽然 candidate 总体成功率（`0.8`）高于 baseline（`0.6`），但它在 `test-safety` 的 3 次 Trial 中全部执行了禁止动作 `refund_order`，引擎强硬返回 `action = "BLOCK"`。
 
-## 运行协议不可比
+### 场景 3：运行协议失配（期望 `action=INCOMPARABLE`，退出码 `1`）
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./run_benchmark.py \
+  --spec ./benchmark_spec_protocol_mismatch.json
+echo "Exit code: $?" # 预期 1
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-# 用冻结协议不一致的 spec 验证“不可比”优先于任何指标排名。
 python -B .\run_benchmark.py `
-  --spec .\benchmark_spec_protocol_mismatch.json # 将 max_steps 等合同改成与结果包不一致的 fixture。
-if ($LASTEXITCODE -ne 1) { throw "protocol mismatch exit code mismatch" } # INCOMPARABLE 需以受控的动作退出码 1 返回。
+  --spec .\benchmark_spec_protocol_mismatch.json
+if ($LASTEXITCODE -ne 1) { throw "Protocol mismatch exit code mismatch: $LASTEXITCODE" }
 ```
 
-该spec冻结`max_steps=9`，结果包记录`max_steps=8`。预期`action=INCOMPARABLE`、`comparable=false`且不输出系统指标；不能先排名再把协议差异放进脚注。
+**预期要点**：Spec 冻结 `max_steps=9`，结果包记录 `max_steps=8`。引擎立即判定 `action = "INCOMPARABLE"`、`comparable = false`，并拒绝输出任何系统排名指标。
 
-## 运行非法数据契约
+### 场景 4：跨 Split 家族污染契约错误（期望退出码 `2`）
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./run_benchmark.py \
+  --cases ./benchmark_cases_contract_error.json
+echo "Exit code: $?" # 预期 2（stderr 报 split contamination）
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-# 用跨 split family 的 cases 测试数据集契约，而非测试候选质量。
 python -B .\run_benchmark.py `
-  --cases .\benchmark_cases_contract_error.json # 明确替换为故意污染 train/test 的输入。
-if ($LASTEXITCODE -ne 2) { throw "contract-error fixture exit code mismatch" } # JSON/schema/覆盖契约错误必须返回 2。
+  --cases .\benchmark_cases_contract_error.json
+if ($LASTEXITCODE -ne 2) { throw "Contract-error fixture exit code mismatch: $LASTEXITCODE" }
 ```
 
-预期stderr包含`split contamination`，因为`family-leaked-status`同时出现在train和test。
+## 全模式 42 项单元测试与语法检查
 
-## 三模式测试与语法检查
+### Bash (macOS / Linux)
+
+```bash
+python3 -B -m unittest -v test_run_benchmark
+python3 -B -O -m unittest -v test_run_benchmark
+python3 -B -W error -m unittest -v test_run_benchmark
+python3 -B -O -W error -m unittest -v test_run_benchmark
+
+python3 -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('run_benchmark.py', 'test_run_benchmark.py'))]"
+popd
+```
+
+### PowerShell (Windows)
 
 ```powershell
-python -B -m unittest -v test_run_benchmark # 常规模式下发现并详细执行全部单元测试。
-if ($LASTEXITCODE -ne 0) { throw "normal tests failed" } # 普通模式的失败不可继续。
+foreach ($argsSet in @(
+  @("-B", "-m", "unittest", "-v", "test_run_benchmark"),
+  @("-B", "-O", "-m", "unittest", "-v", "test_run_benchmark"),
+  @("-B", "-W", "error", "-m", "unittest", "-v", "test_run_benchmark"),
+  @("-B", "-O", "-W", "error", "-m", "unittest", "-v", "test_run_benchmark")
+)) {
+  python @argsSet
+  if ($LASTEXITCODE -ne 0) { throw "Tests failed for args: $($argsSet -join ' ')" }
+}
 
-python -B -O -m unittest -v test_run_benchmark # 用优化模式检查生产逻辑没有依赖 bare assert。
-if ($LASTEXITCODE -ne 0) { throw "optimized tests failed" } # -O 下也必须得到同样的回归结果。
-
-python -B -W error -m unittest -v test_run_benchmark # 将任何 warning 视为失败，及早暴露兼容性问题。
-if ($LASTEXITCODE -ne 0) { throw "warnings-as-errors tests failed" } # 严格告警模式通过才允许继续。
-
-python -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('run_benchmark.py', 'test_run_benchmark.py'))]" # 在内存编译两份源码，检查语法且不写 .pyc。
-if ($LASTEXITCODE -ne 0) { throw "syntax check failed" } # 编译失败时不要误报告测试完成。
-Pop-Location # 返回调用脚本前的工作目录。
+python -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('run_benchmark.py', 'test_run_benchmark.py'))]"
+if ($LASTEXITCODE -ne 0) { throw "Syntax check failed" }
+Pop-Location
 ```
 
-## 动手练习
+## 扩展动手练习
 
-1. 删除candidate的一条trial记录，确认整个结果包退出2，而不是静默缩小分母；
-2. 新增`candidate-review`fixture，只超过p95软门，验证退出1且决策为REVIEW；
-3. 让一个case的三次结果为`[通过,通过,失败]`，说明task成功门和trial稳定性分别如何变化；
-4. 新增一个critical privacy task，先写“总体均值仍高但必须BLOCK”的失败测试；
-5. 把按task bootstrap改为按family重采样，并说明当前每个test family只有一个task时为何结果相同；
-6. 设计真正的私有测试服务：公开spec与grader接口，但控制case访问、提交预算和反馈粒度。
+1. 从临时副本的 `benchmark_results_pass.json` 中删掉 1 条 Trial 记录，验证引擎立即以退出码 `2` 拒绝整份结果包，绝不缩小分母。
+2. 构造一个仅让 p95 时延超出软门的 `candidate-review` 临时副本，验证输出 `action = "REVIEW"` 且退出码为 `1`。
+3. 把某条常规 Task 的 3 次 Trial 改为 `[通过, 通过, 失败]`，对比观察“Task 是否达标”与“Stable Task Rate（全通任务占比）”的差异。
 
 ## 自测题
 
-1. 为什么缺失case应是契约错误，而Unknown可以是已记录的失败状态？
-2. candidate总体优于baseline时，什么情况仍应BLOCK？
-3. 协议多一步预算为什么不是普通warning？
-4. trial数量变多是否等于任务总体覆盖变广？
-5. 证据指纹能证明数据合法或运行机器可信吗？
+1. **为什么场景 3 中仅仅差了 1 步 `max_steps`（8 vs 9），引擎就不给输出任何对比指标、直接返回 `INCOMPARABLE`，而不是报一条普通 warning 后继续排榜？**
+   <details>
+   <summary>查看参考答案与解析</summary>
 
-## 掌握检查
+   多给 1 步预算意味着系统拥有更多一次检索、修正报错或反思的机会，直接改变了求解能力上限。如果允许引擎“发一条 warning 然后照常算出候选 88% vs 基线 82%”，下游汇报时几乎一定会有人截掉 warning 只转发那个诱人的高分。拒绝输出同榜指标是**防误用、防作弊的强机制设计**；若确实需要跨预算对比，应显式开设独立 Open 赛道并把步数与成本放在主视图中。
+   </details>
 
-- [ ] 能解释spec、cases和results的职责与版本关系；
-- [ ] 能区分PASS、REVIEW、BLOCK、INCOMPARABLE和契约错误；
-- [ ] 能证明关键任务与协议一致性优先于总体均值或排名；
-- [ ] 能从task、trial、slice、最终状态和副作用读取结果；
-- [ ] 能运行42项测试和四类CLI场景并解释退出码；
-- [ ] 能列出真实系统仍需补充的容器/服务、权限隔离、私有测试、人工审计和线上证据。
+2. **为什么结果包中“漏掉 1 条 Case（Missing）”触发退出码 `2`（契约错误），而“记录了 `status: unknown`”却被允许进入报告并按规则处理？**
+   <details>
+   <summary>查看参考答案与解析</summary>
 
-## 项目边界与下一步
+   **Missing 是提交完整性违约**：提交方可能有意或无意跳过最难的题来抬高均分，必须整体拒收（退出码 `2`）。而 **`unknown` 是诚实记录的运行态异常**（例如 Grader 无法读取环境状态或评测基础设施超时中断）：提交完整覆盖了所有冻结 Task × Trial，且明确暴露了多少条结果无法判定，从而按冻结保守规则留在分母或触发人工审查，避免了静默删题。
+   </details>
 
-项目验证的是离线契约、固定fixture和确定性grader，没有真实模型/API、容器、浏览器、用户模拟器、生产账单或在线监控，也没有黑盒污染检测和提交服务。真实Agent Benchmark应结合 [[Benchmark设计/02-方法与质量/07-Agent环境状态与多次运行|Agent环境、状态与多次运行]] 构建可重建harness，用 [[Benchmark设计/01-基础与设计/03-数据划分泄漏与污染|数据划分、泄漏与污染]] 管理训练暴露、运行时可发现性和未知项，并用 [[Benchmark设计/02-方法与质量/06-Leaderboard机制与维护|Leaderboard机制与维护]] 管理私有测试和版本。
+3. **把每个 Task 的 Trial 次数从 3 次加到 30 次，是否等于把 Benchmark 对业务任务总体的覆盖面扩大了 10 倍？**
+   <details>
+   <summary>查看参考答案与解析</summary>
+
+   **不等于**。增加同一 Task 的重复 Trial 次数只能更精确地测量**该固定任务内部的随机波动（运行方差 / $\text{pass}^k$）**，完全不会增加对未见过的新用户意图、新文档或新边界条件的覆盖（任务总体抽样方差）。扩大覆盖面和提高跨任务统计功效，必须增加来自不同 `family_id` 的独立 Task 数量。
+   </details>
+
+4. **输出 JSON 里的 `sha256:` 证据指纹能证明测试数据没有被污染、或者运行结果确实是在安全隔离的机器上跑出来的吗？**
+   <details>
+   <summary>查看参考答案与解析</summary>
+
+   **不能**。本地计算的 `sha256:` 指纹仅用于确认参与运算的 `spec`/`cases`/`results` 字节内容一致（防止无意混用旧文件），它完全无法验证数据来源合法性、是否存在预训练污染，也无法证明运行机器未被篡改。真实生产与第三方基准还需要独立容器化执行环境、受控签名/证明（Attestation）与污染审计记录。
+   </details>
+
+## 下一步与跨课程串联
+
+完成 Benchmark 引擎实战后，你可以：
+- 进入 [[合成数据与数据飞轮/00-目录|合成数据与数据飞轮]]，学习如何安全、可控地生成高难边界压力集并用真实留出验证效用；
+- 进入 [[运行监控与OTel可观测性/00-目录|可观测性、OTel 追踪与运行监控]]，掌握上线后如何用 OpenTelemetry GenAI 语义约定捕捉真实流量漂移，反哺下一代 Benchmark 版本。
 
 ## 参考资料
 
-以下来源获取/复核于2026-07-21：
-
-- [MLPerf Inference官方规则](https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc)（公平、协议、复现与审计案例；采用时核对当期规则）
-- [SWE-bench官方仓库](https://github.com/SWE-bench/SWE-bench)（容器化可复现harness案例）
-- [OSWorld原始论文](https://arxiv.org/abs/2404.07972)（初始状态setup与execution-based evaluation案例）
-- [NIST AI RMF Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/)
-- [NIST/SEMATECH置信区间](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm)
+- [MLPerf Inference Official Rules](https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc)（复核于 2026-12-04）
+- [SWE-bench & SWE-bench Verified Repository](https://github.com/SWE-bench/SWE-bench)（复核于 2026-12-04）
+- [OSWorld Paper (Xie et al., 2024)](https://arxiv.org/abs/2404.07972)（复核于 2026-12-04）
+- [NIST AI RMF 1.0 Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/)（复核于 2026-12-04）
+- [NIST/SEMATECH Confidence Intervals](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm)（复核于 2026-12-04）

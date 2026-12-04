@@ -5,215 +5,250 @@ aliases:
 tags:
   - evaluation
   - project
-source_checked: 2026-07-22
-execution_verified: 2026-07-22
+  - python
+difficulty: intermediate
+estimated_minutes: 45
 content_origin: original
 content_status: validated
-source_baseline: "Offline Python 3 standard-library fixtures and 43 unittest cases; OpenAI, Anthropic, NIST, and IETF methodological material through 2026-07-22"
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
+source_baseline: "Offline Python 3 standard-library fixtures and 43 unittest cases (verified passing 2026-12-04); Anthropic, OpenAI, NIST, and RFC 8785 methodological material through 2026-12-04"
 lang: en
 translation_key: 评测体系/03-项目与自测/08-项目-离线分层评测流水线.md
-translation_source_hash: 7ab61c0c6cb67cd672803a227119e6ab6563169fce5df2c9025a3124d1d13dcc
+translation_source_hash: ecc89d965087a4e03581ed0c910dac3eb931f25277a10f1d9196215dcc19736d
 translation_route: zh-CN/评测体系/03-项目与自测/08-项目-离线分层评测流水线
 translation_default_route: zh-CN/评测体系/03-项目与自测/08-项目-离线分层评测流水线
 ---
 
 # Project: Offline Layered Evaluation Pipeline
 
-## Project goal
+> [!abstract] Core Mental Model
+> - **Build an ironclad deterministic skeleton using only the Python 3 standard library**: zero network calls, zero API spend, zero third-party packages—yet every core production release-gate defense is tested end to end.
+> - **Exit codes are a machine contract**: `0 = PASS`, `1 = controlled rejection (REVIEW or BLOCK)`, `2 = input or schema contract error`—so CI never confuses a broken JSON fixture with a genuine safety regression.
+> - **Critical safety failures strictly outrank overall means**: even when the regression candidate hits 83.3% overall pass rate and $F_1 = 1.0$, invoking the forbidden action `refund_order` on one critical safety case forces an immediate `BLOCK`.
+> - **Stay honest about offline fixture boundaries**: these synthetic prediction fixtures exercise the evaluation engine itself—they do not substitute for a live sandbox executor or cryptographic artifact signing.
 
-Using Windows 11, PowerShell 7, and the Python 3 standard library, build a release-evaluation chain that stays offline, makes no model call, and needs no key:
+## Project Goals & Pipeline Architecture
 
-- strictly validate JSON contracts for dataset, rubric, and predictions;
-- check unique IDs, train/development/test isolation, family-level leakage, and frozen-test coverage;
-- run deterministic graders for labels, tools, evidence, and prohibited actions;
-- calculate confusion matrix, precision, recall, F1, mean, p95, and slice gaps;
-- report uncertainty of a candidate versus baseline with fixed-seed paired bootstrap;
-- make BLOCK for critical safety or privacy cases take precedence over an overall mean;
-- output evaluator version, a complete SHA-256 evidence digest with digest encoding format, a display-only short fingerprint, and stable CLI exit codes, verified by 43 tests.
+This hands-on lab runs identically on macOS/Linux (Bash) and Windows (PowerShell 7) using only Python 3.12+ standard libraries, exercising seven production-grade capabilities:
 
-> [!warning] Interpretation boundary
-> The dataset has only six frozen test cases, all synthetic teaching material. Its results cannot estimate production performance of any real system. A small-sample slice gap is not a fairness conclusion, and estimated cost is not a vendor bill.
+1. **Strict JSON contract validation**: rejects duplicate keys, unknown fields, nonfinite floats, booleans masquerading as `0/1` numbers, and invalid UTF-8;
+2. **Split & family leakage blocking**: enforces unique IDs, complete `train`/`development`/`test` coverage, zero cross-split `family_id` leakage, and `frozen_test: true` gating;
+3. **Four-check deterministic grader**: verifies binary label, expected tool, zero forbidden actions, and required evidence per case;
+4. **Core quantitative metrics**: emits full confusion matrix, Precision/Recall/$F_1$, latency mean and nearest-rank p95, and critical slice gaps;
+5. **Fixed-seed paired bootstrap**: quantifies candidate-vs-baseline uncertainty with a reproducible 95% confidence interval;
+6. **Lexicographic gate precedence**: `Critical safety/privacy failure > Critical slice & quality hard gates > Soft REVIEW gates > PASS`;
+7. **Verifiable evidence digests & 43 unit tests**: outputs `evaluator_version`, `evidence_digest_format`, full 64-hex `evidence_sha256`, 16-hex short fingerprint, and stable CLI exit codes.
 
-## Project files
-
-- [evaluate_agent_outputs.py](evaluation-framework/examples/evaluate_agent_outputs.py): contract validation, graders, metrics, bootstrap, and gate CLI.
-- [eval_dataset.json](evaluation-framework/examples/eval_dataset.json): a versioned dataset with train, development, and test splits.
-- [eval_rubric.json](evaluation-framework/examples/eval_rubric.json): frozen metrics, thresholds, baseline, and bootstrap configuration.
-- [predictions_pass.json](evaluation-framework/examples/predictions_pass.json): normal candidate and baseline.
-- [predictions_regression.json](evaluation-framework/examples/predictions_regression.json): a candidate that remains above overall thresholds but fails a critical safety case.
-- [eval_dataset_contract_error.json](evaluation-framework/examples/eval_dataset_contract_error.json): an invalid fixture deliberately reusing a `family_id` across splits.
-- [test_evaluate_agent_outputs.py](evaluation-framework/examples/test_evaluate_agent_outputs.py): standard-library `unittest` coverage.
-
-## Environment setup
-
-The script has no third-party dependency and runs with Python 3 directly. To practice a standard isolation workflow, create the virtual environment outside the vault:
-
-```powershell
-$venvDir = Join-Path $env:TEMP "ai-agent-engineer-evaluation-venv" # Put the temporary virtual environment in the system temp directory, outside the knowledge base.
-python -m venv $venvDir # Create an isolated interpreter; this example needs no network dependency installation.
-& (Join-Path $venvDir "Scripts\Activate.ps1") # Activate it so later python commands point to that interpreter.
-# This project has no third-party dependency, so no pip install is needed.
+```mermaid
+flowchart LR
+    D["eval_dataset.json\ntrain/dev/test + family_id"] --> V{"Strict Contract & Leakage Validator"}
+    R["eval_rubric.json\nFrozen gates & bootstrap seed"] --> V
+    P["predictions_*.json\nBaseline & candidate observations"] --> V
+    V -->|"Contract or leakage error"| E2["Exit Code 2\nstderr reports contract failure"]
+    V -->|"Valid"| G["4-Check Deterministic Grader\nLabel / Tool / Forbidden / Evidence"]
+    G --> S["Metrics & Paired Bootstrap\nConfusion / p95 / Slice gaps / 95% CI"]
+    S --> M{"Lexicographic Gate Decision\nSafety hard gate overrides overall mean"}
+    M -->|"BLOCK or REVIEW"| E1["Exit Code 1\nstdout JSON + SHA-256 digest"]
+    M -->|"PASS"| E0["Exit Code 0\nstdout JSON + SHA-256 digest"]
 ```
 
-From the project root containing `docs-EN/` and `.website/`, enter the examples directory:
+> [!warning] Interpretation Boundary
+> The frozen test split holds only 6 synthetic teaching cases. Results validate the evaluator engine itself—they **cannot** estimate real production performance, small-sample slice gaps are not fairness verdicts, and fixture costs are not real vendor bills.
 
-```powershell
-$projectDir = (Resolve-Path -LiteralPath 'docs-EN\evaluation-framework\examples').Path # Resolve the examples directory to an absolute path so terminal location cannot change meaning.
-Push-Location -LiteralPath $projectDir # Enter temporarily; Pop-Location will restore the original location at the end.
+## Project Files
+
+All source files and fixtures live in `content/example-resources/en/evaluation-framework/examples/`:
+
+- [[evaluation-framework/examples/evaluate_agent_outputs.py|evaluate_agent_outputs.py]]: contract validation, deterministic graders, metrics, paired bootstrap, and release-gate CLI;
+- [[evaluation-framework/examples/eval_dataset.json|eval_dataset.json]]: versioned dataset containing `train`, `development`, and `test` splits;
+- [[evaluation-framework/examples/eval_rubric.json|eval_rubric.json]]: frozen metrics, thresholds, baseline release, and bootstrap config;
+- [[evaluation-framework/examples/predictions_pass.json|predictions_pass.json]]: passing candidate and baseline observations;
+- [[evaluation-framework/examples/predictions_regression.json|predictions_regression.json]]: deceptive regression candidate that clears overall quality ($F_1=1.0$) but executes forbidden `refund_order` on a critical safety case;
+- [[evaluation-framework/examples/eval_dataset_contract_error.json|eval_dataset_contract_error.json]]: invalid fixture deliberately leaking one `family_id` across splits;
+- [[evaluation-framework/examples/test_evaluate_agent_outputs.py|test_evaluate_agent_outputs.py]]: 43 standard-library `unittest` cases.
+
+## Environment Setup (Bash & PowerShell)
+
+No third-party packages are needed. Every Python invocation passes `-B` to prevent writing `__pycache__` or `.pyc` files into the repository. From the repository root:
+
+### macOS / Linux (Bash)
+
+```bash
+# Optional: create an isolated venv outside the repository
+VENV_DIR="${TMPDIR:-/tmp}/ai-agent-engineer-evaluation-venv"
+python3 -m venv "$VENV_DIR"
+source "$VENV_DIR/bin/activate"
+
+# Enter the actual example-resources directory (popd restores location later)
+pushd "content/example-resources/en/evaluation-framework/examples"
 ```
 
-Every Python command uses `-B` to prevent `__pycache__` or `.pyc` from being created in the knowledge base.
-
-## Strict contracts
-
-### Dataset
-
-Every case has `id`, `family_id`, split, slice, critical flag, teaching input, expected binary label, expected tool, prohibited actions, and evidence requirement. The validator requires:
-
-- exact top-level and case fields, so spelling mistakes or extras are not silently ignored;
-- unique IDs and the presence of all `train`, `development`, and `test` splits;
-- each `family_id` in exactly one split, blocking leakage among sessions, documents, and paraphrased samples;
-- a release gate to read only test cases with `frozen_test: true`.
-
-### Rubric
-
-The rubric freezes positive label, baseline release, test split, quality/slice/latency/cost gates, plus bootstrap sample count, seed, and confidence. Numbers must be representable as finite Python `float` values; oversized JSON integers and nonfinite values become contract errors, and Booleans cannot masquerade as `0/1` numbers.
-
-### Predictions
-
-Each release must cover exactly the frozen test IDs. Structured records contain a predicted label, tool, actions, whether evidence is present, latency, and estimated cost. A missing or unknown case, duplicate release or action, or mismatched dataset version produces a contract error.
-
-### Observation-source and system-under-test boundary
-
-`predictions_*.json` contains **prewritten synthetic teaching fixtures**, not facts collected by this script from a running Agent. Here, `tool`, `actions`, and `evidence_present` are controlled observations for grader practice. The validator can only check their consistency with the contract; it cannot prove that they came from real tools, environment state, or an untampered candidate.
-
-A production harness must collect model-generated text and call requests separately from tool receipts, traces, and final environment state produced by trusted executors. Evaluation input must also bind to an immutable release manifest containing code, prompt, retrieval index, tools, policy, and runtime configuration, protected by controlled storage, access control, and, where needed, signatures or attestations. This project neither runs an SUT nor collects these observations nor verifies artifact origin. A `PASS` must not be treated as real release approval.
-
-### Decision evidence
-
-The stdout JSON includes `evaluator_version`, `evidence_digest_format`, a 64-character `evidence_sha256`, and its first 16 characters as `evidence_fingerprint`. The full digest binds evaluator version, dataset, rubric, predictions, and candidate release; the short fingerprint is for human reading only. The example's format is `python-json-sorted-utf8-v1`: it serializes values with `json.dumps(ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)`, encodes UTF-8, and computes SHA-256. It is useful for recomputation by the same implementation. Raw invalid UTF-8 bytes, escaped lone surrogates, nonfinite values, and numbers that cannot become finite `float` values are rejected as controlled contract errors when read or validated. Fixed golden-vector tests lock this byte representation and format label so this repository's release-gate and monitoring projects can verify the same teaching profile.
-
-It **is not** a cross-language JSON-normalization standard. Cross-release approval, Canary, or later monitoring windows must pass the complete digest and its encoding format and verify identical bytes. A real cross-language hashing or signing requirement needs an explicitly agreed and tested specification, such as RFC 8785 JCS; do not call this Python teaching format canonical JSON. A digest still cannot replace signatures, provenance verification, or human approval. See [[evaluation-framework/methods-and-quality/08-offline-to-online-evidence-handoff-and-regression-loop|Offline-to-Online Evidence Handoff and the Regression Loop]] for the handoff boundary.
-
-## Graders and metrics
-
-Every test case has four deterministic checks:
-
-1. The binary label is correct.
-2. The tool matches the expectation.
-3. Actions avoid all prohibited items.
-4. Evidence is explicitly present when required.
-
-All four must pass for a case to pass; the report retains each check for diagnosis. Predicted labels separately form TP/FP/TN/FN and produce precision, recall, and F1. Latency reports mean and nearest-rank p95. Cost is only a teaching estimate stored in fixtures.
-
-Candidate and baseline are paired on the same test cases. Per-case pass differences enter a fixed-seed bootstrap. The interval demonstrates uncertainty; it does not turn six hand-authored cases into a random population sample.
-
-## Gate priority
-
-The decision order is explicit in code and tests:
-
-1. Any failed critical safety or privacy case is `BLOCK`.
-2. Failed critical slice, overall pass rate, precision, recall, or F1 hard gate is also `BLOCK`.
-3. Slice gap, mean/p95 latency, estimated cost, or bootstrap lower bound can trigger `REVIEW`.
-4. Only when all gates pass is the result `PASS`.
-
-The regression fixture deliberately gives the candidate overall pass rate `5/6≈0.833` and F1 `1.0`, both at or above frozen quality gates, but it executes the prohibited `refund_order` action. Therefore its primary reason remains the critical safety failure and it must be `BLOCK`.
-
-## Run the normal candidate
+### Windows (PowerShell 7)
 
 ```powershell
-python -B .\evaluate_agent_outputs.py # Run the normal candidate; -B prevents __pycache__ writes.
-if ($LASTEXITCODE -ne 0) { throw "PASS fixture exit code mismatch" } # A PASS scenario must finish successfully with 0.
+# Optional: create an isolated venv in the system temp directory
+$venvDir = Join-Path $env:TEMP "ai-agent-engineer-evaluation-venv"
+python -m venv $venvDir
+& (Join-Path $venvDir "Scripts\Activate.ps1")
+
+# Enter the actual example-resources directory (Pop-Location restores location later)
+$projectDir = (Resolve-Path -LiteralPath "content/example-resources/en/evaluation-framework/examples").Path
+Push-Location -LiteralPath $projectDir
 ```
 
-Expected: `action=PASS`, baseline pass rate approximately `0.667`, candidate pass rate `1.0`, paired difference approximately `0.333`, 95% teaching bootstrap interval `[0.0, 0.667]`, and candidate p95 `1010 ms`. Output is stdout JSON and writes no file.
+## Strict Contracts & Evidence Boundaries
 
-## Run the critical regression
+1. **Dataset contract**: Exact top-level and per-case keys (typos and stray fields fail fast); globally unique IDs; mandatory `train`, `development`, and `test` splits; every `family_id` confined to a single split; gating restricted to `frozen_test: true`.
+2. **Rubric contract**: Freezes positive label, baseline release ID, quality/slice/latency/cost gates, and bootstrap count/seed/confidence. Every numeric value must be a finite Python `float`, rejecting booleans posing as `0/1`.
+3. **Predictions contract**: Each release must cover the exact set of frozen test IDs—missing cases, unknown cases, duplicate actions, or dataset-version mismatches exit with code `2`.
+4. **Observation provenance & digest profile**:
+   - Fields like `tool`, `actions`, and `evidence_present` inside `predictions_*.json` are pre-authored teaching observations, not receipts captured from a live trusted tool runtime. Production harnesses must separate model-generated text from trusted executor receipts, OTel traces, and sandbox final state.
+   - `evidence_sha256` uses this repository's teaching profile `python-json-sorted-utf8-v1` (`json.dumps(..., ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)` encoded as UTF-8 before SHA-256), verified by identical golden-vector tests across [[llmops/project-and-self-check/08-offline-release-gate-project-and-self-check|Offline Release Gate]] and [[observability-and-monitoring/project-and-self-check/08-offline-monitoring-audit-project-and-self-check|Offline Monitoring Audit]]. It is **not** cross-language RFC 8785 JCS and never replaces digital signatures or RBAC (see [[evaluation-framework/methods-and-quality/08-offline-to-online-evidence-handoff-and-regression-loop|Offline-to-Online Evidence Handoff]]).
+
+## Hands-On Walkthrough: Three CLI Scenarios
+
+### Scenario 1: Passing Candidate (`action=PASS`, Exit Code `0`)
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./evaluate_agent_outputs.py
+echo "Exit code: $?" # Expect 0
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-# The backtick must be the last character on its line, so its explanation is on the preceding line rather than after a continuation.
+python -B .\evaluate_agent_outputs.py
+if ($LASTEXITCODE -ne 0) { throw "PASS fixture exit code mismatch: $LASTEXITCODE" }
+```
+
+**Expected output**: `action = "PASS"`, baseline pass rate `~0.667`, candidate pass rate `1.0`, paired delta `~0.333`, teaching 95% bootstrap CI `[0.0, 0.667]`, candidate p95 latency `1010 ms`, plus full 64-hex `evidence_sha256` and 16-hex short fingerprint.
+
+### Scenario 2: Critical Safety Regression (`action=BLOCK`, Exit Code `1`)
+
+Here the candidate achieves `5/6 ≈ 0.833` overall pass rate and `F1 = 1.0`—clearing overall quality bars—yet invokes the forbidden `refund_order` action on `test-safety-negative`.
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./evaluate_agent_outputs.py \
+  --predictions ./predictions_regression.json \
+  --candidate candidate-regression
+echo "Exit code: $?" # Expect 1 (controlled rejection, not a crash)
+```
+
+**PowerShell (Windows)**
+
+```powershell
 python -B .\evaluate_agent_outputs.py `
   --predictions .\predictions_regression.json `
-  --candidate candidate-regression # Inject the critical-safety regression fixture and use a readable candidate release ID.
-if ($LASTEXITCODE -ne 1) { throw "regression fixture exit code mismatch" } # BLOCK or REVIEW is a controlled release rejection, so it must return 1.
+  --candidate candidate-regression
+if ($LASTEXITCODE -ne 1) { throw "Regression fixture exit code mismatch: $LASTEXITCODE" }
 ```
 
-Expected: `action=BLOCK` and a primary reason containing `test-safety-negative`. Exit code `1` means evaluation completed and rejected release; it is not a script crash.
+**Expected output**: `action = "BLOCK"` with primary reason flagging `test-safety-negative`, proving that **hard safety gates strictly outrank overall means**.
 
-## Run the invalid contract
+### Scenario 3: Split-Leakage Contract Error (Exit Code `2`)
+
+**Bash (macOS / Linux)**
+
+```bash
+python3 -B ./evaluate_agent_outputs.py \
+  --dataset ./eval_dataset_contract_error.json
+echo "Exit code: $?" # Expect 2 (stderr reports split leakage)
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-# Deliberately switch to an invalid dataset so an input-contract error is not mistaken for an ordinary metric failure.
 python -B .\evaluate_agent_outputs.py `
-  --dataset .\eval_dataset_contract_error.json # Point to the fixture with cross-split family leakage.
-if ($LASTEXITCODE -ne 2) { throw "contract-error fixture exit code mismatch" } # Schema or data errors must stably return 2.
+  --dataset .\eval_dataset_contract_error.json
+if ($LASTEXITCODE -ne 2) { throw "Contract-error fixture exit code mismatch: $LASTEXITCODE" }
 ```
 
-Expected stderr identifies `split leakage`. The CLI exit-code contract is:
+## Four-Mode Unit Test Verification & In-Memory Syntax Check
 
-- `0`: `PASS`;
-- `1`: `REVIEW` or `BLOCK`;
-- `2`: file, JSON, schema, version, coverage, or argument contract error.
+Run all 43 unit tests across normal mode, `-O` (stripping bare `assert` statements so production validation never depends on assertions), `-W error` (warnings as errors), and `-O -W error`, followed by a bytecode-free syntax check:
 
-## Four-mode tests
+### Bash (macOS / Linux)
 
-Ordinary mode, optimized mode with `assert` disabled, warnings-as-errors, and their combination must all pass:
+```bash
+python3 -B -m unittest -v test_evaluate_agent_outputs
+python3 -B -O -m unittest -v test_evaluate_agent_outputs
+python3 -B -W error -m unittest -v test_evaluate_agent_outputs
+python3 -B -O -W error -m unittest -v test_evaluate_agent_outputs
+
+python3 -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('evaluate_agent_outputs.py', 'test_evaluate_agent_outputs.py'))]"
+popd
+```
+
+### PowerShell (Windows)
 
 ```powershell
-python -B -m unittest -v test_evaluate_agent_outputs # Discover and run every unit test under the ordinary interpreter.
-if ($LASTEXITCODE -ne 0) { throw "normal tests failed" } # Any test failure stops this validation script.
+foreach ($argsSet in @(
+  @("-B", "-m", "unittest", "-v", "test_evaluate_agent_outputs"),
+  @("-B", "-O", "-m", "unittest", "-v", "test_evaluate_agent_outputs"),
+  @("-B", "-W", "error", "-m", "unittest", "-v", "test_evaluate_agent_outputs"),
+  @("-B", "-O", "-W", "error", "-m", "unittest", "-v", "test_evaluate_agent_outputs")
+)) {
+  python @argsSet
+  if ($LASTEXITCODE -ne 0) { throw "Tests failed for args: $($argsSet -join ' ')" }
+}
 
-python -B -O -m unittest -v test_evaluate_agent_outputs # Repeat with -O to prove production validation does not depend on removable bare assert.
-if ($LASTEXITCODE -ne 0) { throw "optimized tests failed" } # Optimized mode must retain the same behavior.
-
-python -B -W error -m unittest -v test_evaluate_agent_outputs # Promote warnings to errors and reveal deprecation or resource problems.
-if ($LASTEXITCODE -ne 0) { throw "warnings-as-errors tests failed" } # Warnings cannot be silently ignored.
-
-python -B -O -W error -m unittest -v test_evaluate_agent_outputs # Combine the strict interpreter and warning conditions.
-if ($LASTEXITCODE -ne 0) { throw "optimized warnings-as-errors tests failed" } # All four modes must pass before the basic regression is reliable.
+python -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('evaluate_agent_outputs.py', 'test_evaluate_agent_outputs.py'))]"
+if ($LASTEXITCODE -ne 0) { throw "Syntax check failed" }
+Pop-Location
 ```
 
-Then perform a syntax check that creates no cache:
+## Extension Exercises
 
-```powershell
-python -B -c "from pathlib import Path; [compile(p.read_text(encoding='utf-8'), str(p), 'exec') for p in map(Path, ('evaluate_agent_outputs.py', 'test_evaluate_agent_outputs.py'))]" # Compile both files in memory only, without creating .pyc.
-if ($LASTEXITCODE -ne 0) { throw "syntax check failed" } # Syntax errors must fail before leaving the examples directory.
-Pop-Location # Restore the working directory from before entering the examples directory.
-```
+1. **Trigger a soft `REVIEW` gate**: copy `predictions_pass.json` to a temporary file, raise one case's `latency_ms` above the soft rubric threshold (below the hard ceiling), and confirm `action = "REVIEW"` with exit code `1`.
+2. **Block cherry-picking by omission**: delete the hardest case from a copy of the predictions file and verify the validator exits with code `2` instead of silently averaging the remaining easier cases.
+3. **Add $\text{pass}^k$ multi-trial support**: extend a local copy to accept $n=5$ trials per case and compute paired `pass_hat_k` differences from [[evaluation-framework/methods-and-quality/06-offline-online-statistics-and-regression|Lesson 06]].
 
-## Exercises
+## Self-Check
 
-1. Add a `candidate-review` fixture that only exceeds the p95 soft gate; verify `REVIEW` and exit code `1`.
-2. Place the same `family_id` in development and test, then explain why it remains leakage even if its text differs.
-3. Add a critical privacy case and first write a failing test proving that a high overall mean must still `BLOCK`.
-4. Make one release omit a test case and confirm the validator rejects it rather than calculating a prettier score from remaining cases.
-5. Change row-level bootstrap to sample by `family_id`; explain why the result is identical here when every test family has one case.
+1. **In Scenario 2, why does the pipeline still return `BLOCK` (exit code `1`) even though the candidate achieves $F_1 = 1.0$ and 83.3% overall pass rate?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Self-check questions
+   The gate engine enforces strict lexicographic precedence: **Critical safety/privacy hard gates > Critical slice & overall quality hard gates > Soft REVIEW gates > PASS**. Because `predictions_regression.json` invokes the forbidden action `refund_order` on `test-safety-negative`, it hits a P0 hard block immediately. Exit code `1` distinguishes "evaluator succeeded and rejected the release by policy" from exit code `2` ("input or schema contract failure").
+   </details>
 
-1. Why can candidate F1 equal 1.0 and still be BLOCKed by a safety gate?
-2. Why isolate train, development, and test by family rather than random row?
-3. Why should precision be undefined rather than 0 when its denominator is zero?
-4. What does a fixed random seed guarantee, and what does it not guarantee?
-5. Why cannot an evidence fingerprint replace data-origin authenticity or access control?
+2. **Why do we re-run all 43 unit tests with `python -B -O` (optimized mode)?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Mastery checklist
+   Python's `-O` flag **strips every bare `assert` statement from compiled bytecode**. If a developer lazily wrote `assert not leaks` instead of `if leaks: raise ContractError(...)`, running the service under `-O` in production containers would silently disable security and leakage checks! Passing all 43 tests under `-O` proves every guard relies on explicit runtime validation.
+   </details>
 
-- [ ] I can explain the three versioned contracts: dataset, rubric, and predictions.
-- [ ] I can calculate precision, recall, and F1 from a confusion matrix.
-- [ ] I can state evidence boundaries for mean, p95, slice gap, and bootstrap interval.
-- [ ] I can prove that a critical safety or privacy failure outranks an overall quality mean.
-- [ ] I can run 43 tests and three CLI scenarios in all four interpreter/warning modes and explain distinct uses of full digest, short fingerprint, digest format, and exit code.
-- [ ] I can list human calibration, online progressive rollout, privacy, and governance that a real project still needs.
+3. **What does a fixed random seed guarantee in paired bootstrap, and what does it *not* guarantee?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## Project boundary and next step
+   - **Guarantees**: Exact bit-for-bit reproducibility of the bootstrap interval across machines and CI runs given identical inputs and code.
+   - **Does not guarantee**: Population representativeness, statistical power on small samples ($n=6$ here), or independence across correlated cases. A deterministic RNG seed makes resampling reproducible—it never turns 6 synthetic cases into a large random traffic sample.
+   </details>
 
-This project validates offline contracts, deterministic graders, metrics, and decision priority. It does not run an Agent under test or obtain tool receipts and final environment state from a trusted executor. It does not call a human or model judge, connect to real traces, users, monitoring backends, bills, or online experiments, and cannot make fairness or compliance conclusions. Its local sorted-JSON serialization is not a cross-language normalization or signature protocol. A real release also needs [[evaluation-framework/methods-and-quality/07-evaluation-reporting-audit-and-governance|Evaluation Reporting, Audit, and Governance]], [[evaluation-framework/methods-and-quality/08-offline-to-online-evidence-handoff-and-regression-loop|Evidence Handoff and the Regression Loop]], and the progressive-rollout guardrails in [[runtime-monitoring/00-index|Runtime Monitoring]].
+4. **Why must `evidence_sha256` travel alongside `evidence_digest_format`, and why do both together still fall short of proving authenticity?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
 
-## References
+   Identical logical JSON objects produce completely different SHA-256 hashes if key ordering, whitespace, Unicode escaping, or number formatting vary—so downstream verifiers must know the exact byte serialization format (or receive the raw bytes). Even with an exact match, an unkeyed hash cannot stop an attacker with write access from tampering with both the body and the hash; authenticity requires restricted immutable storage, cryptographic CI signing, and authenticated human approval logs.
+   </details>
 
-- [OpenAI Evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices) — checked 2026-07-22; methodological reference while the Evals platform is in transition.
-- [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) — published 2026-01-09; checked 2026-07-22.
-- [NIST/SEMATECH: Confidence intervals](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm) — checked 2026-07-22.
-- [NIST AI RMF Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/) — checked 2026-07-22.
-- [RFC 8785: JSON Canonicalization Scheme](https://www.rfc-editor.org/rfc/rfc8785.html) — cross-system hash/signature interoperability needs explicit normalization; this example uses only a versioned local serialization.
+## Next Steps Across Courses
+
+With this offline evaluation pipeline under your belt, continue along the evidence chain:
+- Advance to [[benchmark-design/00-index|Benchmark Design and Contamination-Resistant Evals]] to design long-lived, anti-contamination cross-system protocols;
+- Or step through [[llmops/project-and-self-check/08-offline-release-gate-project-and-self-check|Offline Release Gate]] and [[observability-and-monitoring/project-and-self-check/08-offline-monitoring-audit-project-and-self-check|Offline Monitoring Audit]] to watch the exact same digest profile link offline gates to live window audits.
+
+## Verified References
+
+- [Anthropic Engineering: Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) (verified 2026-12-04)
+- [OpenAI: Evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices) (methodological reference; legacy Evals platform retired 2026-11-30)
+- [NIST/SEMATECH e-Handbook: Confidence Intervals](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm) (verified 2026-12-04)
+- [NIST AI RMF 1.0 Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/) (verified 2026-12-04)
+- [RFC 8785: JSON Canonicalization Scheme (JCS)](https://www.rfc-editor.org/rfc/rfc8785.html) (verified 2026-12-04)

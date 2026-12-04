@@ -8,17 +8,24 @@ tags:
 aliases:
   - Agent Planning and Termination
   - Agent Stop Conditions
-source_checked: 2026-07-21
+difficulty: advanced
+estimated_minutes: 40
+source_checked: 2026-12-04
 content_origin: original
 content_status: dynamic
 lang: en
-translation_key: Agent 核心/04-计划、进度与终止条件.md
-translation_source_hash: ef00635651ed8070418a54e64251044c99d36f941e76475769ae7600f8219a19
-translation_route: zh-CN/Agent-核心/04-计划、进度与终止条件
-translation_default_route: zh-CN/Agent-核心/04-计划、进度与终止条件
+translation_key: Agent核心/04-计划、进度与终止条件.md
+translation_source_hash: cf41ca03cf3e7d5188b2671adf989d2ea9089c15aec6916dee3018008ac5de6e
+translation_route: zh-CN/Agent核心/04-计划、进度与终止条件
+translation_default_route: zh-CN/Agent核心/04-计划、进度与终止条件
 ---
 
 # Agent Planning, Progress, and Termination
+
+> [!abstract] Core Mental Model
+> - **Plans are revisable hypotheses; constraints are immutable guardrails**: across ReAct, Plan-and-Solve, and Reflection loops, subgoals may change whenever new observations arrive—but user scope, tool allowlists, budgets, approvals, and stop rules must never loosen during replanning.
+> - **No observable state change means no real progress**: `max_steps` is only a last-resort circuit breaker. A production harness tracks a progress vector, hashes repeated actions, catches `A → B → A → B` oscillation cycles, and caps pure text-bloat turns.
+> - **Completion is an external verifier's verdict, never a model claim**: modeling `waiting_approval`, `waiting_input`, `blocked`, `budget_exhausted`, `rejected`, `cancelled`, `failed`, and `completed` as an explicit 8-state machine ensures every exit emits an auditable stop envelope.
 
 ## Objective
 
@@ -41,7 +48,7 @@ A plan does not predict every future step. Its value is to:
 
 A usable plan item is:
 
-~~~yaml
+```yaml
 id: verify-current-state # Stable subgoal ID for events, tests, and recovery.
 status: in_progress # Runtime may continue because this item is not finished.
 goal: Confirm whether ticket-7 is still open # Narrow a natural-language goal into a verifiable question.
@@ -52,7 +59,7 @@ success_evidence: # Required external evidence for subgoal success.
 failure_policy: # Predictable terminal behavior for each error class.
   transient: Retry at most twice # Retry transient errors finitely to avoid an infinite loop.
   permanent: failed # An unrecoverable error enters a failed terminal state.
-~~~
+```
 
 “Analyze first, then solve the problem” is not an executable plan when it lacks external evidence and boundaries.
 
@@ -77,21 +84,17 @@ Replanning must not change immutable constraints:
 
 Persist which plan items changed and which observation justified the change. There is no need to preserve or expose a model’s private reasoning chain.
 
-## Three planning granularities
+## Core Planning Topologies: ReAct, Plan-and-Solve, and Reflection
 
-### Reactive
+Do not assume a longer plan is smarter—plans consume context and decay quickly as the environment changes. Production runtimes typically choose among (or compose) three planning topologies:
 
-Decide only the next action each turn. This fits short tasks and high-feedback environments and keeps context small, but can become locally greedy or cycle.
+| Topology | Execution Mechanism | Strength | Common Failure Mode & Harness Countermeasure |
+| --- | --- | --- | --- |
+| **ReAct (Reactive)** | Decides only the next action each turn from fresh observations | Lightweight context; ideal for high-feedback exploration | Local greediness or `A → B → A → B` oscillation → add repeat/cycle watchdog and step caps |
+| **Plan-and-Solve (Stepwise Refinement)** | Lists verifiable high-level subgoals up front, expanding concrete tool calls just in time | Clear global direction and transparent progress reporting | Sticking to a stale plan after environment drift → treat plan items as versioned hypotheses with revision reasons |
+| **Reflection (Evaluator–Optimizer)** | Generator produces a candidate; an independent verifier/evaluator supplies structured feedback for revision | Major quality lift for code repair, long-form synthesis, and strict schemas | Self-congratulatory loops or endless micro-edits → ground critique in objective external tests and cap reflection rounds |
 
-### High-level plan plus stepwise refinement
-
-List subgoals first, then create concrete actions when an item is reached. This fits most engineering Agents: it supplies global direction without pretending to know every tool call.
-
-### Fixed workflow plus a local Agent
-
-Code defines the high-risk main path; an Agent explores only at one node. This is the most predictable option and is often suitable for production.
-
-Do not assume a longer plan is smarter. Plans themselves consume context and become stale as the environment changes.
+In software engineering and complex research tasks, **Plan-and-Solve paired with test-driven Reflection** is a dominant pattern (covered deeply in [[coding-agents-and-harness/00-index|Coding Agents and Harness Engineering]]); on high-risk business paths, wrap local exploration inside a **fixed workflow shell**.
 
 ## Progress must be observable
 
@@ -105,7 +108,7 @@ Every step should change at least one category:
 
 You can define a progress vector:
 
-~~~jsonc
+```jsonc
 { // Observable indicators for determining whether work is really advancing.
   "subgoals_done": 2, // Number of subgoals supported by external evidence.
   "subgoals_total": 5, // Total plan items; plan rewrites must retain a version history.
@@ -114,7 +117,7 @@ You can define a progress vector:
   "state_version": 8, // Authoritative state version for these metrics; avoids mixing stale snapshots.
   "consecutive_failures": 0 // Consecutive failure count used by the failure budget.
 }
-~~~
+```
 
 > [!note] JSONC teaching notation
 > Text after slash comments explains each line; remove it before copying the payload as strict JSON.
@@ -144,9 +147,44 @@ Respond in this order:
 1. Use structured error to guide one parameter correction.
 2. Switch to an allowed strategy.
 3. Request human input.
-4. End as blocked, failed, or budget_exhausted.
+4. End as `blocked`, `failed`, or `budget_exhausted`.
 
-Maximum steps are only a final guardrail; they cannot replace progress semantics.
+Maximum steps are only a final guardrail; they cannot replace progress semantics. Below is a minimal Python 3.12+ watchdog you can embed directly into a harness to catch repeated calls, 2-step oscillation cycles, and text-only stalls early:
+
+```python
+from collections import deque
+import hashlib
+import json
+
+class ProgressWatchdog:
+    """Catch repeated calls, A->B->A->B oscillation, and no-action text bloat before max_steps burns out."""
+
+    def __init__(self, max_no_action_turns: int = 3) -> None:
+        self.recent_sigs: deque[str] = deque(maxlen=6)
+        self.no_action_turns = 0
+        self.max_no_action_turns = max_no_action_turns
+
+    def record_turn(self, tool: str | None, args: dict[str, object], state_version: int) -> str | None:
+        if tool is None:
+            self.no_action_turns += 1
+            return "text_expansion_stall" if self.no_action_turns >= self.max_no_action_turns else None
+
+        self.no_action_turns = 0
+        canonical = json.dumps({"t": tool, "a": args, "v": state_version}, sort_keys=True, separators=(",", ":"))
+        sig = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+        # 1. Identical action emitted twice against the exact same state version
+        if self.recent_sigs and self.recent_sigs[-1] == sig:
+            return "repeated_action_same_state"
+
+        self.recent_sigs.append(sig)
+        # 2. Detect 2-step oscillation cycle (A -> B -> A -> B)
+        if len(self.recent_sigs) >= 4:
+            a, b, c, d = list(self.recent_sigs)[-4:]
+            if a == c and b == d and a != b:
+                return "oscillation_cycle_detected"
+        return None
+```
 
 ## Completion is a verifier conclusion
 
@@ -164,7 +202,24 @@ A verifier must also check negative conditions: no out-of-scope changes, no real
 
 ## Terminal-state machine
 
-At minimum, distinguish:
+```mermaid
+stateDiagram-v2
+    [*] --> running
+    running --> waiting_input : Missing parameters or ambiguity
+    running --> waiting_approval : Freeze high-risk write action
+    waiting_input --> running : User supplies clarification
+    waiting_approval --> running : Valid approval granted
+    waiting_approval --> rejected : Human explicitly rejects
+    running --> blocked : External dependency or permission unavailable
+    blocked --> running : Dependency restored
+    running --> completed : External verifier confirms evidence
+    running --> failed : Unrecoverable error or retries exhausted
+    running --> budget_exhausted : Step / time / cost limit hit
+    running --> cancelled : User or system cancels run
+    waiting_approval --> cancelled : Cancelled while waiting
+```
+
+At minimum, distinguish these eight waiting and terminal states:
 
 | State | Meaning | Recoverable? |
 | --- | --- | --- |
@@ -183,7 +238,7 @@ Do not treat waiting as failed, and do not treat “policy has no next action”
 
 At termination, return:
 
-~~~jsonc
+```jsonc
 { // Recoverable budget-exhaustion result that never pretends to be success.
   "run_id": "run-42", // Identifies the run a user or scheduler must handle.
   "phase": "budget_exhausted", // States that budget, not goal completion, caused termination.
@@ -199,7 +254,7 @@ At termination, return:
     "checkpoint_version": 7 // Resume only while this checkpoint remains valid.
   } // End safe-resume object.
 }
-~~~
+```
 
 This tells the user what happened, what did not happen, whether side effects exist, and how to continue.
 
@@ -246,10 +301,49 @@ Simulate a failure at file 70. Can the user tell whether the first 69 committed,
 ## Self-check
 
 1. Why is a plan a hypothesis rather than an immutable script?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Agents almost always begin with incomplete environment visibility. The very first read may reveal that a ticket is already closed, a file moved, permissions changed, or the user clarified an extra constraint. Treating an initial plan as an immutable script wastes budget or mutates stale assumptions. Modeling plans as versioned hypotheses allows safe replanning when new observations arrive while the harness holds hard constraints (scope, allowlist, budget, approval, security policy) strictly invariant.
+
+</details>
+
 2. Why can continuously generating new text still be no progress?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+LLMs readily rephrase context, expand outlines, or debate themselves without taking any grounding action—creating "text bloat" that burns tokens without moving reality. Engineering progress requires an observable change in at least one concrete dimension: external environment state, newly verified evidence (tests/receipts), shrinking candidate space or open questions, subgoal transitions, or an explicit control-state pause/exit.
+
+</details>
+
 3. What does a verifier check after a model says “done”?
-4. How does waiting_approval behave differently from failed?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+A model's `finish_candidate` is merely a request for acceptance. The external verifier checks both **positive completion evidence** (passing tests and type checks, durable downstream state and matching receipt, dated primary-source coverage) and **negative safety invariants** (no out-of-scope file edits, no leaked secrets, no unreconciled side effects).
+
+</details>
+
+4. How does `waiting_approval` behave differently from `failed`?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+`waiting_approval` is a **recoverable pause state**: the high-risk action is frozen in a checkpoint with its fingerprint, state version, and expiry; the worker releases resources until an authorized approver decides, after which resumption executes the frozen action directly. `failed` is a **terminal state**: executable `pending_action` records must be cleared so stale approvals cannot fire later, and the stop envelope must report completed side effects and the exact preconditions required before starting a new run.
+
+</details>
+
 5. Why cannot maximum steps alone detect oscillation?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+With `max_steps=20`, an agent trapped in an `A → B → A → B` tool cycle (or endless summary rewriting) starting at step 3 burns 17 expensive turns of tokens, tool quota, and latency before finally failing with a generic `budget_exhausted` that hides the real root cause. Tracking normalized action-state signatures and consecutive no-action turns stops loops immediately and triggers fallback or human escalation.
+
+</details>
 
 You have mastered this lesson when you can write a plan item, progress vector, verifier, and stop envelope.
 
@@ -259,7 +353,7 @@ Continue to [[agent-core/05-long-running-agent-checkpoints-recovery-and-idempote
 
 ## References
 
-The following are original papers or first-party engineering sources, obtained or rechecked on 2026-07-21.
+The following are original papers or first-party engineering sources, checked on 2026-12-04.
 
 - [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)
 - [OpenAI: A practical guide to building agents](https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/)

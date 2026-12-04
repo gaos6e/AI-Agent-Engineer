@@ -3,94 +3,192 @@ title: "Project: Create and Validate an Agent Skill"
 aliases:
   - Agent Skill creation project
 tags:
-  - agent-skills
+  - Agent-Skills
   - project
-source_checked: 2026-07-22
+  - testing
+difficulty: intermediate
+estimated_minutes: 90
+content_origin: original
+content_status: dynamic
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 lang: en
 translation_key: Agent Skills/学习路线/06-项目-创建并验证技能.md
-translation_source_hash: 7d453ef88d93c2377a52f6e14cc43f83785f22e3a67bed6a59d82f00cb063b7e
+translation_source_hash: 293f9647a6d6296e54d1d6b85da35b1292dc91e4ec8b7b70861aac792b96ace2
 translation_route: zh-CN/Agent-Skills/学习路线/06-项目-创建并验证技能
 translation_default_route: zh-CN/Agent-Skills/学习路线/06-项目-创建并验证技能
 ---
 
 # Project: Create and Validate an Agent Skill
 
-## Project goal
+> [!abstract] Core Mental Model
+> - **Verify a complete production-style minimal Skill end to end**: zero network, zero third-party packages—validate `text-statistics` across directory layout, YAML frontmatter, normalized POSIX resource paths, a 1 MiB bounded deterministic CLI, and 10 positive + 10 near-miss negative trigger cases.
+> - **Prove your gates work with negative mutation tests**: run 56 offline regression tests across normal, `-O`, `-W error`, and `-O -W error` modes, then break a scratch copy intentionally to watch invalid names, path traversal, and oversized inputs fail closed.
+> - **Keep teaching validation distinct from official certification**: `validate_skill.py` is a pure-stdlib offline profile; it does not replace a full YAML parser or the official `skills-ref validate` tool.
 
-Inspect a complete `text-statistics` Skill: valid frontmatter, a clear trigger boundary, an offline script, structured output, and evaluation cases. Then make a small change and use a negative test to prove the validation is effective.
+## Problem and Intuition: Why Even a Word-Counter Skill Deserves 56 Tests
 
-## Project layout
+At first glance, `text-statistics` looks tiny: count words, characters, and lines—why bother with 56 tests?
+
+Because once a Skill enters a shared repository, 90% of real breakages hit edge contracts:
+- Someone renames the directory to `text_stats` without updating `frontmatter.name`, silently breaking discovery in stricter hosts.
+- Someone writes `scripts/../SKILL.md` or Windows backslashes `scripts\text_stats.py`, crashing Linux cloud sandboxes.
+- Someone passes a 50 MiB log file to `--file` or `--text`, blowing up memory or echoing raw sensitive text straight back into model context.
+- Someone writes a security cap using a bare Python `assert`, which disappears completely under `python -O`.
+
+This offline capstone packs every one of those invariants into a fast, repeatable stdlib project.
+
+## Architecture and Validation Pipeline
+
+```mermaid
+flowchart LR
+    DIR["examples/text-statistics/"] --> P1["1. Folder & Frontmatter Check (name == folder / [a-z0-9-] / length caps)"]
+    P1 --> P2["2. Resource Reference Contract (Normalized POSIX paths; reject '..' & escapes)"]
+    P2 --> P3["3. Static Script Syntax Check (AST compile; no bytecode cache)"]
+    P3 --> P4["4. Trigger Corpus Audit (evals.json: 10 positives + 10 near-miss negatives)"]
+    P4 --> P5["5. Runtime Behavior Suite (56 tests: 1 MiB cap / UTF-8 / non-interactive CLI / JSON stdout)"]
+    P5 --> OUT["status: ok + 56 tests OK (-O -W error)"]
+```
+
+### Project Layout
+
+All runnable files live under `content/example-resources/en/agent-skills/examples/`:
 
 ```text
 examples/
-├── validate_skill.py                 # Strict teaching-profile validator
-├── test_validate_skill.py            # 56 offline regression tests
+├── validate_skill.py                 # Strict teaching-profile validator (stdlib only)
+├── test_validate_skill.py            # 56 positive & negative offline regression tests
 └── text-statistics/
-    ├── SKILL.md
+    ├── SKILL.md                      # Valid frontmatter + workflow & scope guardrails
     ├── scripts/
-    │   └── text_stats.py
+    │   └── text_stats.py             # 1 MiB bounded UTF-8 counter (pure JSON stdout)
     └── evals/
-        └── evals.json
+        └── evals.json                # 10 should-trigger + 10 near-miss should-not-trigger
 ```
 
-The example reads only explicit command-line text or a UTF-8 file no larger than 1 MiB. The two input paths apply the same byte limit, write statistics to stdout, never use the network, never write a business file, need no credentials, and never echo the original text.
+| Key File | What to Inspect |
+| --- | --- |
+| [[agent-skills/examples/text-statistics/SKILL.md\|SKILL.md]] | Verify `name` matches parent folder, `description` scope bounds, and explicit invocation of `scripts/text_stats.py` |
+| [[agent-skills/examples/text-statistics/scripts/text_stats.py\|text_stats.py]] | Inspect how both `--text` and `--file` enforce the same 1 MiB UTF-8 byte cap without echoing source text |
+| [[agent-skills/examples/text-statistics/evals/evals.json\|evals.json]] | Review all 10 positive prompts and 10 near-miss negatives (rewriting, translation, charting) |
+| [[agent-skills/examples/validate_skill.py\|validate_skill.py]] | Examine normalized POSIX reference checks and strict teaching-profile rules |
+| [[agent-skills/examples/test_validate_skill.py\|test_validate_skill.py]] | Explore all 56 positive and adversarial regression tests |
 
-## Run it in PowerShell 7
+## Running and Verifying the Project (Bash & PowerShell)
 
-Run the following from the project root that contains both `docs-EN/` and `.website/`:
+Run the following from the repository root against `content/example-resources/en/agent-skills`:
+
+**Bash (macOS / Linux)**
+
+```bash
+cd "content/example-resources/en/agent-skills"
+python3 -B examples/validate_skill.py examples/text-statistics
+python3 -B examples/text-statistics/scripts/text_stats.py --text "Hello Agent World"
+python3 -B examples/text-statistics/scripts/text_stats.py --help
+python3 -B examples/test_validate_skill.py
+python3 -B -O examples/test_validate_skill.py
+python3 -B -W error examples/test_validate_skill.py
+python3 -B -O -W error examples/test_validate_skill.py
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-Push-Location -LiteralPath 'docs-EN\agent-skills' # Enter the course directory so the relative examples below resolve correctly
-python -B .\examples\validate_skill.py .\examples\text-statistics # Validate frontmatter, resource references, trigger corpus, and script syntax
-python -B .\examples\text-statistics\scripts\text_stats.py --text "Hello Agent world" # Demonstrate stable JSON for direct text; -B prevents bytecode caches
-python -B .\examples\text-statistics\scripts\text_stats.py --help # Show non-interactive parameters and safety notes without side effects
-python -B .\examples\test_validate_skill.py # Run the full offline regression suite in normal mode
-python -B -O .\examples\test_validate_skill.py # Verify the validator does not rely on bare assert
-python -B -W error .\examples\test_validate_skill.py # Promote warnings to failures to surface compatibility issues early
-python -B -O -W error .\examples\test_validate_skill.py # Repeat in the strictest combined mode
-Pop-Location # Restore the PowerShell working directory from before this block
+Push-Location -LiteralPath "content/example-resources/en/agent-skills"
+python -B .\examples\validate_skill.py .\examples\text-statistics
+python -B .\examples\text-statistics\scripts\text_stats.py --text "Hello Agent World"
+python -B .\examples\text-statistics\scripts\text_stats.py --help
+python -B .\examples\test_validate_skill.py
+python -B -O .\examples\test_validate_skill.py
+python -B -W error .\examples\test_validate_skill.py
+python -B -O -W error .\examples\test_validate_skill.py
+Pop-Location
 ```
 
-Expected result: the first command prints JSON with `status: ok`, ten positive and ten negative trigger cases, and the scripts it checked. The second prints `words`, `characters`, and `lines`. The third shows non-interactive argument help. All four test modes should report 56 passing tests. `-B` avoids `__pycache__`; rerunning with `-O` shows that tests do not rely on bare `assert` statements removed by optimization; `-W error` converts warnings into errors.
+### Expected Verification Output
 
-## Reading order
+1. `validate_skill.py` exits `0` with JSON showing `"status": "ok"`, 10 positive and 10 negative trigger cases, checked scripts, and `"warnings": []`.
+2. `text_stats.py --text "Hello Agent World"` prints clean JSON (`words`, `characters`, `lines`) to `stdout` without echoing the input text.
+3. `text_stats.py --help` documents mutually exclusive `--text` / `--file` flags, the 1 MiB ceiling, and exit codes.
+4. All four `test_validate_skill.py` runs report **`Ran 56 tests ... OK`**.
 
-1. Open [SKILL.md](agent-skills/examples/text-statistics/SKILL.md) and find both “what it does” and “when to use it.”
-2. Check that `name` exactly matches the parent directory, `text-statistics`.
-3. Check when the body tells the agent to run [text_stats.py](agent-skills/examples/text-statistics/scripts/text_stats.py), and verify that both `--text` and file input enforce the 1 MiB UTF-8 byte limit.
-4. Read [evals.json](agent-skills/examples/text-statistics/evals/evals.json) and review whether its positive and near-miss negative cases are realistic. It is this course's trigger-corpus format, not an official universal schema.
-5. Run the validator and tests. Then copy the example to a temporary location, deliberately change the name to `Text-Statistics`, and confirm validation fails. Do not damage the course original.
+> [!note] Supplementing With Official `skills-ref`
+> When the official `skills-ref` CLI is installed, also run `skills-ref validate ./examples/text-statistics` for full YAML spec validation. If unavailable in your environment, record it honestly as not run rather than presenting the local teaching validator as official certification.
 
-Resource references are themselves an auditable text contract: they must be canonical POSIX paths beginning with `scripts/`, `references/`, or `assets/`. Although `scripts/../SKILL.md` resolves inside the Skill root, the local validator rejects it so the same resource cannot appear under multiple confusing spellings. This is not an additional official-certification claim.
+## Mutation Experiments and Extension Task
 
-## Extension task
+### Negative Mutation Drills (Operate on a Temporary Copy Only)
 
-Before adding `--top-words N`, write the contract: input scope, Chinese and English token rules, casing, punctuation, and output schema. Then:
+1. Change `name` in your scratch copy's `SKILL.md` to `Text-Statistics` (uppercase) and confirm `validate_skill.py` rejects it immediately.
+2. Replace `scripts/text_stats.py` with `scripts/../SKILL.md` and verify non-normalized path rejection.
+3. Pass a >1 MiB UTF-8 string to `text_stats.py --text` and confirm a non-zero exit with clean `stderr` diagnostics and zero `stdout` pollution.
 
-- update the script and `--help`;
-- update the description only if the capability boundary truly changes;
-- add one ordinary, one empty-text, and one invalid-`N` test;
-- confirm that default output never exposes the original full text.
+### Extension Exercise: Add `--top-words N`
 
-## Acceptance checklist
+Write the contract before writing code:
+1. **Define the contract**: restrict `N` to integers `1..50`, specify tokenization/case-folding rules, and fix the JSON output schema.
+2. **Update CLI & `--help`**: remain offline, non-interactive, and never echo raw source passages.
+3. **Update `description` & `evals.json`**: because word frequency now enters scope, check whether formerly negative frequency-query examples need updating.
+4. **Add tests**: cover normal input, empty text, and invalid `N` (`0`, `-5`, `999`)—keeping all tests green under `-O -W error`.
 
-- [ ] The local teaching validator exits with code 0.
-- [ ] The script is non-interactive and offline, writes JSON to stdout, and gives actionable errors for missing arguments.
-- [ ] The description names a capability and its use condition without overreaching into rewriting or translation.
-- [ ] The evaluation corpus has ten positive and ten negative trigger cases, and negatives cover adjacent tasks rather than obviously irrelevant ones.
-- [ ] The 56 regression tests pass in normal, `-O`, `-W error`, and `-O -W error` modes.
-- [ ] I can explain that the local validator is neither a complete YAML parser nor certification of the official specification.
-- [ ] If official `skills-ref` is available, I also run `skills-ref validate ./examples/text-statistics`; if it is unavailable, I record that it was not run.
+## Project Acceptance Checklist
 
-## Self-check
+- [ ] `validate_skill.py` exits `0` with empty `warnings`.
+- [ ] `text_stats.py` is non-interactive, offline, emits JSON on `stdout`, and writes actionable errors to `stderr`.
+- [ ] `description` covers both capability and activation cues while excluding rewriting, translation, and summarization.
+- [ ] `evals.json` holds 10 positives and 10 near-miss negatives.
+- [ ] All 56 tests pass under normal, `-O`, `-W error`, and `-O -W error`.
+- [ ] You can articulate the boundary between this teaching validator and official `skills-ref validate`.
 
-1. Why is the parent directory name part of the contract? It keeps discovery and Skill identity stable.
-2. Why does a should-not-trigger case not require script output? It tests whether the Skill should load, not the result of execution.
-3. If the script needs to write real files, which protections should be added? At minimum: target scoping, dry run or confirmation, idempotence or rollback, and redacted logs.
+## Self-Check
 
-## References
+1. Why does the Agent Skills specification require `frontmatter.name` to match the parent directory name verbatim?
 
-- [Agent Skills Specification](https://agentskills.io/specification) — retrieved 2026-07-14.
-- [Quickstart](https://agentskills.io/skill-creation/quickstart) — retrieved 2026-07-14.
-- [Evaluating skills](https://agentskills.io/skill-creation/evaluating-skills) — retrieved 2026-07-14.
-- [Using scripts in skills](https://agentskills.io/skill-creation/using-scripts) — retrieved 2026-07-14.
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Binding `name` to the folder name establishes an **unambiguous canonical identity**. When hosts scan multiple repository and user directories, they can deduplicate Skills reliably, resolve precedence deterministically, and support explicit `/skill-name` commands without folder-vs-metadata mismatches.
+
+</details>
+
+2. Why don't `should-not-trigger` entries in `evals.json` define an expected script output?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+`should-not-trigger` cases test **Layer 2 (discovery & routing boundaries)**—the desired behavior is *not activating the Skill and never executing `scripts/text_stats.py`*. Therefore, success is measured by zero false activation rather than script output.
+
+</details>
+
+3. If you extend `text_stats.py` to write a summary report to disk, what four protections must you add?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+(1) **Canonical output path allowlisting** via `realpath` (blocking `..`, symlink escapes, and sensitive directories); (2) **default `--dry-run` or explicit `--overwrite` protection**; (3) **atomic temp-file + replace or rollback support** to avoid corrupting files on crash; and (4) **redacted summary output + Host confirmation** before mutating disk.
+
+</details>
+
+4. Why does our verification checklist run `test_validate_skill.py` under `python -B -O -W error`?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+Python's `-O` flag strips all bare `assert` statements from runtime code. If a developer accidentally guarded a 1 MiB size cap or path check using `assert` instead of raising an explicit exception, normal runs pass while `-O` exposes the broken gate immediately. Combining `-W error` catches deprecation or resource warnings at the same time.
+
+</details>
+
+## Next Step
+
+Congratulations on completing the Agent Skills curriculum! Return to the [[agent-skills/00-index|Agent Skills Course Index]] to review the mastery checklist, or continue to:
+- [[coding-agents-and-harness/00-index|Coding Agents and Harness Engineering]]: see how production coding harnesses combine Skills, repo indexing, edit contracts, and test loops;
+- [[environment-agents-and-sandboxes/00-index|Environment Agents, Sandboxes, and Computer Use]]: master browser/desktop grounding and 2026 production sandboxing architectures.
+
+## Verified References
+
+All sources below are primary specifications and guides verified on `2026-12-04`.
+
+- [Agent Skills Specification](https://agentskills.io/specification)
+- [Best Practices for Skill Creators](https://agentskills.io/skill-creation/best-practices)
+- [Evaluating Skill Output Quality](https://agentskills.io/skill-creation/evaluating-skills)
+- [Using Scripts in Skills](https://agentskills.io/skill-creation/using-scripts)

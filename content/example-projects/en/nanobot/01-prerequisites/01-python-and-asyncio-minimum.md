@@ -7,230 +7,75 @@ tags:
   - prerequisites
 lang: en
 translation_key: "examples/nanobot/01-前置知识/01-Python与异步编程最低要求.md"
-translation_source_hash: 611c061fef211ed8222a775ea2b1aab6349fc5631bfc639dd2cff1153ada6c31
 translation_route: zh-CN/examples/nanobot/01-前置知识/01-Python与异步编程最低要求
 translation_default_route: zh-CN/examples/nanobot/01-前置知识/01-Python与异步编程最低要求
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: 1600c0953939ab1707ba34a19a85d35935cf464a76883863a0f64fb9bad6811e
 ---
 
-# Python and asyncio minimum
+# Just enough Python and asyncio
 
-## Learning objectives
+Ask three questions while reading source: **What does this call return, when does it run, and where can it pause?** This page explains general Python behavior. The [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/90-quick-reference/06-asyncio-in-depth|async reference]] covers deeper concurrency details later.
 
-After this lesson, you should be able to read the following constructs in nanobot's core flow:
+## A call is not necessarily a completed operation
 
-- `dataclass`;
-- abstract base classes;
-- `async def` and `await`;
-- `asyncio.Task`, `Queue`, and `Lock`;
-- timeouts and cancellation;
-- `async with`;
-- callbacks and type annotations.
+Calling a normal `def` executes the function and returns its result. Calling `async def` returns a coroutine object, not the business result. `await` drives it and waits for its result; `asyncio.create_task()` schedules the coroutine as a Task that can advance alongside other Tasks.
 
-This is not a complete asyncio tutorial. It explains only the mental models required by the later source lessons.
+`await` does not create a thread. When an operation is unfinished, awaiting it yields control to the event loop. An already-completed awaitable may return immediately. `time.sleep()` and synchronous network calls still block the thread, even inside `async def`.
 
-## Prerequisites
+| Expression | Meaning |
+| --- | --- |
+| `result = await first()` | The current coroutine waits for first's result |
+| `await first(); await second()` | second starts after first completes |
+| `task = asyncio.create_task(first())` | Create a Task that can advance, be cancelled, and be awaited |
+| `await asyncio.gather(first(), second())` | Schedule both and wait; return results in input order |
 
-You only need to read ordinary Python functions, classes, lists, dictionaries, exceptions, and file operations.
+`gather` is not a thread pool and does not remove races. Tasks can interleave updates to the same object across awaits.
 
-## 1. A coroutine is not an already-computed result
+## Minimal experiment: why await after cancellation?
 
-Calling a normal function executes it immediately:
-
-```python
-result = normal_function()
-```
-
-Calling an `async def` function produces a coroutine. It progresses only when you `await` it, wrap it in a Task, or hand it to the event loop:
+Save this as your own `async_intro.py`, then run `python async_intro.py`. It requires Python 3.11+ with no network or third-party packages.
 
 ```python
-result = await async_function()
+import asyncio
+
+async def worker(started, cleaned):
+    try:
+        started.set()
+        await asyncio.Event().wait()
+    finally:
+        cleaned.append("closed")
+
+async def main():
+    started, cleaned = asyncio.Event(), []
+    task = asyncio.create_task(worker(started, cleaned))
+    await started.wait()
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    assert task.cancelled() and cleaned == ["closed"]
+    print("cleanup passed")
+
+asyncio.run(main())
 ```
 
-Provider requests, tool execution, message queues, and Channel sends in nanobot may wait for a network, subprocess, or another task, so many interfaces are asynchronous.
+`cancel()` requests cancellation. At a cancellable suspension point, the Task receives `CancelledError`. Awaiting the Task confirms that its `finally` block has finished. Do not routinely turn cancellation into a normal business error. An Event confirms that the worker has entered, instead of guessing scheduler timing with a short sleep.
 
-> [!warning] Reading technique
-> When you find an asynchronous function, do not stop at its definition. Search for callers that `await` it or wrap it in a Task. The real concurrency boundary usually sits at the caller.
+Predict which assertion could run too early if you remove `await task`, then make the change and observe it. Completion means explaining the cleanup; memorizing event-loop internals is unnecessary.
 
-## 2. A Task is independently progressing asynchronous work
+## Four concepts to recognize in source
 
-```python
-task = asyncio.create_task(handle_message(message))
-```
+- `async with lock`: wait for a lock before entering and release it on exit; Session history needs consistent ordering.
+- `await queue.get()`: wait when no message is available; suitable for producer-consumer handoffs.
+- `try/finally`: clean up on normal exit, exceptions, and cancellation.
+- `Callable[..., Awaitable[None]]`: an async callback whose returned awaitable must be awaited.
 
-A Task lets the event loop continue other work while one operation waits for a network or tool.
+A `dataclass` organizes data. `field(default_factory=list)` gives each instance its own list. `list[dict[str, Any]]` describes message shape without enforcing correctness at runtime; schema and business validation still matter.
 
-`AgentLoop.run()` does not block the entire message-consumption loop after receiving one message. It creates a Task for a message that can be handled independently. At the same time, a session lock prevents competing turns within one session.
-
-A useful first model is:
-
-```text
-Across sessions: may run concurrently
-Within one session: must be serialized
-A new message during one turn: may enter a pending queue
-```
-
-Source to revisit later:
-
-- `nanobot/agent/loop.py`
-  - `AgentLoop.run`
-  - `AgentLoop._dispatch`
-
-## 3. Queue connects asynchronous producers and consumers
-
-`asyncio.Queue` is useful when asynchronous components work at different rates.
-
-```python
-await queue.put(message)
-message = await queue.get()
-```
-
-Inside nanobot, `MessageBus` maintains two queues:
-
-- inbound: messages sent from a Channel or another entry point to the Agent;
-- outbound: messages sent from the Agent back to a Channel.
-
-Queue solves a handoff problem. It is not the same thing as:
-
-- Session;
-- event history;
-- RuntimeEventBus;
-- persistent storage.
-
-Related source:
-
-- `nanobot/bus/queue.py`
-- `nanobot/bus/events.py`
-
-## 4. Lock protects a critical section
-
-```python
-async with lock:
-    await update_session()
-```
-
-If two turns in one session read, modify, and save history at the same time, their ordering can break or one update can overwrite another. nanobot keeps an `asyncio.Lock` for each effective session key and handles the message only after `_dispatch()` acquires it.
-
-> [!note] Lock does not mean the whole program is single-threaded
-> It constrains only code using that lock. Different sessions can still progress concurrently, and tools may also execute concurrently.
-
-## 5. Semaphore limits total concurrency
-
-Lock answers “who may enter this critical section together?” Semaphore answers “how many tasks may enter at once?”
-
-nanobot can use `NANOBOT_MAX_CONCURRENT_REQUESTS` as a request-concurrency gate. Verify the current default and initialization in `AgentLoop` rather than relying on memory.
-
-## 6. Timeout and cancellation are not ordinary errors
-
-A common pattern is:
-
-```python
-result = await asyncio.wait_for(operation(), timeout=30)
-```
-
-A timeout commonly triggers cancellation. `asyncio.CancelledError` requires careful handling:
-
-- real cancellation must continue propagating during normal shutdown;
-- code must not swallow every cancellation and continue running;
-- cleanup of network connections, MCP transports, and background work must respect the Task that owns each resource.
-
-Useful places to observe in nanobot:
-
-- timeout and cancellation around queue consumption in `AgentLoop.run()`;
-- the LLM timeout in `AgentRunner._request_model()`;
-- Provider stream idle timeout;
-- `/stop` and task cancellation;
-- MCP connection shutdown.
-
-## 7. `async with` manages asynchronous resources
-
-```python
-async with lock:
-    ...
-```
-
-It is the asynchronous entry-and-exit protocol. Exit logic still runs if the body raises an exception. nanobot uses it for:
-
-- session locks;
-- the concurrency gate;
-- HTTP requests;
-- selected transports or streaming responses.
-
-## 8. dataclass makes runtime data explicit
-
-```python
-@dataclass
-class Message:
-    channel: str
-    content: str
-```
-
-nanobot uses dataclasses for runtime data such as:
-
-- `InboundMessage`;
-- `OutboundMessage`;
-- `AgentRunSpec`;
-- `AgentRunResult`;
-- runtime events.
-
-When reading one, ask:
-
-1. Who creates it?
-2. Who reads it?
-3. Is it written to disk?
-4. Are its fields part of a stable public contract?
-
-Do not assume that an object is persistent or public merely because it is a dataclass.
-
-## 9. An abstract base class defines a minimum contract
-
-`Tool`, `LLMProvider`, and `BaseChannel` use abstract interfaces to constrain implementations.
-
-An abstract base class says what an implementation must provide; concrete classes still determine actual behavior. For example:
-
-- `Tool.execute()` makes tool execution asynchronous;
-- `Tool.concurrency_safe` determines whether a tool may join a concurrent tool batch;
-- `BaseChannel.start()` must keep a Channel running;
-- `LLMProvider.chat()` returns a normalized `LLMResponse`.
-
-## 10. Callbacks hand events back to the caller
-
-Streaming output and progress updates commonly use callbacks:
-
-```python
-async def on_stream(delta: str) -> None:
-    ...
-```
-
-The core does not need to know whether a terminal, HTTP SSE response, or WebSocket ultimately consumes the delta. The caller supplies a callback, allowing the same AgentRunner to serve multiple surfaces.
-
-This is an important clue to nanobot's boundaries:
-
-> Core modules produce general events; an entry point or Channel decides how to present them.
-
-## Map the concepts to nanobot
-
-| Python concept | nanobot location |
-|---|---|
-| dataclass | `nanobot/bus/events.py`, `nanobot/agent/runner.py` |
-| Queue | `nanobot/bus/queue.py` |
-| Task | `AgentLoop.run()` |
-| Lock | `AgentLoop._dispatch()`, API session locks |
-| Semaphore | the `AgentLoop` concurrency gate |
-| callback | stream, progress, and retry-wait callbacks |
-| cancellation | `AgentLoop.run()`, task stop, and shutdown |
-| abstract base class | Tool, Provider, and Channel |
-
-## Self-check
-
-Explain in your own words:
-
-1. Why does `MessageBus` use a Queue while Session does not?
-2. Why does nanobot allow concurrency across sessions while locking each individual session?
-3. After `asyncio.create_task()`, why must code still retain the Task or handle its exception?
-4. Why should `CancelledError` not always be treated like an ordinary Exception?
-
-If you can answer these questions, you know enough to continue into the core flow.
-
-## Next step
-
-Read [[examples/nanobot/01-prerequisites/02-llm-messages-streaming-and-tool-calling|LLM messages, streaming, and tool calling]].
+**Continue when:** you can distinguish coroutine, Task, and result, identify suspension points, and explain cancellation cleanup. Next: [[Knowledge/AI Agent Engineer/content/example-projects/en/nanobot/01-prerequisites/02-llm-messages-streaming-and-tool-calling|messages and tool calling]].

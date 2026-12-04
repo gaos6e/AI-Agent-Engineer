@@ -8,287 +8,75 @@ lang: zh-CN
 translation_key: examples/nanobot/02-运行与源码地图/01-使用DeepSeek完成第一次请求.md
 translation_route: en/examples/nanobot/02-runtime-and-source-map/01-first-request-with-deepseek
 translation_default_route: zh-CN/examples/nanobot/02-运行与源码地图/01-使用DeepSeek完成第一次请求
+
+
+
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
 ---
 
-# 使用 DeepSeek 完成第一次请求
+# 可选在线分支：用 DeepSeek 观察真实请求
 
-## 对应源码
+先完成[[Knowledge/AI Agent Engineer/content/example-projects/zh-CN/nanobot/02-运行与源码地图/00-运行与源码地图|离线环境准备]]。这里需要有效 DeepSeek API key、可用额度和网络，会产生真实模型费用。它验证在线接入，不是学习主线的前置。本次维护没有执行带真实密钥的请求。
 
-| 运行环节 | 源码 |
-|---|---|
-| `nanobot` 命令入口 | `pyproject.toml` 的 `[project.scripts]`、`nanobot/cli/commands.py::agent`、`onboard`、`status` |
-| 配置路径与加载 | `nanobot/config/paths.py`、`nanobot/config/loader.py::load_config`、`nanobot/config/schema.py::ProvidersConfig` |
-| DeepSeek 注册信息 | `nanobot/providers/registry.py` 中名为 `deepseek` 的 `ProviderSpec` |
-| Provider 构造 | `nanobot/providers/factory.py::load_provider_snapshot`、`make_provider` |
-| OpenAI-compatible 请求实现 | `nanobot/providers/openai_compat_provider.py::OpenAICompatProvider` |
-
-## 学习目标
-
-完成本节后，你应当能够：
-
-- 从当前 `code-CN` 源码安装 nanobot；
-- 使用独立配置和 workspace，避免污染默认实例；
-- 通过环境变量提供 DeepSeek key；
-- 完成配置检查、普通请求和交互式请求；
-- 根据失败发生的位置判断问题属于安装、配置、Provider 还是 Agent runtime。
-
-## 前置知识
-
-- 能在 PowerShell 中运行命令；
-- 知道 JSON 对象和逗号规则；
-- 已阅读 [[examples/nanobot/01-前置知识/02-LLM消息、流式输出与Tool Calling|LLM 消息、流式输出与 Tool Calling]]。
-
-> [!warning] 不要粘贴真实密钥到文档
-> 本节使用 `DEEPSEEK_API_KEY` 环境变量。不要把 key 写进 Markdown、Git、截图或共享日志。
-
-## 1. 切换到当前源码
+## 隔离配置和 workspace
 
 ```powershell
-Set-Location "example\nanobot\code-CN"
+$nbInstance = Join-Path $nbLab "instance"
+$nbConfig = Join-Path $nbInstance "config.json"
+$nbWorkspace = Join-Path $nbInstance "workspace"
+python -m nanobot onboard --refresh --config $nbConfig --workspace $nbWorkspace
+$env:DEEPSEEK_API_KEY = Read-Host "DeepSeek API key" -MaskInput
 ```
 
-当前 `pyproject.toml` 要求 Python 3.11 或更高版本：
-
-```powershell
-python --version
-```
-
-## 2. 安装当前源码和开发依赖
-
-建议在你自己的 Conda 环境中运行：
-
-```powershell
-conda create -n nanobot-learning -c conda-forge --override-channels python=3.11 pip -y
-conda activate nanobot-learning
-python -m pip install -e ".[dev]"
-nanobot --version
-```
-
-如果提示符同时出现 `(base)` 和 `(venv)`，先运行 `deactivate`，避免 `python` 继续指向旧的 venv。
-
-`-e` 表示 editable install，命令实际导入当前工作区中的源码。后续阅读或示例修改后，不需要重新复制整个包。
-
-源码依据：
-
-- `pyproject.toml`
-  - `requires-python = ">=3.11"`
-  - `[project.scripts]`
-  - `nanobot = "nanobot.cli.commands:app"`
-
-## 3. 创建隔离的学习实例
-
-使用临时目录，避免修改默认的 `~/.nanobot/config.json` 和 workspace：
-
-```powershell
-$nanobotLab = Join-Path $env:TEMP "nanobot-learning"
-$nanobotConfig = Join-Path $nanobotLab "config.json"
-$nanobotWorkspace = Join-Path $nanobotLab "workspace"
-
-New-Item -ItemType Directory -Force -Path $nanobotLab | Out-Null
-nanobot onboard --config $nanobotConfig --workspace $nanobotWorkspace
-```
-
-这一步会：
-
-- 创建独立配置；
-- 将 workspace 写入该配置；
-- 初始化 workspace 模板；
-- 不改动本仓库的 `learning-CN` 或 `code-CN` 内容。
-
-相关源码：
-
-- `nanobot/cli/commands.py::onboard`
-- `nanobot/config/loader.py`
-- `nanobot/config/paths.py`
-
-## 4. 设置 DeepSeek key
-
-仅对当前 PowerShell 进程及其子进程生效：
-
-```powershell
-$env:DEEPSEEK_API_KEY = "在本机粘贴你的真实 key"
-```
-
-不要把上面这一行连同真实值保存到笔记或脚本。
-
-## 5. 编辑学习配置
-
-打开 `$nanobotConfig`，合并以下字段，不要删除 `onboard` 已生成的其他配置：
+PowerShell 7 的 `-MaskInput` 避免把真实 key 写进命令历史。不要把 key 或完整配置截图提交进仓库。`onboard --refresh` 是非交互初始化/补齐入口，已有实例仍须保留原值。打开 `$nbConfig`，合并以下字段；不要删除其他生成项。
 
 ```json
 {
-  "providers": {
-    "deepseek": {
-      "apiKey": "${DEEPSEEK_API_KEY}"
-    }
-  },
+  "providers": {"deepseek": {"apiKey": "${DEEPSEEK_API_KEY}"}},
   "modelPresets": {
     "learning": {
-      "label": "DeepSeek Learning",
       "provider": "deepseek",
-      "model": "deepseek-v4-flash",
+      "model": "deepseek-flash",
       "reasoningEffort": "none"
     }
   },
-  "agents": {
-    "defaults": {
-      "modelPreset": "learning"
-    }
-  }
+  "agents": {"defaults": {"modelPreset": "learning"}},
+  "tools": {"restrictToWorkspace": true}
 }
 ```
 
-为什么这样配置：
+`${DEEPSEEK_API_KEY}` 由配置加载器在内存解析，缺失变量应报错；环境变量本身不会因示例自动持久保存。明确写 provider 和 model，能把模型选择问题与协议适配问题分开。`restrictToWorkspace` 是文件边界设置，不能据此声称 shell 已获得操作系统沙箱。
 
-- `providers.deepseek` 对应 `ProvidersConfig.deepseek`；
-- `${DEEPSEEK_API_KEY}` 在加载时由 `config/loader.py` 解析；
-- named preset 同时绑定 Provider、模型和生成参数；
-- 显式写 `provider: deepseek` 比第一次运行时依赖自动猜测更容易调试；
-- `reasoningEffort: none` 让第一个请求先走非思考模式，减少观察变量。
+## 模型名与 nanobot 版本是两种基线
 
-当前 nanobot 源码中的 DeepSeek Provider：
+2026-10-01 核查的 [DeepSeek 官方首次调用页](https://api-docs.deepseek.com/)推荐 `deepseek-flash`；该页说明旧 `deepseek-v4-flash` 名称仍可接受，但服务映射到新版 Flash。不能用 nanobot 固定源码内的模型目录推断供应商当前服务版本。本例选官方当前名称，其他模型应运行前重新核对官方文档和账户权限。
 
-- 名称：`deepseek`
-- backend：`openai_compat`
-- 默认 API base：`https://api.deepseek.com`
-- 环境变量：`DEEPSEEK_API_KEY`
-- 注册位置：`nanobot/providers/registry.py`
+nanobot v0.3.5 的 DeepSeek registry 使用 `openai_compat` backend 与 `https://api.deepseek.com`，支持通用配置与供应商特定参数转换。`reasoningEffort: none` 用于该实例的非思考模式选择；不要推广为所有 Provider 都支持的参数含义。协议选择、reasoning 和 Responses 的细节见[[Knowledge/AI Agent Engineer/content/example-projects/zh-CN/nanobot/05-运行表面/04-Provider解析与Fallback|Provider 参考]]。
 
-> [!note] 当前模型名
-> DeepSeek 当前官方模型为 `deepseek-v4-flash` 和 `deepseek-v4-pro`。旧别名 `deepseek-chat`、`deepseek-reasoner` 已进入停用节点，因此本学习库不使用旧别名。
-
-外部依据：
-
-- [DeepSeek 官方首次调用说明](https://api-docs.deepseek.com/guides/agent_integrations/openclaw)
-- [DeepSeek 官方模型与计费页](https://api-docs.deepseek.com/quick_start/pricing/)
-
-## 6. 先检查配置
-
-`nanobot status` 只检查默认实例，不能指定 `--config`。学习实例应直接运行一个明确带配置路径的请求：
+## 检查与请求
 
 ```powershell
-nanobot agent `
-  --config $nanobotConfig `
-  --workspace $nanobotWorkspace `
-  --message "只回复：nanobot 已连接 DeepSeek"
+python -m nanobot status --config $nbConfig --workspace $nbWorkspace
+python -m nanobot agent --config $nbConfig --workspace $nbWorkspace --logs --message "Reply with one short sentence."
 ```
 
-预期结果：
+新版 `status` 接受实例路径，检查配置与 readiness，**不调用模型**。真实成功依据：请求返回非空回复、没有认证或路由错误，并能在同一实例的 Session 中定位本轮；不要求逐字服从提示词。输出格式、耗时与模型措辞会变化。
 
-- 配置能够加载；
-- Provider 能够创建；
-- 模型请求成功；
-- 输出一条正常 assistant 回复；
-- workspace 下出现 session 等运行数据。
+继续用相同参数加 `--classic` 启动简化交互式 `agent`，发送“记住数字 37”，再问“刚才的数字是什么”。这只观察会话历史，不能证明长期 Memory。创建 `$nbWorkspace/hello.txt` 后要求读取；以实际 tool call 和回填结果作为工具路径证据，不能用回答碰巧正确代替。
 
-回复文字可能不完全相同，不要把固定文本当作成功条件。
+失败时先查：导入版本 → 实例路径 → 环境变量是否存在 → preset/provider/model → HTTP 错误。401/402 通常指向认证/额度；429 要区分速率限制与配额语义；不要通过盲目增加重试修复配置。具体错误含义参考 [DeepSeek 错误码](https://api-docs.deepseek.com/quick_start/error_codes)。
 
-## 7. 打开运行日志
+**完成依据**：留下脱敏的模型选择、真实响应、工具调用与 Session 路径记录。只通过 status 时，记录“配置检查通过，真实调用未验证”。结束实验后 `Remove-Item Env:DEEPSEEK_API_KEY` 清除当前进程变量。
 
-如果请求失败，加 `--logs`：
+## 源码核对
 
-```powershell
-nanobot agent `
-  --config $nanobotConfig `
-  --workspace $nanobotWorkspace `
-  --logs `
-  --message "用一句话说明你已经就绪"
-```
+以下链接固定到 v0.3.5 的 commit；测试链接是进一步验证入口，是否实际运行见版本记录。
 
-重点观察：
-
-- 当前 config 路径；
-- workspace 路径；
-- 解析出的 Provider 和模型；
-- 请求是否到达 Provider；
-- 是认证错误、参数错误、超时还是 Agent 错误；
-- 最终是否保存 Session。
-
-## 8. 运行交互式 CLI
-
-```powershell
-nanobot agent `
-  --config $nanobotConfig `
-  --workspace $nanobotWorkspace `
-  --logs
-```
-
-依次发送：
-
-```text
-记住数字 37。
-我刚才让你记住哪个数字？
-```
-
-这个实验只证明同一个 CLI session 可以复用历史，不等于证明长期 Memory 已经工作。Session、Memory 和上下文的区别会在后续章节解释。
-
-## 9. 最小 Tool Call 观察
-
-在学习 workspace 中创建一个普通文本文件，然后让 nanobot 读取。不要让它访问真实项目或敏感目录。
-
-```powershell
-Set-Content -LiteralPath (Join-Path $nanobotWorkspace "hello.txt") `
-  -Value "nanobot-tool-check" `
-  -Encoding utf8
-```
-
-在交互式 CLI 中请求：
-
-```text
-请读取 workspace 根目录中的 hello.txt，并告诉我文件内容。
-```
-
-如果开启日志，可以观察：
-
-- 模型是否生成 Tool Call；
-- ToolRegistry 是否找到文件工具；
-- 路径是否落在 workspace；
-- tool result 是否回到下一次模型请求；
-- 最终文本是否引用正确内容。
-
-> [!note] 这不是安全测试
-> 当前实验只观察正常路径。Workspace 越权、Shell 和 SSRF 会在安全章节单独验证。
-
-## 10. 运行后检查什么
-
-检查实验目录：
-
-```powershell
-Get-ChildItem -LiteralPath $nanobotLab -Recurse -Force
-```
-
-重点识别：
-
-- `config.json`：实例配置；
-- `workspace/`：Agent 工作空间；
-- `workspace/sessions/`：Session JSONL；
-- workspace 模板和 memory 目录；
-- 后续 Gateway 运行时可能出现的 cron 数据。
-
-## 常见失败与第一判断
-
-| 现象 | 先检查 |
-|---|---|
-| 找不到 `nanobot` 命令 | Conda 环境是否已激活、editable install、`python -m nanobot --version` |
-| `${DEEPSEEK_API_KEY}` 无法解析 | 当前 PowerShell 是否设置环境变量 |
-| 401 | key 是否正确、是否复制了额外空格 |
-| 402 | DeepSeek 账户余额 |
-| 422 | 模型名、Provider 参数或生成参数 |
-| 429 | 请求频率 |
-| 500/503 | Provider 服务状态和重试 |
-| Provider 无法匹配 | preset 中是否显式写 `provider: deepseek` |
-| CLI 有回复但工具没调用 | 请求是否确实需要工具、模型是否选择直接回答、工具是否已注册 |
-
-DeepSeek 状态码含义参考 [官方错误码](https://api-docs.deepseek.com/quick_start/error_codes)。
-
-## 你应该能解释
-
-1. 为什么使用单独的 config 和 workspace？
-2. `${DEEPSEEK_API_KEY}` 在什么时候解析？
-3. 为什么 preset 要同时写 Provider 和 model？
-4. 为什么普通回复成功不能证明 Tool Call 流程也成功？
-5. 为什么交互式历史不等于长期 Memory？
-
-## 下一步
-
-阅读 [[examples/nanobot/02-运行与源码地图/02-五个入口与运行边界|五个入口与运行边界]]。
+- [nanobot/config/loader.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/config/loader.py)
+- [nanobot/config/schema.py::ModelPresetConfig](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/config/schema.py#L97)
+- [nanobot/providers/registry.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/registry.py)
+- [nanobot/providers/openai_compat_provider.py](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/providers/openai_compat_provider.py)
+- [nanobot/cli/commands.py::status](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/cli/commands.py#L667)

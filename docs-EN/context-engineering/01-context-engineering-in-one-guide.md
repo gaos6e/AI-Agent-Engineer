@@ -3,412 +3,312 @@ title: "Context Engineering: One Guide Is Enough"
 tags:
   - context-engineering
   - ai-agent
+  - gssc-pipeline
   - agentic-system
 aliases:
+  - Context Engineering Overview
   - Context Engineering in One Guide
-  - A Panoramic Introduction to Context Engineering
-content_origin: curated
+difficulty: intermediate
+estimated_minutes: 35
+content_origin: original
 content_status: dynamic
-source_checked: 2026-07-21
-source_url: https://zhuanlan.zhihu.com/p/1938967453951571269
-source_author: Duo Huang
-original_url: https://huangduo.me/2025/08/15/context-engineering/
-original_published: 2025-08-15
-retrieved: 2026-07-21
-source_baseline:
-  - 'Duo Huang''s Zhihu article, "Context Engineering: One Guide Is Enough"'
-  - The original article of the same title on the author's personal site
+source_checked: 2026-12-04
 lang: en
 translation_key: 上下文工程/01-Context Engineering，一篇就够了.md
-translation_source_hash: 0743e208a360111bf5d05e47a856c06ae256e5a7648211319eb30383a5afef04
+translation_source_hash: 4525fc28e323300799e2162023e026b85f40758025f8070774e4c3b0bd3a997d
 translation_route: zh-CN/上下文工程/01-Context-Engineering，一篇就够了
 translation_default_route: zh-CN/上下文工程/01-Context-Engineering，一篇就够了
 ---
 
 # Context Engineering: One Guide Is Enough
 
-> [!source] Source and adaptation boundary
-> This page is a structured adaptation of Duo Huang's [Zhihu article](https://zhuanlan.zhihu.com/p/1938967453951571269) and [the original post on the author's site](https://huangduo.me/2025/08/15/context-engineering/), following its What–Why–How structure. It retains the core concepts, relationships among examples, four practices, and references without reproducing the source verbatim. The diagrams below are editable Mermaid diagrams redesigned from the concepts in the article; no third-party images are copied. The original post was published on 2025-08-15 under CC BY-NC-SA 4.0. Product behavior and engineering judgments change with models and tools, so verify them against the rest of this knowledge base and current official sources before applying them.
+> [!abstract] Core Mental Model
+> - **The LLM is the CPU, the context window is finite RAM, and context engineering is the OS memory manager**: What a model can decide on step N depends entirely on the signal density loaded into working RAM before the call—not on what sits hidden in your databases.
+> - **GSSC per turn; Write / Select / Compress / Isolate across turns**: Before every single LLM call, run the **GSSC pipeline (Gather → Select → Structure → Compress)**; across long-running multi-step workflows, curb context entropy via **Write (offloading), Select (pre-load or JIT), Compress (masking/summarizing), and Isolate (clean-slate subagents)**.
+> - **Too little context causes blind guessing; too much causes Context Rot**: Stuffing a million-token window does not make an agent smarter—it simultaneously triggers poisoning, distraction, confusion, and clash while multiplying TTFT latency and token spend.
 
-> “Most AI Agent failures are not failures of model capability; they are failures of context engineering.”
+## 1. Why a Clever Prompt Cannot Carry a Production Agent
 
-## Orientation: From one good prompt to an information-supply system
+Engineers moving from single-turn chat to multi-step agents routinely blame poor outcomes on "weak prompts" or "not using a strong enough model." Yet production postmortems consistently reveal a sharper reality: **with late-2026 frontier and reasoning models, most production agent failures are context-supply failures, not model-intelligence failures.**
 
-Context engineering has become important not merely because it names a new idea. As Agentic Systems move from demos into production, the engineering problem changes: a beautifully worded single prompt cannot ensure that every step of a long-running task has sufficient, relevant, trustworthy, and non-overwhelming information.
+Two opposite failure modes make the intuition visceral:
 
-This article is organized around three questions:
+- **Failure Mode A — Context Starvation**: Suppose an executive email assistant receives a short note: *"Got time to sync tomorrow?"* If the model only sees that sentence, even the strongest reasoning model can do no better than ask *"What time works?"* Now dynamically assemble four pieces of working context before the call: calendar availability (tomorrow booked solid, Thursday afternoon free), contact profile (key partner, high priority), historical email tone (crisp and informal), and a tool schema (`propose_meeting_slot`). Suddenly a mid-tier model proposes Thursday at 2:00 PM and drafts a tentative invite. The leap came from **context supply**, not raw IQ.
+- **Failure Mode B — Context Obesity and Rot**: Now picture a coding agent debugging a race condition across 15 files. The harness naively does `messages.append()` on every step—retaining every 400-line `pytest` trace, every broad `grep` dump, three dead-end hypotheses, and abandoned patches. By turn 18, the window bloats to 95K tokens. Already-fixed stack traces keep hijacking attention; the model repeatedly edits an interface it reverted three turns ago; per-step latency increases 5x; and on turn 22 a bulky tool dump overflows the window and crashes the run.
 
-- **What**: What is context engineering, and how does it relate to Prompt Engineering and RAG?
-- **Why**: Why are a stronger model or more context alone still insufficient?
-- **How**: How can writing, selection, compression, and isolation manage context?
+Both outages point to the same engineering truth: **context is not a free trash bin; it is scarce, perishable, billed, and security-sensitive working memory.** Context engineering is the systems discipline of managing that memory.
 
-Its central position is that context engineering is neither “more complicated Prompt Engineering” nor “packing as many RAG results as possible into the window.” It is an engineering discipline for dynamic systems. At every Agent step, the system must decide what the model should receive now, where to retrieve it, how to structure it, and which content should be removed or isolated.
+## 2. Architecture & Mechanism: Three Modalities, GSSC, and Four Primitives
 
-## 1. What: Context engineering
+### 2.1 Context Is Far Larger Than Chat History
 
-### 1.1 Context is much larger than chat history
+The complete payload delivered to an LLM call—the **Context Pack**—merges three distinct modalities:
 
-Here, context means all information the model can see to complete its **next reasoning or generation step**, not just historical messages. The source groups it into three categories:
+| Context Modality | Question Answered | Typical Components | Change Cadence |
+| --- | --- | --- | --- |
+| Guiding Context | What is the goal, boundary, and output shape? | System prompt, safety policy, output JSON Schema, a handful of high-leverage examples | Very low (anchor in KV-cache prefix) |
+| Informational Context | What facts and state ground this decision? | Structured task state, retrieved RAG chunks, file previews, gated long-term memory | Medium–high (varies per turn) |
+| Actionable Context | What can I do, and what happened when I acted? | Tool / MCP schemas, prior tool calls, tool outputs, execution traces | High (top cause of window bloat) |
 
-| Context type | Question it answers | Typical contents |
-| --- | --- | --- |
-| Guiding context | What should be done, and how? | System Prompt, task instructions, few-shot examples, output schema |
-| Informational context | What must be known to finish the task? | RAG evidence, short- and long-term memory, structured state, scratchpad |
-| Actionable context | What can be done, and what happened after action? | Tool definitions, tool calls, tool results, execution traces |
-
-Together, these three forms of information determine the model’s next action. [[prompt-engineering/00-index|Prompt Engineering]] primarily improves guiding context; RAG chiefly provides dynamic informational context; tools and MCP connect actionable context with part of the informational context.
-
-~~~mermaid
+```mermaid
 flowchart LR
-    G["Guiding context<br/>System Prompt · Task · Examples · Schema"] --> P["Dynamic Context Pack<br/>Relevant · Trustworthy · Timely · Actionable"]
-    I["Informational context<br/>RAG · Memory · State · Scratchpad"] --> P
-    A["Actionable context<br/>Tool Definitions · Calls · Results · Traces"] --> P
-    P --> L["LLM next-step reasoning"]
-    L --> O["Answer / decision / tool action"]
-    classDef guiding fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef info fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    classDef action fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:2px
-    classDef core fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    classDef output fill:#fce7f3,stroke:#db2777,color:#172033,stroke-width:2px
-    class G guiding
-    class I info
-    class A action
-    class P,L core
-    class O output
-~~~
+    G["Guiding Context: Policy / Schema / Examples"] --> P1["Gather Multi-Source Candidates"]
+    I["Informational Context: State / RAG / Memory"] --> P1
+    A["Actionable Context: Tool Schemas / Execution Traces"] --> P1
+    P1 --> P2["Select via ACL, Trust, Freshness & Budget Gates"]
+    P2 --> P3["Structure Stable Prefix + Trust Partitions"]
+    P3 --> P4["Compress via Offloading, Masking & Summarization"]
+    P4 --> M["LLM Next-Step Inference"]
+    M --> O["Answer / Structured Decision / Tool Action"]
+```
 
-*Figure 1: Three forms of context flow into a dynamic Context Pack and drive the next reasoning step and action (Mermaid redraw).*
+### 2.2 Unifying Two Dominant Frameworks: GSSC Pipeline × Write/Select/Compress/Isolate
 
-### 1.2 Context engineering is a dynamic assembly mechanism
+Two widely adopted context-engineering mental models emerged across 2025–2026. Rather than competing, they describe **two orthogonal axes of the same runtime**:
 
-Context engineering can be understood as **designing, building, and maintaining a dynamic system that assembles an appropriate combination of context for the next model call at every step of an Agent task.** “Appropriate” includes relevance, trustworthiness, freshness, permission, structure, token budget, and the current task stage.
+1. **Per-Turn Assembly Axis — The GSSC Pipeline** (featured in the open-source [`hello-agents`](https://github.com/datawhalechina/hello-agents) curriculum): Looking at the exact moment before firing the next LLM API call, construct the context pack in four deterministic stages:
+   - **Gather**: Collect candidates (or lightweight handles/pointers) from policies, structured state, hybrid retrieval, tool outputs, and long-term memory.
+   - **Select**: Apply security and freshness gates first (ACL permissions, trust tiers, effective dates), then deduplicate safely, rerank for relevance and conflict coverage, and enforce token budgets.
+   - **Structure**: Arrange zones from most stable to most volatile to maximize KV-cache prefix hit rates, and clearly delimit untrusted data from instructions.
+   - **Compress**: Offload bulky tool dumps, mask stale observations, extract structured fields, or invoke bounded summarization / provider compaction when nearing working limits.
+2. **Multi-Turn Lifecycle Axis — Write / Select / Compress / Isolate** (Anthropic & LangChain): Looking across a 30-step or multi-hour trajectory, manage how state flows in and out of RAM:
+   - **Write (Offloading & Persistence)**: Persist milestone plans, authoritative task state, and massive tool outputs (10MB logs, wide SQL tables) outside the window in scratchpads, artifact files, or memory stores—leaving only compact handles inside the prompt.
+   - **Select (Pre-Load vs. JIT)**: Combine deterministic/RAG pre-loading for stable core rules with **Just-in-Time (JIT)** pointer-based retrieval (file paths, directory maps, URIs) so the model reads details only when needed.
+   - **Compress**: Deduplicate, mask stale tool outputs, or compact milestones inside a single thread without losing hard invariants.
+   - **Isolate**: Spin up a **clean-slate subagent** to absorb noisy, read-heavy exploration (inspecting 30 files or 20 web pages) and return only a compact structured report (conclusions + citation IDs + open gaps) to the orchestrator.
 
-A useful analogy treats the LLM as a CPU and the context window as capacity-limited RAM. Context engineering is the memory manager: it does not try to fill the window, but decides what should be loaded, retained, swapped out, compressed, or raised in priority. The goal is not “more,” but a sufficiently clear signal for the next decision.
+### 2.3 Four Context Pathologies
 
-~~~mermaid
-flowchart LR
-    S["External information sources<br/>Documents · Memory · State · Tools"] --> M["Context manager<br/>Write · Select · Compress · Isolate"]
-    M --> R["Context window<br/>RAM: finite capacity"]
-    R <--> C["LLM<br/>CPU: reasoning and generation"]
-    C --> N["Next task step"]
-    N -. "New state and results" .-> M
-    classDef source fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef manager fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    classDef memory fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef cpu fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:3px
-    classDef next fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    class S source
-    class M manager
-    class R memory
-    class C cpu
-    class N next
-~~~
+Unbounded context accumulation degrades along four coupled failure modes cataloged by Drew Breunig:
 
-*Figure 2: The LLM-as-OS analogy—context engineering schedules and manages a finite window (Mermaid redraw).*
-
-### 1.3 Its relationship to Prompt Engineering and RAG
-
-These are not competing replacements; they are components at different levels:
-
-- **Prompt Engineering** designs instructions, roles, examples, and output contracts, usually for one interaction or a class of interactions.
-- **RAG** retrieves evidence from external knowledge sources and is an important way to construct informational context.
-- **Context Engineering** owns the entire information-supply system: what to retrieve, when to retrieve it, how to combine it with instructions and state, how to control the budget, and what fallback path to use when retrieval fails.
-
-Prompt Engineering can therefore be viewed as a subset of context engineering, while RAG is one key technology for dynamically selecting information. In a mature system, a particular step may not call RAG at all; it may use memory, files, databases, search tools, or deterministic rules instead.
-
-## 2. Why context engineering is needed
-
-### 2.1 Separate model-capability problems from context problems first
-
-When a result is disappointing, begin diagnosis in two directions:
-
-1. **Insufficient model capability**: Even with complete, clear, and trustworthy input, the model cannot finish the task.
-2. **Context-supply failure**: The model lacks key facts, rules, state, permissions, or available tools and can only guess.
-
-Where base-model capability has already crossed a usable threshold, many failures are closer to the second category. Changing models directly can hide the problem, but it cannot fix bad retrieval, stale memory, missing tool results, or incomplete state propagation.
-
-~~~mermaid
-flowchart LR
-    A["Output falls short"] --> B{"Is the context complete, relevant, and trustworthy?"}
-    B -- "No" --> C["Context-supply failure"]
-    C --> C1["Add facts / state / rules / tools"]
-    C1 --> T["Evaluate again"]
-    B -- "Yes" --> D{"Does the task exceed model capability?"}
-    D -- "Yes" --> E["Upgrade model / decompose task / specialize training"]
-    D -- "No" --> F["Check prompt, decoding, and evaluation design"]
-    E --> T
-    F --> T
-    classDef start fill:#fce7f3,stroke:#db2777,color:#172033,stroke-width:2px
-    classDef decision fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:3px
-    classDef context fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef model fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:2px
-    classDef test fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    class A start
-    class B,D decision
-    class C,C1 context
-    class E,F model
-    class T test
-~~~
-
-*Figure 3: When output is wrong, investigate context supply before deciding that the model has reached a capability boundary (Mermaid redraw).*
-
-### 2.2 Example one: Missing context prevents an Agent from advancing a task
-
-Suppose an assistant receives a short email asking, “Can we meet tomorrow?” With only the email body, it can at most ask for a time. If the system can also access the calendar, the contact relationship, the past communication style, and the ability to create an invitation, it can see that tomorrow is full, propose an alternative time, and create a tentative invite.
-
-The difference between the two responses need not come from model intelligence. It comes from the context assembled before the call:
-
-- Calendar data provides available times.
-- Contact information determines priority.
-- Email history determines tone.
-- Tool definitions provide the ability to take the next action.
-
-This illustrates that the gap between answering a sentence and genuinely moving work forward is often filled by the context system.
-
-~~~mermaid
-flowchart LR
-    U["Email<br/>Could we get together tomorrow?"]
-    subgraph Poor["Sparse context"]
-        P1["Only the email body is visible"] --> P2["Mechanically asks for a time"]
-    end
-    subgraph Rich["Sufficient context"]
-        C1["Calendar<br/>Tomorrow is full"] --> B["Dynamic assembly"]
-        C2["Contact<br/>Important partner"] --> B
-        C3["Email history<br/>Informal tone"] --> B
-        C4["Tool definition<br/>Send invitation"] --> B
-        B --> R["Propose Thursday<br/>and create a tentative invite"]
-    end
-    U --> P1
-    U --> C1
-    U --> C2
-    U --> C3
-    U --> C4
-    classDef input fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef poor fill:#fee2e2,stroke:#dc2626,color:#172033,stroke-width:2px
-    classDef rich fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    classDef build fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    class U input
-    class P1,P2 poor
-    class C1,C2,C3,C4,R rich
-    class B build
-~~~
-
-*Figure 4: The same email produces different action capacity under sparse and sufficient context (Mermaid redraw).*
-
-### 2.3 Example two: Too much context also fails
-
-The opposite extreme is to keep accumulating everything. Imagine a multi-day coding task spanning several files: on every turn, the system includes every user instruction, file read, compiler error, failed retry, and tool result. At first this may seem to prevent forgetting, but it eventually creates a failure cascade:
-
-1. Resolved errors and old paths continue to distract the current step, reducing the signal-to-noise ratio.
-2. Input tokens grow linearly with the history, increasing cost and latency.
-3. The context eventually overflows, is hard-truncated, or triggers an API failure.
-4. When old conclusions coexist with new state, the model is more likely to choose the wrong basis.
-
-Context is therefore a finite resource that must be managed actively. Both scarcity and excess can damage a task; pursuing a larger window alone cannot replace management.
-
-~~~mermaid
-flowchart LR
-    E["Continuous events<br/>Instructions · files · errors · tool results"]
-    subgraph Raw["Naive accumulation"]
-        H["The full history keeps growing"] --> D["Interference intensifies"]
-        D --> C["Cost and latency rise"]
-        C --> O["Overflow / truncation / failure"]
-    end
-    subgraph Managed["Active management"]
-        W["Write stage state"] --> S["Select currently relevant information"]
-        S --> K["Compress completed work"]
-        K --> P["Compact Context Pack"]
-        P --> R["Advance the next step reliably"]
-    end
-    E --> H
-    E --> W
-    classDef event fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef bad fill:#fee2e2,stroke:#dc2626,color:#172033,stroke-width:2px
-    classDef good fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    classDef pack fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    class E event
-    class H,D,C,O bad
-    class W,S,K,R good
-    class P pack
-~~~
-
-*Figure 5: Unlimited accumulation leads to interference, cost, and overflow; active management preserves high-value working state (Mermaid redraw).*
-
-## 3. How: Failure patterns and four practices
-
-### 3.1 Four forms of context degradation
-
-Beyond missing information caused by RAG retrieval failures, long-running Agents face four common forms of degradation:
-
-| Failure mode | Meaning | Typical consequence |
-| --- | --- | --- |
-| Context poisoning | Hallucinations, wrong conclusions, or untrustworthy material enter later context | Errors are repeatedly cited and spread |
-| Context distraction | A large volume of historical detail hides the signal for the current task | The model drifts from the current goal or ignores capabilities it already has |
-| Context confusion | Redundant or irrelevant information is mixed with the task | The system chooses the wrong tool, evidence, or execution path |
-| Context clash | New and old state, different sources, or earlier wrong answers contradict one another | Output becomes unstable and it is hard to know what to trust |
-
-These patterns often occur together. For a more systematic testing method, see [[context-engineering/07-long-context-failure-modes-and-evaluation|Long-Context Failure Modes and Evaluation]].
-
-~~~mermaid
+```mermaid
 flowchart TB
-    C["Long-running Agent context"]
-    P["Context poisoning<br/>Wrong conclusions enter later state"]
-    D["Context distraction<br/>Old detail hides the current signal"]
-    F["Context confusion<br/>Redundancy causes wrong selection"]
-    X["Context clash<br/>New and old facts conflict"]
-    C --> P
-    C --> D
-    C --> F
-    C --> X
-    P -. "Error propagation" .-> X
-    D -. "Signal dilution" .-> F
-    classDef core fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    classDef poison fill:#fee2e2,stroke:#dc2626,color:#172033,stroke-width:2px
-    classDef distract fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:2px
-    classDef confuse fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef clash fill:#fce7f3,stroke:#db2777,color:#172033,stroke-width:2px
-    class C core
-    class P poison
-    class D distract
-    class F confuse
-    class X clash
-~~~
+    W["Unmanaged Long-Running Context"] --> P["Context Poisoning: Hallucination or Injection Enters History"]
+    W --> D["Context Distraction: Stale Traces Drown Current Objective"]
+    W --> F["Context Confusion: Redundant Tools & Docs Induce Wrong Choices"]
+    W --> X["Context Clash: Conflicting Versions or Early Errors Contradict"]
+    P -. "Bad Facts Re-Cited Downstream" .-> X
+    D -. "Signal-to-Noise Collapses" .-> F
+```
 
-*Figure 6: Poisoning, distraction, confusion, and clash can reinforce one another (Mermaid redraw).*
+- **Context Poisoning**: A subtle hallucination on turn 3 (an invented API field name) or an indirect prompt injection from a webpage gets committed into history or memory; for the next 20 turns the model treats it as established ground truth.
+- **Context Distraction**: Pages of resolved errors, chatter, and irrelevant source code dilute attention until the model mimics stale trajectory patterns instead of obeying system instructions.
+- **Context Confusion**: Dumping 80 overlapping MCP tool schemas or 30 near-duplicate chunks into the window causes the model to pick the wrong tool or miss a critical exception clause.
+- **Context Clash**: A 2025 refund rule sits beside a 2026 rule, or the user changed budget from `3,000 USD` on turn 2 to `5,000 USD` on turn 9; without explicit versioning, the model oscillates unpredictably.
 
-### 3.2 Write
+### 2.4 External Offloading and Subagent Isolation Architecture
 
-Writing saves valuable information from the current window outside the window so it can be retrieved when needed later:
+The most reliable late-2026 defense against these pathologies pairs **External Offloading** with **Subagent Context Isolation**:
 
-- **In-session writing**: Save plans, stage results, temporary data, and open questions in a scratchpad or working file; discard them when the task ends.
-- **Persistent writing**: Store facts, user preferences, and stable conclusions that remain valuable across sessions in memory, a database, a vector store, or a knowledge graph.
-
-The key is not to save every trace. Define the write conditions, structure, provenance, validity period, and update method. Writing sub-process results to a file can also reduce information loss from repeated verbal handoffs, but file content must still pass trust, permission, and freshness checks when reloaded.
-
-### 3.3 Select
-
-Selection extracts the parts most relevant to the current subtask from all available information sources before each model call. Common approaches include:
-
-- **Deterministic selection**: Load project instructions, policy files, or current state according to predefined rules. It is predictable and easy to test.
-- **Model-driven selection**: Let a model semantically filter a large set of tools, memories, or candidate materials. It is flexible but needs defenses against wrong selection.
-- **Retrieval-based selection**: Use keywords, vector similarity, hybrid retrieval, or reranking to obtain candidate evidence from a knowledge base, memory, or working files.
-
-Selection must consider more than relevance. It must also handle source trustworthiness, freshness, permissions, deduplication, and token budget. For a deterministic implementation, see [[context-engineering/08-context-pack-project-and-self-test|Context Pack Project and Self-Test]].
-
-### 3.4 Compress
-
-Compression preserves the core signal in fewer tokens before information enters the window. It can extract key fields, produce structured summaries or stage summaries, deduplicate content, trim tool output, or perform compaction near the context limit.
-
-Compression inevitably makes trade-offs: a summary may omit a constraint, hard truncation may lose context, and automatic compaction may misjudge what matters most. Retain traceable source material, state the coverage of each summary, and use regression tests to check whether commitments, errors, open questions, citations, and state were lost. See [[context-engineering/06-trimming-summarization-compression-and-caching|Trimming, Summarization, Compression, and Caching]].
-
-~~~mermaid
+```mermaid
 flowchart TB
-    subgraph R1["Information persistence and selection"]
-        direction LR
-        S["Raw information flow<br/>Conversation · documents · tools · state"] --> W["Write<br/>Save stage state"]
-        W --> L["External storage<br/>Scratchpad · memory · files"]
-        L --> E["Select<br/>Rules · model · retrieval"]
+    L["Lead Agent: Global Goal / Authoritative State Machine / Stable Policy"]
+    FS["External Workspace: Scratchpad / Artifact Store / Long-Term Memory"]
+    subgraph Sub1["Isolated Window A: Code Explorer Subagent"]
+        A1["Reads 20 Source Files & Grep Logs"] --> A2["Returns 300-Token Finding + File Line Citations"]
     end
-    subgraph R2["Information density and execution boundary"]
-        direction LR
-        C["Compress<br/>Summaries · deduplication · trimming"] --> I["Isolate<br/>Subtasks · tools · sandboxes"]
-        I --> P["Context Pack<br/>Provenance · permission · freshness · budget"]
-        P --> M["LLM next decision"]
+    subgraph Sub2["Isolated Window B: Policy Verifier Subagent"]
+        B1["Fetches Pages & Cross-Checks Dates"] --> B2["Returns Structured Brief + Source URIs + Conflict Flags"]
     end
-    E --> C
-    M -. "Results and new state" .-> W
-    classDef source fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef write fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef select fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    classDef compress fill:#fef3c7,stroke:#d97706,color:#172033,stroke-width:2px
-    classDef isolate fill:#fce7f3,stroke:#db2777,color:#172033,stroke-width:2px
-    classDef pack fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    class S source
-    class W,L write
-    class E select
-    class C compress
-    class I isolate
-    class P,M pack
-~~~
+    L -- "Minimal SubagentTaskBrief" --> A1
+    L -- "Minimal SubagentTaskBrief" --> B1
+    A2 -- "Bounded High-Density Report" --> L
+    B2 -- "Bounded High-Density Report" --> L
+    L <--> FS
+```
 
-*Figure 7: Write, Select, Compress, and Isolate jointly produce a verifiable Context Pack (Mermaid redraw).*
+## 3. Concrete Code: From Naive Concatenation to GSSC + Tool Offloading
 
-### 3.5 Isolate
+The Python 3.12+ comparison below shows how replacing blind message appending with a **GSSC Context Assembler + Artifact Offloader** immediately prevents bulky tool logs from blowing out working memory while keeping raw evidence 100% recoverable on demand.
 
-Isolation establishes boundaries in the information flow at the architecture level. A sub-process reads and processes substantial raw material in its own context, then gives the main process only selected and compressed conclusions. Typical forms include subagents, tool-call boundaries, sandboxes, task-specific workspaces, and separate retrieval–summarization chains.
+### Before: Naive Append-All (Guaranteed Window Bloat)
 
-Isolation can reduce the lead Agent’s cognitive load and limit contamination and conflict between tasks, but it does not guarantee correctness. A sub-process may compress away critical evidence or produce conclusions that conflict with another one. Handoffs should include provenance, confidence boundaries, open questions, and verifiable artifacts.
+```python
+# Anti-pattern: dump every tool trace and retrieved doc directly into messages
+def naive_append_step(
+    messages: list[dict[str, str]],
+    tool_output: str,
+    retrieved_docs: list[str],
+) -> list[dict[str, str]]:
+    # Risk 1: no ACL, freshness, or budget gate; noisy docs induce Context Rot
+    # Risk 2: a 40KB build log burns >10K tokens and haunts every future turn
+    combined = "\n\n".join(retrieved_docs) + "\n\nTool output:\n" + tool_output
+    messages.append({"role": "user", "content": combined})
+    return messages
+```
 
-Compression and isolation can be distinguished as follows:
+### After: Deterministic GSSC Assembler with External Tool-Output Offloading
 
-- **Compression** mainly acts on a single information flow to raise its internal information density.
-- **Isolation** mainly manages boundaries among multiple information flows and achieves broad compression by passing on only the key results.
+```python
+from __future__ import annotations
 
-~~~mermaid
-flowchart TB
-    L["Lead Agent<br/>Maintains the global goal and final decision"]
-    subgraph A["Isolated context A"]
-        S1["Research Agent"] --> D1["Documents and search results"]
-        D1 --> R1["Summary + provenance + open questions"]
-    end
-    subgraph B["Isolated context B"]
-        S2["Coding Agent"] --> D2["Code · tests · logs"]
-        D2 --> R2["Patch + test evidence + risks"]
-    end
-    subgraph C["Isolated context C"]
-        S3["Review Agent"] --> D3["Standards · constraints · diffs"]
-        D3 --> R3["Review conclusion + evidence locations"]
-    end
-    L --> S1
-    L --> S2
-    L --> S3
-    R1 --> L
-    R2 --> L
-    R3 --> L
-    classDef lead fill:#ede9fe,stroke:#7c3aed,color:#172033,stroke-width:3px
-    classDef agent fill:#dbeafe,stroke:#2563eb,color:#172033,stroke-width:2px
-    classDef data fill:#f1f5f9,stroke:#64748b,color:#172033,stroke-width:2px
-    classDef result fill:#dcfce7,stroke:#16a34a,color:#172033,stroke-width:2px
-    class L lead
-    class S1,S2,S3 agent
-    class D1,D2,D3 data
-    class R1,R2,R3 result
-~~~
+from dataclasses import dataclass
+from datetime import date
+import hashlib
+import json
 
-*Figure 8: Sub-processes work in isolated contexts and return only evidence-bearing, compressed conclusions to the Lead Agent (Mermaid redraw).*
 
-### 3.6 Where Prompt Engineering fits in the four-step framework
+@dataclass(frozen=True)
+class CandidateChunk:
+    chunk_id: str
+    section: str  # "policy" | "state" | "evidence" | "tool_result"
+    content: str
+    estimated_tokens: int
+    priority: int
+    required_permission: str
+    effective_from: date
+    expires_on: date | None = None
 
-“Write, Select, Compress, Isolate” primarily describes the flow of dynamic information. A System Prompt, task contract, and output schema are more like relatively stable core configuration. They still belong to context, but are normally loaded deterministically through selection at runtime and combined with dynamic evidence, state, and tool results. The four-step framework therefore does not exclude Prompt Engineering; it situates it in a larger context lifecycle.
 
-## 4. Conclusion: Context engineering is systems engineering for Agents
+class ArtifactStore:
+    """Offload bulky tool outputs outside the prompt, exposing a handle + preview."""
 
-Context engineering shifts the center of work from finding a single “perfect prompt” to designing a system that reliably supplies information for every model decision. That system must handle content sources, trust boundaries, permissions, freshness, state, tools, budget, and degradation tests together.
+    def __init__(self, max_inline_chars: int = 800) -> None:
+        self._max_inline_chars = max_inline_chars
+        self._objects: dict[str, str] = {}
 
-MCP plays an infrastructure role here. It exposes external tools and data sources to an Agent through standard interfaces, helping a system construct actionable context and part of its informational context. MCP itself does not decide what belongs in the window, and it does not replace selection, compression, or validation.
+    def offload_if_large(self, tool_name: str, raw_output: str) -> str:
+        if len(raw_output) <= self._max_inline_chars:
+            return raw_output
+        digest = hashlib.sha256(raw_output.encode("utf-8")).hexdigest()[:12]
+        uri = f"artifact://{tool_name}/{digest}"
+        self._objects[uri] = raw_output
+        lines = raw_output.splitlines()
+        head = "\n".join(lines[:5])
+        tail = "\n".join(lines[-5:]) if len(lines) > 5 else ""
+        return (
+            f"[OFFLOADED uri={uri} chars={len(raw_output)} lines={len(lines)}]\n"
+            f"Head preview:\n{head}\n...\nTail preview:\n{tail}\n"
+            f"Hint: call read_artifact(uri='{uri}', start_line=..., end_line=...) if needed."
+        )
 
-Whether a system uses prompts, RAG, memory, MCP, or multiple Agents, the goal remains the same: **before the model makes its next decision, let it see context that is sufficient, relevant, trustworthy, and actionable.**
+    def read_slice(self, uri: str, start_line: int, end_line: int) -> str:
+        text = self._objects[uri]
+        lines = text.splitlines()
+        return "\n".join(lines[max(0, start_line - 1) : end_line])
 
-## References retained from the source article
 
-The following list preserves the source article’s reference paths. Their current content was not individually re-verified in this adaptation:
+def assemble_gssc_context(
+    *,
+    system_policy: str,
+    task_state: dict[str, object],
+    candidates: list[CandidateChunk],
+    granted_permissions: set[str],
+    as_of: date,
+    evidence_token_budget: int,
+) -> dict[str, object]:
+    """Minimal GSSC assembly: Gather (inputs) -> Select -> Structure -> Compress."""
+    # 1. Select: enforce ACL and freshness gates before priority ranking
+    eligible = [
+        c
+        for c in candidates
+        if c.required_permission in granted_permissions
+        and c.effective_from <= as_of
+        and (c.expires_on is None or as_of < c.expires_on)
+    ]
+    eligible.sort(key=lambda c: (-c.priority, c.chunk_id))
 
-- [Tobi Lütke: post about Context Engineering](https://x.com/tobi/status/1935533422589399127)
-- [Andrej Karpathy: post about Context Engineering](https://x.com/karpathy/status/1937902205765607626)
-- [Context Engineering 101 cheat sheet](https://x.com/lenadroid/status/1943685060785524824)
-- [Philipp Schmid: The New Skill in AI is Not Prompting, It's Context Engineering](https://www.philschmid.de/context-engineering)
-- [LlamaIndex: Context Engineering - What it is, and techniques to consider](https://www.llamaindex.ai/blog/context-engineering-what-it-is-and-techniques-to-consider)
-- [LangChain: The rise of “context engineering”](https://blog.langchain.com/the-rise-of-context-engineering/)
-- [Andrej Karpathy: Software Is Changing (Again)](https://www.youtube.com/watch?v=LCEmiRjPEtQ&t=620s)
-- [12-factor-agents: Own your context window](https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-03-own-your-context-window.md)
-- [Lance Martin: Context Engineering for Agents](https://rlancemartin.github.io/2025/06/23/context_engineering/)
-- [Cognition: Don’t Build Multi-Agents](https://cognition.ai/blog/dont-build-multi-agents#principles-of-context-engineering)
-- [Drew Breunig: How Long Contexts Fail](https://www.dbreunig.com/2025/06/22/how-contexts-fail-and-how-to-fix-them.html)
+    selected: list[CandidateChunk] = []
+    excluded_ids: list[str] = []
+    used = 0
+    for chunk in eligible:
+        if used + chunk.estimated_tokens <= evidence_token_budget:
+            selected.append(chunk)
+            used += chunk.estimated_tokens
+        else:
+            excluded_ids.append(chunk.chunk_id)
 
-## Continue in this knowledge base
+    # 2. Structure: keep stable policy in prefix and dynamic state/evidence in suffix
+    return {
+        "cacheable_prefix": system_policy,
+        "dynamic_suffix": {
+            "task_state": json.dumps(task_state, ensure_ascii=False, sort_keys=True),
+            "evidence": [
+                {"id": c.chunk_id, "section": c.section, "content": c.content}
+                for c in selected
+            ],
+            "budget_used_est": used,
+            "budget_excluded": excluded_ids,
+        },
+    }
+```
 
-- [[context-engineering/03-selection-relevance-and-provenance|Selection, Relevance, and Provenance]]
-- [[context-engineering/05-conversation-history-state-and-memory|Conversation History, State, and Memory]]
-- [[context-engineering/06-trimming-summarization-compression-and-caching|Trimming, Summarization, Compression, and Caching]]
-- [[context-engineering/07-long-context-failure-modes-and-evaluation|Long-Context Failure Modes and Evaluation]]
-- [[context-engineering/08-context-pack-project-and-self-test|Context Pack Project and Self-Test]]
+> [!tip] Why Offloading Frequently Beats LLM Summarization
+> Sending a 600-line stack trace to a small LLM to summarize adds latency and spend—and often drops the exact failing line number. Writing the raw output losslessly to `ArtifactStore` and putting a 10-line head/tail preview plus `uri` into the prompt cuts 90% of tokens immediately while giving the agent a zero-loss JIT escape hatch via `read_artifact`.
+
+## 4. Engineering Tradeoffs & Common Pitfalls
+
+| Engineering Layer | Core Responsibility | Typical Failure Signature | Deep-Dive Course |
+| --- | --- | --- | --- |
+| Prompt Engineering | Task goals, evaluation rubrics, output schemas, safety constraints | Vague objectives, format drift, rigid CoT hurting reasoning models | [[prompt-engineering/00-index\|Prompt Engineering]] |
+| RAG | Offline chunking, hybrid retrieval, relevance reranking | Missed passages, broken tables, incomplete multi-hop recall | [[knowledge-base-and-retrieval/00-index\|Knowledge Bases & Retrieval]], [[rag/00-index\|RAG]] |
+| Context Engineering | Per-turn GSSC assembly, KV-cache prefix stability, budgets, offloading & subagent isolation | Window overflow, cache-hit collapse, tool logs crowding evidence, version clashes | This course (Lessons 02–08) |
+| Agent Memory Systems | Cross-session episodic, semantic, and procedural memory consolidation & decay | One-off remarks poisoning permanent user profiles, stale memories steering new sessions | [[agent-memory/00-index\|Agent Memory Systems]] |
+
+**Three Common Traps to Avoid**:
+
+1. **"Models have 1M–2M windows now—do we still need context engineering?"** More than ever. Bigger windows solve *capacity*, not *prefill latency, per-turn billing, or attention dilution under high-similarity distractors*.
+2. **"Doesn't MCP solve context management automatically?"** No. [[mcp/00-index|MCP]] standardizes how tools and resources connect (making *Gather* cleaner), but dumping 100 verbose MCP schemas into your system prefix triggers immediate Context Confusion and massive fixed token overhead.
+3. **"Should we always split work across multiple subagents?"** No. As Cognition emphasized in *Don't Build Multi-Agents*, splitting tightly coupled write tasks across isolated agents creates inconsistent decisions. **Isolate read-heavy, loosely coupled, independently verifiable exploration**—not tightly synchronized state mutations.
+
+## 5. Self-Check
+
+1. After attaching 60 new tools to a support agent, accuracy drops from 94% to 78%, logs show frequent calls to similarly named wrong tools, and input tokens jump by 18,000 per request. Which context pathology is this, and which stage of GSSC should you fix first?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+This is primarily **Context Confusion** combined with high fixed schema overhead: 60 overlapping tool schemas permanently occupy actionable context and dilute tool selection.
+
+Fix it in **Gather / Select** by introducing on-demand tool discovery (tiered routing or a compact `search_tools` meta-tool) so only a minimal core set is always loaded—while being careful **not to mutate the cached system tool prefix mid-session** (covered in Lesson 04 on KV-cache stability).
+
+</details>
+
+2. Compare summarizing a 500-line test failure log with a small LLM into 100 words versus offloading the raw log to `ArtifactStore` and inserting only a URI pointer plus head/tail error lines. How do they trade off fidelity, latency, and recoverability?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **LLM summarization**: Readable and requires no extra tool round-trip, but adds extra LLM latency/cost and is **lossy**—if the summarizer drops a specific file/line number or exception payload, the downstream agent cannot recover it.
+- **External offloading**: Zero extra LLM calls, 100% lossless archival, and full provenance; the tradeoff is an extra `read_artifact` tool turn if the preview does not contain the root cause.
+
+Production systems typically **offload first with deterministic head/tail or error-line extraction**, reserving lossy LLM summaries for high-level milestone compaction.
+
+</details>
+
+3. Both **Compress** and **Isolate** protect the lead agent's context window from overflow. What is the structural difference between them, and when is isolation the wrong choice?
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+- **Compress** increases signal density *within a single trajectory* (via masking, trimming, or structured summarization).
+- **Isolate** places a hard boundary *between trajectories*, letting a clean-slate subagent absorb noisy intermediate reads/retries and return only a compact structured report + evidence IDs.
+
+**Avoid isolation** when parallel substeps share fine-grained implicit state or edit the same tightly coupled code/records concurrently—premature isolation causes conflicting local decisions and wasted reconciliation turns.
+
+</details>
+
+4. Explain why the GSSC pipeline (Gather → Select → Structure → Compress) and Anthropic's Write / Select / Compress / Isolate model complement each other in a 20-turn coding agent run.
+
+<details>
+<summary>Show Reference Answer & Explanation</summary>
+
+They operate on complementary timescales:
+- Across the **macro 20-turn lifecycle**, the harness continuously **Writes** plans and large logs to external files/state, spawns **Isolated** subagents for noisy code searches, and triggers **Compress** at high watermarks.
+- Before **every individual LLM call** inside those 20 turns, the runtime executes **GSSC**: **Gather** candidate state/files/tool traces/memories, **Select** via security/freshness/budget gates, **Structure** into a cache-stable prefix and delimited suffix, and **Compress** any remaining oversized entries.
+
+</details>
+
+## 6. Verified References
+
+- [Anthropic Engineering: Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) (checked 2026-12-04)
+- [Datawhale `hello-agents`: Context Engineering and the GSSC Pipeline](https://github.com/datawhalechina/hello-agents) (checked 2026-12-04)
+- [Drew Breunig: How Contexts Fail and How to Fix Them](https://www.dbreunig.com/2025/06/22/how-contexts-fail-and-how-to-fix-them.html) (checked 2026-12-04)
+- [Cognition: Don't Build Multi-Agents](https://cognition.ai/blog/dont-build-multi-agents#principles-of-context-engineering) (checked 2026-12-04)
+- [Lance Martin: Context Engineering for Agents](https://rlancemartin.github.io/2025/06/23/context_engineering/) (checked 2026-12-04)
+- [12-Factor Agents: Factor 3 — Own Your Context Window](https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-03-own-your-context-window.md) (checked 2026-12-04)
+- [Duo Huang: Context Engineering Overview](https://huangduo.me/2025/08/15/context-engineering/) (background reference, checked 2026-12-04)
+
+## Next Step
+
+Continue to [[context-engineering/02-tokens-context-windows-and-budgets|Tokens, Context Windows, and Budgets]] to turn these architectural principles into exact capacity math, hidden-tax accounting, and fail-closed budget guards.

@@ -7,11 +7,13 @@ tags:
   - MCP
   - Streamable-HTTP
   - OAuth
-  - 项目
-source_checked: 2026-07-21
-execution_verified: 2026-07-21
+  - project
+difficulty: advanced
+estimated_minutes: 90
 content_origin: original
-content_status: validated
+content_status: dynamic
+source_checked: 2026-12-04
+execution_verified: 2026-12-04
 lang: zh-CN
 translation_key: MCP/学习路线/08-项目-Loopback-Streamable-HTTP与OAuth资源边界.md
 translation_route: en/mcp/learning-path/08-project-loopback-streamable-http-and-oauth-resource-boundaries
@@ -20,338 +22,194 @@ translation_default_route: zh-CN/MCP/学习路线/08-项目-Loopback-Streamable-
 
 # 项目：Loopback Streamable HTTP 与 OAuth 资源边界
 
-## 项目目标
+> [!abstract] 核心心智模型
+> - **真实 HTTP 往返补齐协议最后一块拼图**：在 `127.0.0.1` 上启动零依赖 Python HTTP Server/Client，真实验证单端点 POST/GET/DELETE、JSON 与 SSE 双路径、`Origin` 防护、`401`/`403` 挑战分离、RFC 8707 资源绑定与撤销瞬间失效。
+> - **清晰划分兼容基线与 2026 演进**：本项目精确验证 **`2025-11-25` 有状态 Streamable HTTP** 的完整传输边界（8 次往返 `PASS`、4 类攻击 `BLOCK`、80 项测试全绿），同时明确哪些安全不变量在 **`2026-07-28` 无状态核心** 中保持不变（OAuth 受众、Origin、401/403、不泄密），哪些已升级（移除 `Mcp-Session-Id`，新增 `Mcp-Method`/`Mcp-Name` 头校验）。
+> - **真实 HTTP ≠ 完整生产 OAuth**：本项目使用内存 `OfflineTokenPolicy` 和 `http://127.0.0.1` 模拟控制面，不包含真实授权服务器、PKCE、JWKS 验签或 HTTPS TLS，切勿将其误当作生产中间件直接部署。
 
-在 `127.0.0.1` 上启动真实 HTTP server 和 client，用可重复的本地往返验证 MCP `2025-11-25` Streamable HTTP 与受保护 resource server 的关键边界：
+## 问题与直觉：为什么仅跑通离线状态机还不够？
 
-- 单一 MCP endpoint 上的 POST、GET 与 DELETE；
-- `Accept`、请求/响应 `Content-Type`、`MCP-Protocol-Version` 与 `Mcp-Session-Id`；
-- JSON response、POST SSE response、GET SSE stream 与 `Last-Event-ID` 恢复；
-- `Origin` allowlist、回环地址监听、请求/响应大小上限；
-- 401、403、`WWW-Authenticate` 与 loopback Protected Resource Metadata 形状；
-- token audience/resource、RFC 8707 两次 `resource`、scope、tenant、授权修订、过期与撤销；
-- session 创建、身份绑定、TTL、容量、显式终止与并发访问；
-- 错误响应不回显 bearer token 或 session ID。
+在第 06 课中，我们用纯内存状态机验证了 54 个 JSON-RPC 场景。但一旦走上网络，大量安全漏洞根本不在 JSON Body 里，而藏在 **HTTP 边界层**：
 
-> [!warning] Stable 与 Draft 必须隔离
-> 本项目只实现 `2025-11-25` stable 的有状态初始化模型。`2026-07-28` 在 2026-07-21 仍是 Draft release candidate；它的无 initialize、移除 `Mcp-Session-Id`、server discovery 与逐请求 capability 设计不进入本项目的 wire contract。迁移观察见 [[MCP/学习路线/07-前沿专题-扩展Apps与版本兼容|前沿专题：扩展、Apps 与版本兼容]]。
+- 恶意网页借 DNS Rebinding 伪造 `Origin` 请求你本机的 MCP HTTP 服务；
+- 客户端只发了 `Accept: application/json`，遇到服务端返回的 `text/event-stream` 直接卡死；
+- 攻击者把 Token 拼在 URL Query 里试图套取代理日志，或者拿自己合法的 Token 去拼别人泄露的 `Mcp-Session-Id`；
+- 服务端把“缺少 Scope（403）”和“无效 Token（401）”混为一谈，甚至在报错体里把 Bearer Token 或 Session ID 原样回显了出来！
 
-> [!important] 真实 HTTP，不是真实 OAuth
-> HTTP 往返、header、status、JSON/SSE framing 与 session 都真实发生；token 则由进程内 `OfflineTokenPolicy` 查找预置的无效/有效 claims。它没有 authorization server、授权码、PKCE、签名/JWKS、issuer discovery、introspection、refresh token 或 TLS，不能证明 OAuth 部署正确。
+本项目让你在零外网、零第三方依赖的 `127.0.0.1` 随机端口上，用真实 TCP/HTTP 套接字把这些边界全部压实。
 
-> [!warning] PRM 形状不等于 RFC 9728 合规
-> 为保持离线、零依赖和随机端口，本项目的 resource identifier 是 `http://127.0.0.1:<port>/mcp`。RFC 9728 要求 resource identifier 使用 `https`；因此本项目只验证 metadata path、document 字段与 challenge 关联，**不宣称实现 RFC 9728**。生产互操作必须在 HTTPS endpoint 上重做发现与黑盒测试。
+> [!warning] 本项目的三重透明边界
+> 1. **版本边界**：本实战实现 `2025-11-25` 有状态初始化模型（`loopback-streamable-http-teaching-profile-v1`）。当你迁移到 `2026-07-28` 无状态模式时，移除 `Mcp-Session-Id` 校验并新增 `Mcp-Method`/`Mcp-Name` 与 Body 的一致性门禁，但 OAuth 资源绑定、Origin 防护与无泄密错误规范**完全延续**。
+> 2. **离线策略边界**：HTTP 往返、Header、状态码与 SSE 帧均真实发生，但 Token 校验来自内存 `OfflineTokenPolicy`，未实现真实授权服务器、授权码、PKCE、JWKS 验签或 Introspection。
+> 3. **PRM 形状边界**：为保持离线零依赖，资源标识为 `http://127.0.0.1:<port>/mcp`；RFC 9728 要求生产资源使用 `https`，因此本项目只验证 Metadata 路径、字段与 Challenge 联动逻辑，不宣称 RFC 9728 合规。
 
-## 与离线消息验证器的关系
-
-两个项目是互补测试层，不互相冒充：
-
-| 项目 | 真实边界 | 主要覆盖 | 明确不覆盖 |
-| --- | --- | --- | --- |
-| [[MCP/学习路线/06-项目-离线MCP消息验证\|离线 MCP 消息验证]] | 无网络；直接驱动 Python 状态机 | 54 个多 primitive 消息场景、capability、Resources、Tasks；用 wire 外 `transport_context` 表示已验证身份 | HTTP framing、SSE、401/403、PRM 形状、真实 session header |
-| 本项目 | `127.0.0.1` 上真实 HTTP/1.1 往返 | Streamable HTTP、header/status、JSON/SSE、session 与离线 resource policy | 完整 MCP 方法/schema、真实 OAuth/验签、SDK 互操作 |
-
-本项目没有导入 `validate_mcp_messages.py`，也没有把 `transport_context` 塞进 JSON-RPC。生产系统应在 HTTP/OAuth adapter 验证 token 后，把**可信且有类型的授权决策**传给消息/业务层；不能让请求正文自报 `subject`、`tenant` 或 `authorization_revision`。
+## 架构与数据流
 
 ```mermaid
 flowchart LR
-    C["Loopback client"] -->|"POST/GET/DELETE + headers"| H["HTTP boundary"]
-    C -->|"public GET"| M["Loopback metadata shape"]
-    H --> O["Origin / media / size gates"]
-    O --> P["OfflineTokenPolicy"]
-    P -->|"validated principal snapshot"| S["Session + MCP subset"]
-    S -->|"application/json"| C
-    S -->|"text/event-stream"| C
-    A["Real authorization server\nnot implemented"] -.->|"production: signed/introspected token"| P
+    C["Loopback HTTP Client"] -->|"POST / GET / DELETE + Headers"| H["HTTP 入口层 (Path/Header 预算)"]
+    C -->|"Public GET"| M["Loopback PRM 元数据形状"]
+    H --> O["Origin 白名单 / Media Type / Size 门禁"]
+    O --> P["OfflineTokenPolicy (iss/aud/RFC 8707/scope/revocation)"]
+    P -->|"已验证主体快照 (sub, tenant, rev)"| S["Session 归属校验 + MCP 状态机子集"]
+    S -->|"application/json (ping)"| C
+    S -->|"text/event-stream (resources/list & GET SSE)"| C
+    A["生产环境真实 OAuth Server / JWKS"] -. "生产部署时替换内存 Policy" .-> P
 ```
 
-*图 1　项目边界。实线是本项目执行的真实本地数据流；虚线是生产系统必须补齐、但本项目没有伪造的 OAuth 能力。*
+### 离线项目（第 06 课）与本项目（第 08 课）的分工
 
-## 先建立规范合同
-
-### Streamable HTTP stable 合同
-
-下表区分 MCP stable 的规范要求与本项目主动加严的教学策略。
-
-| 边界 | `2025-11-25` stable | 本项目策略 |
+| 维度 | [[MCP/学习路线/06-项目-离线MCP消息验证\|第 06 课：离线消息验证]] | 第 08 课：Loopback HTTP 边界（本项目） |
 | --- | --- | --- |
-| endpoint | server 提供一个同时支持 POST 与 GET 的 MCP endpoint | 固定 `/mcp`；PUT/PATCH/HEAD/OPTIONS 返回安全的 405 |
-| POST | 每条 JSON-RPC message 使用新的 POST；`Accept` 同时列出 `application/json` 与 `text/event-stream` | body 只能是一个严格 UTF-8 JSON object；拒绝 duplicate key、NaN 与 transfer encoding |
-| POST request response | server 返回单个 `application/json` object 或 `text/event-stream` | `ping` 走 JSON，`resources/list` 走 SSE，让 client 必须验证两种路径 |
-| notification/response | 能接受时返回空 body 的 202，不能接受时返回 HTTP error | 接受唯一的 initialized notification；因没有 outstanding server request，拒绝 unsolicited response |
-| initialize 版本协商 | client 在 `InitializeRequest` 提议版本；server 不支持时必须在 `InitializeResult` 返回自己支持的替代版本，由 client 决定是否断开 | body 提议 Draft 时返回 200 与 stable `2025-11-25`，不会把 Draft 当成已协商版本；教学 client 若不接受应停止握手 |
-| GET | client 可用 GET + `Accept: text/event-stream` 开流；server 返回 SSE 或 405 | 返回一个 server notification 后关闭；仅对同一 GET notification stream 的 `Last-Event-ID` 做受限恢复 |
-| session | initialize response 可分配安全、可见 ASCII session ID；后续 request 必须携带；缺失通常 400，终止后 404 | session 绑定 subject、tenant、授权修订，有固定 TTL 与容量 |
-| DELETE | client 不再使用 session 时应发送 DELETE；server 可用 405 表示不支持 | 实现 DELETE，成功 204；之后相同 session 404 |
-| protocol header | 初始化完成后的 HTTP request 必须携带协商版本；无效/不支持版本返回 400 | 只接受 `2025-11-25`；若 initialize 上额外出现冲突 header，也按本地 hardening 拒绝，不把它混同于 body 协商 |
-| Origin | server 必须校验出现的 Origin；无效时 403；本地应只监听 `127.0.0.1` | 精确 allowlist；无 Origin 的非浏览器 client 可通过；server 不监听 `0.0.0.0` |
+| 真实执行层 | 无网络；纯 Python 状态机 | `127.0.0.1` 真实 HTTP/1.1 套接字往返 |
+| 核心验证重点 | 54 个多原语场景、双向 Capability、Resources 图、Tasks 子集 | POST/GET/DELETE、JSON/SSE、`Last-Event-ID`、Origin、401/403、PRM 形状、并发与撤销 |
+| 明确不覆盖 | HTTP 帧、SSE、状态码、真实 Session Header | 完整 MCP 方法全集、真实外部 OAuth 签发/JWKS、官方 SDK 互操作 |
 
-> [!note] `Content-Type` 的证据边界
-> Stable transport 页明确规定 POST body 是一个 JSON-RPC message，并规定 request 对应 response 的 `application/json`/`text/event-stream` 类型；该页没有把 POST request 的 `Content-Type: application/json` 单列为同等级 MUST。本项目仍把它设为**教学 profile 的加严要求**，用于防类型混淆；不要把这条本地 hardening 误引为 stable 原文。
-
-### OAuth resource server 合同
-
-对受保护的 HTTP MCP endpoint：
-
-1. client 在每个 HTTP request 重新发送 `Authorization: Bearer ...`，不能把 access token 放进 URI query。
-2. 无 token、无效 token、过期 token或错误 issuer/audience 获得 401。
-3. token 有效但 scope/权限不足获得 403；运行期 scope challenge 应给出 `error="insufficient_scope"`、所需 `scope` 与 `resource_metadata`。
-4. 生产 MCP server 通过 HTTPS 实现 RFC 9728 Protected Resource Metadata；401 challenge 可用 `resource_metadata` 指向它，client 还要支持 well-known fallback。
-5. client 在 authorization request 和 token request 都发送 RFC 8707 `resource`，并使用目标 MCP server 的 canonical URI。
-6. resource server 只接受专门签发给自己的 token，不接收或透传其他 resource 的 token。
-
-本项目只在 HTTP loopback 上模拟两个等价的 metadata path：
-
-```text
-/.well-known/oauth-protected-resource/mcp
-/.well-known/oauth-protected-resource
-```
-
-返回的最小教学文档包含 `resource`、至少一个 `authorization_servers` 和 `scopes_supported`。Metadata endpoint 不接收 bearer credential，避免 client 把 token 误发到 discovery 请求。路径与字段可用于验证 client/server 的控制流，但 HTTP resource identifier 不能作为 RFC 9728 conformance 证据。
-
-## 项目文件
+## 核心项目文件
 
 | 文件 | 作用 |
 | --- | --- |
-| [[MCP/examples/streamable_http/loopback_mcp_http.py\|loopback_mcp_http.py]] | 标准库 HTTP server/client、离线 token policy、session/SSE 状态与 CLI |
-| [[MCP/examples/streamable_http/test_loopback_mcp_http.py\|test_loopback_mcp_http.py]] | 80 个 codec、policy、HTTP/server state、Unicode identity 与 CLI 回归测试 |
+| [[MCP/examples/streamable_http/loopback_mcp_http.py\|loopback_mcp_http.py]] | 纯标准库 HTTP Server/Client、离线 Token Policy、Session/SSE 状态与 `demo`/`attack` CLI |
+| [[MCP/examples/streamable_http/test_loopback_mcp_http.py\|test_loopback_mcp_http.py]] | 80 个涵盖严格编解码、策略、HTTP 状态机、32 路并发、Unicode 主体与 CLI 的回归测试 |
 
-没有第三方依赖、外部网络、API key、数据库或生成 fixture。server 由测试绑定随机 loopback port，并在用例结束时关闭。
+## 运行与验收（Bash & PowerShell）
 
-## 运行
+从仓库根目录进入真实示例目录 `content/example-resources/zh-CN/MCP`：
 
-从仓库根目录进入 MCP：
+**Bash (macOS / Linux)**
+
+```bash
+cd "content/example-resources/zh-CN/MCP"
+python3 -B examples/streamable_http/loopback_mcp_http.py demo
+python3 -B examples/streamable_http/loopback_mcp_http.py attack
+python3 -B examples/streamable_http/test_loopback_mcp_http.py
+python3 -B -O examples/streamable_http/test_loopback_mcp_http.py
+python3 -B -W error examples/streamable_http/test_loopback_mcp_http.py
+python3 -B -O -W error examples/streamable_http/test_loopback_mcp_http.py
+```
+
+**PowerShell (Windows)**
 
 ```powershell
-Set-Location ".\docs\MCP" # 进入 MCP 项目目录，确保 loopback 示例的相对路径可用
+Push-Location -LiteralPath "content/example-resources/zh-CN/MCP"
+python -B .\examples\streamable_http\loopback_mcp_http.py demo
+python -B .\examples\streamable_http\loopback_mcp_http.py attack
+python -B .\examples\streamable_http\test_loopback_mcp_http.py
+python -B -O .\examples\streamable_http\test_loopback_mcp_http.py
+python -B -W error .\examples\streamable_http\test_loopback_mcp_http.py
+python -B -O -W error .\examples\streamable_http\test_loopback_mcp_http.py
+Pop-Location
 ```
 
-先跑正常链路：
+预期输出结果：
+- `demo` 经过 8 次真实 Loopback HTTP 往返，输出：
+  ```json
+  {"http_round_trips": 8, "profile": "loopback-streamable-http-teaching-profile-v1", "protocol_version": "2025-11-25", "verdict": "PASS"}
+  ```
+- `attack` 依次演练非法 `Origin`、未知 Token、Scope 不足与已撤销 Token 四类攻击，全部被拦截并输出（退出码 `0` 表示防御成功）：
+  ```json
+  {"blocked_attacks": 4, "profile": "loopback-streamable-http-teaching-profile-v1", "protocol_version": "2025-11-25", "verdict": "BLOCK"}
+  ```
+- 四种解释器/警告模式组合下，测试套件均输出 `Ran 80 tests ... OK`。
 
-```powershell
-python -B .\examples\streamable_http\loopback_mcp_http.py demo # 运行正常 HTTP/SSE/session 链路，预期 verdict 为 PASS
-```
+## 关键实现走读
 
-预期摘要：
+### 1. 离线资源策略判定顺序
 
-```json
-{"http_round_trips": 8, "profile": "loopback-streamable-http-teaching-profile-v1", "protocol_version": "2025-11-25", "verdict": "PASS"}
-```
-
-再跑攻击/失效链路：
-
-```powershell
-python -B .\examples\streamable_http\loopback_mcp_http.py attack # 运行四种负向攻击链路，BLOCK 表示它们均已被拒绝
-```
-
-预期摘要：
-
-```json
-{"blocked_attacks": 4, "profile": "loopback-streamable-http-teaching-profile-v1", "protocol_version": "2025-11-25", "verdict": "BLOCK"}
-```
-
-这里的 `BLOCK` 是负向验收结论：四类攻击均被拒绝时 CLI 退出码为 0；若任一攻击穿透，命令才以非零退出。它不是“程序运行失败”。
-
-运行四种解释器/警告模式组合：
-
-```powershell
-python -B .\examples\streamable_http\test_loopback_mcp_http.py # 普通模式执行 HTTP boundary 回归测试
-python -B -O .\examples\streamable_http\test_loopback_mcp_http.py # 验证关键安全检查不依赖 bare assert
-python -B -W error .\examples\streamable_http\test_loopback_mcp_http.py # 将 HTTP/资源相关警告视为失败
-python -B -O -W error .\examples\streamable_http\test_loopback_mcp_http.py # 在组合严格模式下再次运行测试
-```
-
-`-O` 证明安全决策没有依赖会被优化移除的 production `assert`；`-W error` 防止资源、线程或 HTTP 使用警告被忽略。测试中的 `unittest` assertion 只是验收断言，不承担运行时安全逻辑。
-
-## 实现走读
-
-### 1. 严格接收顺序
-
-HTTP handler 依次执行：
-
-```text
-path/header 数量与大小
-→ Origin
-→ method/Accept/Content-Type
-→ 有界 body + strict JSON
-→ bearer token policy
-→ protocol/session/lifecycle
-→ method scope 与 tenant data
-→ JSON/SSE response
-```
-
-早期失败会关闭当前 HTTP connection，避免尚未读取的 body 被当成下一条 request。所有错误只返回稳定的公开 code，不返回 token、claims、session ID 或内部异常。
-
-### 2. 有界输入与状态
-
-| 对象 | 上限/策略 | 防止的问题 |
-| --- | --- | --- |
-| request body | 16 KiB；JSON 最深 64 层 | 大 body、递归解析耗尽 |
-| 单 header value | 2 KiB | 超长 credential/header |
-| header 总量 | 32 项、12 KiB | 多 header/重复字段滥用 |
-| path | 2 KiB 且不接受 query | URI token 泄露与解析分歧 |
-| response | 64 KiB | client/server 无界读写 |
-| active sessions | 默认 8 | 会话内存耗尽 |
-| session TTL | 默认 60 秒 | 永久 session replay |
-| 单次 SSE event 集 | 最多 16 | 恢复/投递队列膨胀 |
-| 同时处理的 HTTP request | 默认 64 | 无界线程/连接并发；满载直接 503 |
-| socket read | 默认 2 秒 | loopback slow request 长期占槽 |
-
-这些数值是小型教学 fixture 的资源预算，不是生产通用默认值。生产上限应由流量、消息大小分布、代理限制和压测证据决定。
-
-### 3. 离线 token policy
-
-`TokenRecord` 明确保存：
-
-- `issuer`、`audience` 与离线 policy 记录的目标 resource；
-- authorization request 和 token request 各自使用的 RFC 8707 resource；
-- `subject`、`tenant`、scope 集合与 `authorization_revision`；
-- token ID、active 状态与 expiry。
-
-policy 每次 HTTP request 都重新检查：
+每次 HTTP 请求进入核心逻辑前，都必须完整穿透以下判定链，且内存索引只保存 Token 的 SHA-256 摘要键（绝不在错误体或日志中回显明文令牌）：
 
 ```mermaid
 flowchart TD
-    B["Bearer header"] --> L["SHA-256 lookup key"]
-    L --> V{"active + unexpired + not revoked?"}
-    V -->|"no"| U["401 invalid_token"]
-    V -->|"yes"| R{"issuer + audience + 4 resource bindings?"}
-    R -->|"no"| U
-    R -->|"yes"| T{"subject + current revision?"}
-    T -->|"no"| U
-    T -->|"yes"| S{"required scope + tenant ACL?"}
-    S -->|"no"| F["403 insufficient_scope"]
-    S -->|"yes"| P["principal snapshot"]
+    B["提取 Authorization Bearer"] --> L["SHA-256 索引查找"]
+    L --> V{"Active + 未过期 + 未撤销?"}
+    V -- "否" --> U["401 invalid_token + resource_metadata"]
+    V -- "是" --> R{"Issuer + Audience + RFC 8707 双重 resource 绑定?"}
+    R -- "否" --> U
+    R -- "是" --> T{"主体存在 + 最新 authz_revision?"}
+    T -- "否" --> U
+    T -- "是" --> S{"满足方法所需 Scope + Tenant ACL?"}
+    S -- "否" --> F["403 insufficient_scope 或 forbidden"]
+    S -- "是" --> P["签发可信 Principal 快照进入业务层"]
 ```
 
-*图 2　离线 resource policy 的判定顺序。SHA-256 只避免在字典 key 中保存 raw fixture token，不是密码哈希、token 签名或线上秘密存储方案。*
+### 2. HTTP 状态码与 Challenge 精确对照
 
-`authorization_resource` 与 `token_resource` 是测试控制面保存的“签发流程证据”，不是 MCP header，也不是 client 可以在业务 request 中自报的字段。生产系统要从真实 authorization server flow、签名或 introspection 证据获得这些结论。
-
-Fixture 在 endpoint 创建时先生成一种规范化的 loopback URI，随后做精确匹配。Stable 建议为互操作接受 scheme/host 大小写差异；生产实现应采用经过测试的 URI canonicalization，再比较语义明确的 resource identifier，不能照搬本项目的字符串比较去处理任意公网 URI。
-
-### 4. Session 不是身份凭据
-
-初始化成功时 server 生成高熵、visible ASCII `Mcp-Session-Id`，并绑定：
-
-```text
-(subject, tenant, authorization_revision, expires_at)
-```
-
-后续 request 同时需要 bearer token 和 session ID。仅有 session ID 不够；把别人的 session 与另一个有效 token 拼接也得到 404，不暴露该 session 是否属于其他 principal。token 撤销或授权 revision 更新后，即使 session 尚未到 TTL，下一次 request 仍 fail closed。
-
-### 5. JSON 与 SSE 两条成功路径
-
-- `ping` 返回 `Content-Type: application/json` 的一个 JSON-RPC response。
-- `resources/list` 返回 `Content-Type: text/event-stream`，SSE `data` 中是同 request ID 的 JSON-RPC response。
-- Resource `uri` 必须遵循 RFC 3986。示例固定使用 ASCII authority `kb://tenant/`，把 tenant 作为 UTF-8 percent-encoded path segment；不会把原始 tenant（尤其 Unicode 或 `/ ? #`）直接拼进 authority/路径语法。
-- GET SSE 只发 server notification，不混入无来源的 JSON-RPC response。
-- `Last-Event-ID` 只能引用当前 session 中**同一原始 GET notification stream** 已投递的 event；本 profile 每个 session 只有这一条可恢复的 GET notification stream，POST SSE 的 event ID 不进入恢复队列。显式 cursor 只返回其后的 GET notification；无 cursor GET 是 at-most-once 教学 poll，第二次不会重放已从内存队列选出的 event。
-- 显式 DELETE 成功后，相同 session 的任何 request 都返回 404，client 应重新 initialize，而不是盲目重试旧 session。
-
-本项目让 GET SSE 发送一个 event 后关闭。Stable 允许 server 关闭并由 client 恢复；本项目没有实现长连接 backpressure、`retry` 字段、多并行 stream、投递确认或持久 event store。尤其不要把 cursorless at-most-once poll 当成生产级可靠投递：网络写失败与进程重启仍可能丢事件，生产实现必须用持久 cursor/lease 和幂等消费解决。
-
-### 6. 401 与 403 不能混用
-
-| 条件 | HTTP | Challenge |
+| 条件 | HTTP 状态码 | 响应策略与防泄露设计 |
 | --- | --- | --- |
-| bearer 缺失 | 401 | `resource_metadata` + 当前 request 的最小 `scope`；不伪造 `invalid_token` |
-| bearer 未知、inactive、expired、revoked | 401 | `invalid_token` + `resource_metadata` + 当前 request 的最小 `scope` |
-| issuer/audience/resource/revision binding 无效 | 401 | 同上；不说明具体 claim，减少 oracle |
-| token 有效但 method scope 不足 | 403 | `insufficient_scope` + required `scope` + `resource_metadata` |
-| token 有效但 tenant ACL 不足 | 403 | 通用 `forbidden`，不误导 client 做无效 scope step-up，也不泄露其他 tenant |
-| Origin 不在 allowlist | 403 | 不发 OAuth challenge |
-| session 缺失/格式错误 | 400 | 无 challenge |
-| session 不存在、过期、已终止或 owner 不匹配 | 404 | 无 challenge |
-| initialize body 提议不支持的版本 | 200 + server 支持的替代版本 | client 比较结果后继续或断开，不发送 `initialized` 来假装兼容 |
-| 后续 protocol header 缺失/不支持，或 initialize 上额外给出冲突 header | 400 | 无 challenge；后者是本项目加严策略 |
+| 缺少 Bearer Token | `401` | 返回 `resource_metadata` 与最小 `scope`，不伪造 `invalid_token` |
+| 令牌未知、过期、已撤销、受众/修订不匹配 | `401` | 统一返回 `invalid_token` + `resource_metadata`，不泄露具体失败 Claim（防探测 Oracle） |
+| 令牌有效但方法 Scope 不足 | `403` | 返回 `insufficient_scope` + 所需 `scope` + `resource_metadata` 引导最小权限升级 |
+| 令牌有效但无权访问目标 Tenant | `403` | 通用 `forbidden`，绝不误导 Client 做无意义的 Scope Step-Up，也不暴露其他租户存在 |
+| `Origin` 不在 Allowlist | `403` | 明确拒绝，**绝不附带 OAuth Challenge** |
+| Session 缺失或格式非法（`2025-11-25`） | `400` | 无 OAuth Challenge；若 POST 请求未带 `Content-Type: application/json`，本教学 Profile 也以 `415` 严格拒绝 |
+| Session 不存在、过期、已 `DELETE` 或 Owner 不匹配 | `404` | 统一返回 `404`，避免暴露该 Session ID 是否属于另一名用户 |
 
-## 测试矩阵
+### 3. 资源预算与双路径响应（JSON / SSE）
 
-80 个测试分为：
+- **资源上限**：请求体上限 16 KiB（JSON 深度上限 64 层）、单 Header 上限 2 KiB、总 Header 32 项 / 12 KiB、禁止 URI Query String（防 Token 泄露）、最大并发 64 路（满载快速 503）、Session 默认上限 8 且 60 秒 TTL。
+- **双路径验证**：`ping` 强制走 `application/json`，`resources/list` 强制走 `text/event-stream`（POST SSE），迫使客户端代码必须同时健壮处理两种响应形态；`GET` SSE 仅推送服务端通知，并支持同流 `Last-Event-ID` 受限恢复（拒绝跨 Session 或 POST SSE 的游标串用）。
 
-| 层 | 数量 | 代表性证据 |
-| --- | ---: | --- |
-| strict codec/SSE parser | 11 | duplicate key、NaN、UTF-8、JSON 深度预算、未知 SSE field |
-| offline token policy | 16 | issuer/audience/resource、RFC 8707 两次 resource、tenant/revision、expiry/revocation/scope、Unicode/malformed claim |
-| HTTP boundary/server state | 50 | 真实 POST/GET/DELETE、初始化替代版本、header/status、JSON/SSE、Unicode principal/session、Origin、容量、32 路并发、显式恢复与无 cursor 不重放、无秘密泄漏 |
-| CLI | 3 | subprocess `PASS`/`BLOCK` 与入口函数 |
+### 4. 从本实验走向 `2026-07-28` 生产部署的演进路线
 
-特别关注以下反例：
+不要直接把教学服务器推上生产。请按以下顺序逐层替换为生产组件，同时**保留同一套黑盒契约测试思想**：
 
-1. 合法 token 发给另一个 audience/resource，必须 401。
-2. authorization request 或 token request 的 `resource` 任一个不匹配，必须 401。
-3. 只有 session ID、换 subject 拼 session、session 过期或 DELETE 后重用，均不能继续请求。
-4. scope 不足必须 403，并给最小 step-up 线索。
-5. invalid Origin 403，但不能误导 client 进入 OAuth step-up。
-6. 32 个并发 ping 都独立返回；session 容量达到上限时 fail closed。
-7. GET 使用同一原始 GET notification stream 的正确 `Last-Event-ID` 后不重复 cursor 之前的 event；POST SSE 或别的 session 的 event ID 都不可用，同一 session 无 cursor 的第二次 poll 也不重放。
-8. token 撤销或 revision 切换后，现存 session 下一次访问立即失败。
-9. error body/header 不包含测试 token 或 session ID。
+1. **协议升级**：新建远程服务采用官方 SDK 的 `2026-07-28` 无状态核心——移除 `Mcp-Session-Id` 绑定，在入口中间件增加 `Mcp-Method` / `Mcp-Name` 与 JSON-RPC Body 一致性校验，并支持 `ttlMs` 列表缓存。
+2. **TLS 与边缘网关**：公网全链路 HTTPS；在 Envoy/Nginx 中关闭针对 `/mcp` 的 SSE 响应缓冲，配置可信代理头与 `Origin` 防护。
+3. **真实 OAuth 2.0 基础设施**：落地 HTTPS RFC 9728 PRM、授权码 + PKCE、RFC 8707 双阶段 `resource`、JWKS 签名轮换或 Introspection，彻底杜绝 Token Passthrough。
+4. **持久异步任务**：长耗时与人工审批动作切换至 `io.modelcontextprotocol/tasks` 外部持久存储，配合业务幂等键处理网络超时后的重复投递。
 
-## 逐步实验
+## 自测题
 
-每次只改变一项，先预测 status/header，再运行测试：
+1. 在本项目中，为什么把另一个合法用户的 `Authorization: Bearer` 拼上当前活跃的 `Mcp-Session-Id`，服务端要返回 `404` 而不是 `403 Forbidden`？
 
-1. 将 `Accept` 改成只有 `application/json`，观察 POST 406。
-2. 把 `Content-Type` 改成 `text/plain`，说明这是教学 profile 的 415 hardening。
-3. 去掉后续 request 的 `MCP-Protocol-Version` 或 session header。
-4. 将 initialize body 版本改成 Draft 日期，确认 server 返回 stable 替代版本；client 若不接受必须停止握手。再把后续 protocol header 改成 Draft，确认返回 400。
-5. 在 URI query 加 `access_token`，确认 body 不回显它。
-6. 用正确 token + 错误 session owner，确认 404 而不是泄露 owner。
-7. 删除 `resources:read`，比较 403 与 invalid token 的 401 challenge。
-8. 把 authorization/token request 的任一个 resource 改到另一个 server。
-9. initialize 后调用 `set_revision` 或 `revoke`，再复用旧 session。
-10. 取得 GET notification stream 的 event ID，用 `Last-Event-ID` 恢复；再尝试 POST SSE 或另一个 session 的 event ID。
+<details>
+<summary>查看参考答案与解析</summary>
 
-## 生产扩展顺序
+为了防止 **Session 存在性探测（Oracle 泄露）**。如果返回 `403`（“Session 存在但你不属于它”），攻击者就能通过穷举或试探确认某个 `Mcp-Session-Id` 当前确实活跃；统一返回与“Session 不存在/已过期”相同的 `404`，既彻底阻止跨主体劫持，又不暴露其他用户的会话信息。
 
-不要把这个教学 server 直接部署。建议按风险逐层替换：
+</details>
 
-1. **传输实现**：换官方 SDK 的 Streamable HTTP transport，保留相同黑盒 contract tests。
-2. **TLS/代理**：远程只用 HTTPS；核对反向代理的 body/header/timeout/buffering 行为与可信 proxy header。
-3. **真实 OAuth**：实现 PRM 与授权服务器 metadata discovery、authorization code + PKCE、精确 redirect URI、RFC 8707 resource、验签/JWKS 或 introspection。
-4. **token policy**：校验 issuer、audience、clock skew、scope、tenant/subject ACL、revocation；不做 token passthrough。
-5. **持久 session/event**：采用带 TTL、owner binding、容量控制和原子状态迁移的共享存储；设计 SSE resume、去重与 backpressure。
-6. **业务幂等**：SSE 恢复只解决消息 redelivery，不证明写操作幂等；为有副作用工具单独设计 idempotency key、状态查询和 `OUTCOME_UNKNOWN`。
-7. **可观测性**：只记录 token/session 的不可逆相关标识或审计 ID，不记录 bearer、授权码、refresh token、敏感 resource 内容。
-8. **互操作与故障注入**：至少用两个官方 SDK/host 验证 JSON/SSE、断线、401/403 step-up、代理超时、并发、撤权与跨节点 session。
+2. 为什么即使本项目的 `GET` SSE 支持 `Last-Event-ID` 断点恢复，也不能宣称“写工具调用已经实现了生产级幂等”？
 
-## 项目验收
+<details>
+<summary>查看参考答案与解析</summary>
 
-- [ ] `demo` 经过 8 次真实 loopback HTTP 往返并输出 `PASS`。
-- [ ] `attack` 拒绝 invalid Origin、unknown token、insufficient scope 与 revoked token，并输出 `BLOCK`。
-- [ ] 80 个测试在 normal、`-O`、`-W error` 与组合的 `-O -W error` 下全通过。
-- [ ] 能指出请求 `Content-Type` 是本项目加严策略，不伪称 stable 明文 MUST。
-- [ ] 能解释 bearer、session、capability 与 tenant ACL 为什么是四个不同控制层。
-- [ ] 能解释 401、403、400、404 与 Origin 403 的使用边界。
-- [ ] 能从 401 challenge 定位 loopback metadata 形状，并说明它为何不是 RFC 9728 合规证据，以及 authorization/token request 都需要 RFC 8707 resource。
-- [ ] 能指出 `OfflineTokenPolicy` 没有证明签名、issuer discovery、PKCE 或 introspection。
-- [ ] 能解释 SSE resume/redelivery 为什么不等于业务写操作幂等。
-- [ ] 未监听 `0.0.0.0`，未访问外网，未生成或输出真实凭据。
+`Last-Event-ID` 解决的是**传输层通知/事件流的重新投递（Redelivery）**，而且内存队列在进程重启或写套接字瞬间断网时仍可能丢消息。它无法回答“客户端发出的那次写请求到底在后端数据库提交了没有”。真正的写操作安全必须在业务层引入显式幂等键、状态查询与 Receipt 对账（参见 [[环境型Agent与沙箱/06-长任务检查点与幂等恢复|长任务检查点与幂等恢复]]）。
 
-## 尚未验证的边界
+</details>
 
-- 官方完整 TypeScript/JSON Schema 与 conformance corpus；
-- authorization server discovery 的多 well-known 顺序、Client ID Metadata Document、动态注册、授权码/PKCE 与 step-up UI；
-- JWT/JWS、JWKS rotation、opaque token introspection、refresh token rotation、clock skew 与真实 revocation latency；
-- TLS、HTTP/2、反向代理、负载均衡、跨进程 session、长连接 backpressure 与网络分区；
-- 多 stream 全局 event ID、持久 redelivery、`retry`、断线竞态与业务幂等；
-- 完整 MCP primitives、capability、Tasks、SDK/host 互操作和性能容量。
+3. 为什么本教学项目的 `POST` 要求 `Content-Type: application/json` 被特别注明为“教学 Profile 的本地加固（Hardening）”，而不是原封不动声称为规范 MUST？
 
-因此项目名称是 `teaching-profile-v1`，不是 OAuth server、生产 middleware 或官方 MCP conformance suite。
+<details>
+<summary>查看参考答案与解析</summary>
+
+忠实区分“协议规范原文要求”与“工程实践主动加严策略”是协议工程师的基本素养。`2025-11-25` 规范明确约束了响应的 `application/json` / `text/event-stream` 类型及请求体为 JSON-RPC 对象，而本教学项目额外把请求头的 `Content-Type` 设为硬门禁以防御类型混淆；明确标出这一差异，可以避免你在对接第三方合规客户端时误把自家加固规则当成对方的协议 Bug。
+
+</details>
+
+4. 如果把这个 Loopback 项目升级为 `2026-07-28` 无状态服务，80 项测试中的哪一类测试会被移除/重构，哪几类安全测试必须 100% 保留？
+
+<details>
+<summary>查看参考答案与解析</summary>
+
+- **被移除/重构**：与强制 `initialize` 握手、`Mcp-Session-Id` 生命周期、`HTTP DELETE` 销毁会话相关的测试会被重构为 `2026-07-28` 的自描述 `_meta` 校验、可选 `server/discover`、`Mcp-Method`/`Mcp-Name` 与 Body 一致性防 Desync 测试以及 `ttlMs` 缓存测试。
+- **必须 100% 保留**：严格 JSON（防重复 Key/深度炸弹）、`Origin` 防 DNS Rebinding、禁止 URI Query 传令牌、RFC 8707 双重 `resource` 与 Audience 绑定、401/403 精准分离、租户 ACL、Token 撤销瞬间失效、以及报错不回显任何凭据。
+
+</details>
+
+## 下一步
+
+至此你已完成 MCP 2026 完整课程！返回 [[MCP/00-目录|MCP 课程目录]] 复盘掌握清单，或继续学习：
+- [[Agent Skills/00-目录|Agent Skills 与程序性知识]]：将团队 SOP、触发描述与脚本和 MCP 能力有机组合；
+- [[多Agent协作与互操作协议/00-目录|多 Agent 协作、A2A 与 AG-UI]]：打通 Agent 间协作协议与前端流式交互协议。
 
 ## 参考资料
 
-以下为第一方规范或原始标准，获取/复核日期：2026-07-21。
+以下均为第一方规范与 IETF 标准，核验日期：`2026-12-04`。
 
-- [MCP 2025-11-25 Transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
-- [MCP 2025-11-25 Authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
-- [MCP 2025-11-25 Lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
-- [MCP 2025-11-25 Schema Reference](https://modelcontextprotocol.io/specification/2025-11-25/schema)
-- [2026-07-28 MCP Specification Release Candidate](https://blog.modelcontextprotocol.io/posts/2026-07-28-release-candidate/)
+- [MCP 2025-11-25 Transports & Authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+- [MCP 2026-07-28 Specification](https://modelcontextprotocol.io/specification/2026-07-28)
 - [RFC 8707: Resource Indicators for OAuth 2.0](https://www.rfc-editor.org/rfc/rfc8707.html)
 - [RFC 9728: OAuth 2.0 Protected Resource Metadata](https://www.rfc-editor.org/rfc/rfc9728.html)
 - [RFC 6750: OAuth 2.0 Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750.html)
 - [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html)
-- [JSON-RPC 2.0 Specification](https://www.jsonrpc.org/specification)

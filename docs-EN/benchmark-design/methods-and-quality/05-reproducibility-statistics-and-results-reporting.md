@@ -1,123 +1,176 @@
 ---
 title: "Reproducibility, Statistics, and Results Reporting"
 aliases:
-  - Reproducible Benchmark Reporting
-  - Benchmark Statistics
+  - Reproducible benchmark reporting
+  - Benchmark statistics
+  - Statistical power
 tags:
   - benchmark
   - reproducibility
-  - statistics
-source_checked: 2026-07-21
+  - statistical-power
+difficulty: advanced
+estimated_minutes: 35
 content_origin: original
 content_status: validated
-source_baseline: "NIST, MLPerf, and OpenAI primary materials plus original work on Model Cards and paired resampling through 2026-07-21"
+source_checked: 2026-12-04
+source_baseline: "NIST/SEMATECH, MLPerf Inference, Model Cards, Koehn (2004), and OpenAI Third-Party Evaluations Playbook (2026-05) verified through 2026-12-04"
 lang: en
 translation_key: Benchmark设计/02-方法与质量/05-复现统计与结果报告.md
-translation_source_hash: efb373261c83e6a69b5c2b4a30af23ad1998d30265a9e324fc6b9c31f2e25077
+translation_source_hash: 6bf09c0d28c51d187c238243be9d42fe038d2dad1946451e3684568e0a6a3183
 translation_route: zh-CN/Benchmark设计/02-方法与质量/05-复现统计与结果报告
 translation_default_route: zh-CN/Benchmark设计/02-方法与质量/05-复现统计与结果报告
 ---
 
 # Reproducibility, Statistics, and Results Reporting
 
-## Goal
+> [!abstract] Core Mental Model
+> - **Compute statistical power *before* authoring tasks**: a 50-task benchmark has binomial sampling noise so wide it literally cannot distinguish a real $\pm 10\%$ difference reliably—wasting months debating noise.
+> - **Paired comparisons dramatically cut your Minimum Detectable Effect (MDE)**: running baseline and candidate on the exact same tasks cancels out task-difficulty variance, leaving only discordant items to drive uncertainty.
+> - **"It scored 87% on my laptop" is not auditable evidence**: reproducible result bundles freeze the harness, environment image, protocol, raw per-task × per-trial records, and content digests.
+> - **Strictly separate pre-registered confirmatory analysis from post-hoc exploratory findings**—never mine 20 slices and publish only the luckiest winner.
 
-Preserve inputs, protocol, outputs, and environment metadata sufficient to replay a run, then report candidate differences through paired comparisons, stratified results, and uncertainty.
+## Problem & Intuition: Why a 60-Task Benchmark Cannot Detect a +3% Upgrade
 
-## Intuition
+A team painstakingly crafted 60 realistic multi-step agent tasks to evaluate quarterly model upgrades. Baseline scored 75.0% (45/60); the new 40%-more-expensive model scored 78.3% (47/60)—a difference of just 2 tasks.
 
-“It scored 87 on my computer” is not an auditable result. Reproduction requires knowing which data version was measured, which code and conditions were used, how failures were handled, and how aggregates can be recomputed from per-item output. Statistical reporting must also state how much results can vary under finite samples.
+Executives asked whether the +3.3% lift justified a 40% cost jump. Running the power math settled the debate instantly: at $n=60$, two-sided $\alpha=0.05$, 80% power, and a 15–20% paired discordant rate, the benchmark's **Minimum Detectable Effect (MDE)** is roughly **12–16 percentage points**. Mathematically, a 60-task suite *cannot* reliably distinguish a 3–5% upgrade from coin-flip luck.
 
-## Core concepts
+Sizing your benchmark with MDE math up front prevents expensive dead ends.
 
-- **artifact:** data manifest, checksum, code, configuration, log, raw output, and score result.
-- **fingerprint:** content hash over normalized data and protocol, used to identify whether “the same thing was measured.”
-- **paired comparison:** compare candidate and baseline on the same case to reduce noise from case difficulty.
-- **confidence interval:** an interval with repeated-sampling coverage under a predeclared method, not a subjective probability guarantee about truth in this run.
-- **effect size:** magnitude of a difference, not merely whether it is “significant.”
-- **multiple comparisons:** trying many candidates, metrics, or slices and choosing the best increases chance findings.
+## Reproducible Benchmark Evidence & Statistical Pipeline
 
-## Step-by-step method
+```mermaid
+flowchart LR
+    PWR["1. Pre-Build Power Sizing\nTarget MDE + 80% Power -> Required Independent N"] --> RUN["2. Frozen Protocol Execution\nBaseline & Candidate run same N x R"]
+    RUN --> ART["3. Raw Artifact Archive\nSpec + Cases + Harness + Per-Task/Trial outputs"]
+    ART --> STAT["4. Paired Statistical Analysis\nd_i = Cand_i - Base_i + Cluster Bootstrap 95% CI"]
+    STAT --> VAL["5. Validity Audit\nExposure states + Broken-item sensitivity"]
+    VAL --> CARD["6. Benchmark Report Card\nSHA-256 Fingerprint + Slices + Costs + Limits"]
+```
 
-1. Version the Benchmark card, data manifest, grader, and run configuration.
-2. Retain every case ID, group, stratum, input, raw output, individual score, and error.
-3. Record operating system, Python/dependencies, model snapshot, prompt hash, tool version, time window, and random seed.
-4. Compute candidate-minus-baseline paired differences on the same cases.
-5. Report sample count, mean/proportion, difference interval, stratified results, and critical-failure list.
-6. Repeat stochastic systems independently by task; retain trial-level data rather than averaging it away.
-7. Put every failure, timeout, and missing item in the denominator under frozen rules.
-8. Publish the aggregate table with the raw result package. Sensitive input can be access-controlled, but a screenshot alone is insufficient.
+## Statistical Power and Minimum Detectable Effect (MDE)
 
-## Pairing, repeated runs, and slice sample counts
+For binary task success at two-sided significance $\alpha=0.05$ ($z_{1-\alpha/2} \approx 1.96$) and 80% power ($z_{1-\beta} \approx 0.84$):
 
-If baseline and candidate run on the same case under the same trial protocol, construct paired difference $d_i$ by task before reporting average difference and interval. Do not treat two result sets as unrelated samples. A stochastic Agent must retain `task × trial` records: task count describes coverage; repeated trials describe run variation on one task. They cannot be merged into a false independent sample count.
+### 1. Unpaired Two-Sample Size (Per Group)
 
-Every slice reports `n`, success count, proportion, and an interval or explicit small-sample limitation. If many slices are checked and only the largest decline is published, chance variation is amplified. Predeclare critical slices and label post-result findings exploratory until retested.
+Comparing two unrelated task sets wastes huge variance:
 
-## Harness and evidence fingerprint
+$$
+n_{\text{unpaired}} \approx \frac{\left(z_{1-\alpha/2} + z_{1-\beta}\right)^2 \cdot \left[p_1(1-p_1) + p_2(1-p_2)\right]}{\Delta^2}
+$$
 
-A reproducibility package freezes more than data and result: it fixes harness version, environment image or fixture, setup, grader, reset, tool schema, budget, and failure handling. An evidence fingerprint should cover Benchmark spec, cases, protocol, and results. An equal fingerprint proves only that input contents match; it does not prove the runtime machine is trusted, the data lawful, or the design valid.
+### 2. Paired Same-Task Size (McNemar / Paired Difference)
 
-A minimum Benchmark report card includes claim and non-goals; target population; data version/source; protocol; tested systems; baselines; metrics and gates; overall and slice results; statistical method; resources; contamination/exposure/runtime discoverability; known limitations; reproduction state; approver; and expiration. It must also disclose each tested system's adaptation budget, submission count, and feedback granularity, distinguishing pre-frozen confirmatory analysis from exploration proposed after results appear.
+When both systems run on the **same independent tasks**, variance depends only on the **discordant rate** $p_{\text{disc}} = p_{01} + p_{10}$ (the fraction of tasks where one passes and the other fails):
 
-## From score to valid conclusion
+$$
+n_{\text{paired}} \approx \frac{\left(z_{1-\alpha/2} + z_{1-\beta}\right)^2 \cdot p_{\text{disc}}}{\Delta^2}
+$$
 
-A strong conclusion checks claim, harness, and validity together. At minimum, count and review broken or ambiguous tasks, grader errors, reward loopholes, safe refusals mistakenly penalized, train/test contamination, Agents finding public answers at runtime, repeated-submission adaptation, and evaluation-awareness or sandbagging risk. Report confirmed, suspected, not-detected, and unknown separately; do not upgrade “not found” to “absent.”
+Look at the stark engineering numbers ($p \approx 0.75$, $\alpha=0.05$, 80% power, $p_{\text{disc}} = 0.20$):
 
-Every exclusion, rescoring, or protocol repair must retain original result, adjusted result, case count, and rationale. If a repair changes task meaning, tool, budget, or scoring rule, create a new version and comparison boundary rather than quietly adding adjusted score back to an old leaderboard.
+| Target MDE ($\Delta$) | Unpaired Tasks Needed | Paired Independent Tasks Needed | Practical Meaning |
+| --- | --- | --- | --- |
+| **$\pm 10\%$** (generational leap) | ~294 | **~157** | Affordable for small internal team benchmarks |
+| **$\pm 5\%$** (quarterly model upgrade) | ~1,176 | **~628** | Mid-sized flagship tier (cf. SWE-bench Verified = 500 tasks) |
+| **$\pm 2\%$** (fine-tuning / cost-down swap) | ~7,350 | **~3,925** | Requires automated code verifiers; infeasible by hand |
 
-## Example
+> [!tip] Why SWE-bench Verified chose 500 tasks
+> Power math explains the economics of real-world benchmarks: 500 high-purity executable tasks puts paired MDE near 4–6% at feasible container compute cost. Conversely, a 50-task suite can only separate systems differing by ~15%+—ranking 78% vs. 81% on 50 items is pure noise sorting.
 
-A result record contains at least:
+## Concrete Code: Python 3.12+ Power & MDE Sizing Calculator
 
-~~~json
-{
-  "benchmark_id": "order-agent-readonly",
-  "benchmark_version": "1.0.0",
-  "benchmark_fingerprint": "sha256:...",
-  "system_id": "candidate-2026-07-14",
-  "run_config": {"seed": 23, "max_attempts": 1},
-  "sample_count": 120,
-  "primary_score": 0.81,
-  "paired_delta_vs_baseline": 0.04,
-  "interval_method": "paired bootstrap",
-  "limitations": ["offline fixture", "does not cover refund writes"]
-}
-~~~
+```python
+from __future__ import annotations
 
-Strict JSON cannot have comments at line ends or a reader rejects it. `benchmark_id` and `benchmark_version` jointly lock the task; `benchmark_fingerprint` binds frozen protocol; `system_id` identifies the compared implementation; `run_config` freezes randomness and retry conditions that affect results; `sample_count` supplies the denominator; `primary_score` and `paired_delta_vs_baseline` report absolute result and paired difference; `interval_method` identifies uncertainty computation; and `limitations` states boundaries that cannot be extrapolated.
+import math
+from statistics import NormalDist
 
-If candidate and baseline outcomes for the same case are 0 or 1, first obtain each $d_i$, then aggregate $\bar d$. The teaching project resamples these $d_i$ with replacement under a fixed seed; real research must check sample independence, stratification, repeated trials, and method applicability.
 
-## Common mistakes and diagnostics
+def required_paired_tasks(
+    mde: float,
+    discordant_rate: float = 0.20,
+    alpha: float = 0.05,
+    power: float = 0.80,
+) -> int:
+    """Minimum independent paired tasks needed to detect `mde` at target power."""
+    if not (0 < mde < 1) or not (0 < discordant_rate <= 1):
+        raise ValueError("mde and discordant_rate must lie in (0, 1]")
+    nd = NormalDist()
+    z_alpha = nd.inv_cdf(1.0 - alpha / 2.0)
+    z_beta = nd.inv_cdf(power)
+    n = ((z_alpha + z_beta) ** 2) * discordant_rate / (mde ** 2)
+    return math.ceil(n)
 
-- **Save only total score:** localization and rescoring become impossible; retain per-item raw output.
-- **Report only a p value:** add effect size, interval, sample count, and real failure cost.
-- **Say systems are exactly the same when interval crosses 0:** current data only fail to establish a clear direction.
-- **Keep trying candidates and report only winner:** record every comparison or use an independent final holdout.
-- **Record random seed but data/API changes:** freeze or version external dependencies too.
-- **Use one Boolean for contamination status:** disclose training exposure, runtime discoverability, developer adaptation, and detection uncertainty separately.
 
-## Exercises
+def detectable_mde_given_n(
+    n_tasks: int,
+    discordant_rate: float = 0.20,
+    alpha: float = 0.05,
+    power: float = 0.80,
+) -> float:
+    """Given N independent tasks, return the smallest paired delta detectable at target power."""
+    if n_tasks <= 0:
+        raise ValueError("n_tasks must be positive")
+    nd = NormalDist()
+    z_alpha = nd.inv_cdf(1.0 - alpha / 2.0)
+    z_beta = nd.inv_cdf(power)
+    return round((z_alpha + z_beta) * math.sqrt(discordant_rate / n_tasks), 4)
 
-1. List minimum reproducibility files for one RAG Benchmark run.
-2. Hand-calculate the average difference for paired 0/1 results on eight cases.
-3. Explain why “two independent-sample proportion intervals” usually discard same-case pairing information.
 
-## Self-check
+if __name__ == "__main__":
+    for delta in (0.10, 0.05, 0.03):
+        print(f"Target MDE={delta:.0%} -> need ~{required_paired_tasks(delta)} independent tasks")
+    for n in (50, 150, 500):
+        print(f"With N={n} tasks -> reliable MDE is ~{detectable_mde_given_n(n):.1%}")
+```
 
-1. Can a content hash prove data are correct? No. It only helps prove content consistency.
-2. Does one successful reproduction prove a universal result? No. Reproduction is not external validity.
-3. Can many samples remove stratification bias? No. Systematic sampling bias does not disappear merely through count.
+Print `detectable_mde_given_n(len(tasks))` right at the top of every Benchmark Report Card so readers immediately understand the instrument's resolution limit.
 
-## Summary and next step
+## Minimal Auditable Benchmark Report Card Checklist
 
-A trustworthy result package answers “what was measured, how, what happened per item, how large is the difference, and what limitations remain.” Continue to [[benchmark-design/methods-and-quality/06-leaderboard-mechanics-anti-gaming-and-maintenance|Leaderboard Mechanics, Anti-Gaming, and Maintenance]].
+Every shared result bundle should include eight machine-readable sections:
+1. **Identity & digest**: `benchmark_id`, `benchmark_version`, and SHA-256 fingerprint over spec + cases + protocol + results (proves byte consistency, not machine trustworthiness or legal provenance);
+2. **Complete SUT & harness pin**: model snapshot, prompt hash, container image/deps, tool schemas, reset policy, and seeds;
+3. **Effective sample size & power**: total tasks, unique `family_id`s, trials per task, and theoretical MDE;
+4. **Paired effect size & uncertainty**: absolute score, paired delta $\bar{d}$, family-cluster bootstrap 95% CI (report effect size and practical cost, never $p$-value alone);
+5. **Strata & hard-gate breakdown**: per-slice `(n, pass_rate, CI)`, safety hard-gate counts, `Unknown` and timeout tallies;
+6. **Resource footprint**: p50/p95 latency, mean steps, and cost-per-successful-task;
+7. **Exposure & adaptation disclosure**: four-state contamination registry, submission count, feedback granularity, and confirmatory vs. exploratory demarcation;
+8. **Limitations & sign-off**: non-goals, broken-item sensitivity (raw + adjusted scores), approver, and expiry date.
 
-## References
+## Self-Check
 
-- [MLPerf Inference official rules: reproducibility, fixed input, and audit](https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc) — master branch checked 2026-07-21.
-- [Model Cards for Model Reporting](https://research.google/pubs/model-cards-for-model-reporting/) — original paper page, retrieved 2026-07-21.
-- [Koehn 2004: Statistical Significance Tests for Machine Translation Evaluation](https://aclanthology.org/W04-3250/) — original paper, retrieved 2026-07-21.
-- [NIST/SEMATECH: Confidence intervals](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm) — retrieved 2026-07-21.
-- [OpenAI: A shared playbook for trustworthy third party evaluations](https://openai.com/index/trustworthy-third-party-evaluations-foundations/) — published 2026-05-29; claims, harnesses, validity checks, and results reporting.
+1. **Why does running both systems on the *same* 300 paired tasks yield far higher statistical power than running System A on 150 tasks and System B on a separate 150 tasks?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
+
+   Individual benchmark tasks vary wildly in difficulty (from 99% trivial to 10% brutal). Unpaired evaluation folds that massive inter-task variance directly into sampling error. Paired evaluation computes per-task differences $d_i = \text{Cand}_i - \text{Base}_i$ so every item both systems pass or both fail contributes zero noise—eliminating task-difficulty variance and typically cutting required sample size by more than half.
+   </details>
+
+2. **A 40-task agent benchmark shows Candidate 80.0% (32/40) vs. Baseline 75.0% (30/40). How do you use MDE/power math to argue against immediately migrating to a much pricier model?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
+
+   At $N=40$, $p_{\text{disc}} \approx 0.20$, and 80% power, paired MDE is $(1.96 + 0.84)\sqrt{0.20/40} \approx 19.8\%$. A 5-point lead (2 flipped tasks) sits deep inside sampling noise with a wide CI crossing zero. Either expand the independent task pool (e.g., to 300–500 tasks) with repeated trials, or report transparently that evidence is inconclusive for a costly migration.
+   </details>
+
+3. **If an independent machine verifies a result bundle's `sha256` fingerprint and reproduces the exact summary metrics, does that prove the benchmark predicts live production success?**
+   <details>
+   <summary>Show Reference Answer & Explanation</summary>
+
+   **No.** Matching fingerprints and re-computed metrics prove **computational reproducibility** (inputs and scoring math did not drift). They say nothing about **external validity**—whether tasks are contaminated, whether sampling matches real users, or whether graders have loopholes. Reproducibility is necessary, never sufficient.
+   </details>
+
+## Summary & Next Step
+
+With power sizing and reproducible report cards mastered, we now tackle what happens the moment your benchmark becomes a public or internal leaderboard: **Goodhart's Law, leaderboard gaming, and ceiling saturation**. Continue to [[benchmark-design/methods-and-quality/06-leaderboard-mechanics-anti-gaming-and-maintenance|Leaderboard Mechanics, Anti-Gaming, and Maintenance]].
+
+## Verified References
+
+- [NIST/SEMATECH e-Handbook: Confidence Intervals & Sample Size](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm) (verified 2026-12-04)
+- [MLPerf Inference Rules: Reproducibility and Auditing](https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc) (verified 2026-12-04)
+- [Mitchell et al. (2019): Model Cards for Model Reporting](https://research.google/pubs/model-cards-for-model-reporting/) (verified 2026-12-04)
+- [Koehn (2004): Statistical Significance Tests for Machine Translation Evaluation](https://aclanthology.org/W04-3250/) (verified 2026-12-04)
+- [OpenAI: A shared playbook for trustworthy third-party evaluations](https://openai.com/index/trustworthy-third-party-evaluations-foundations/) (verified 2026-12-04)

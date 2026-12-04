@@ -7,17 +7,36 @@ tags:
 aliases:
   - Cited RAG Generation
   - RAG Citations and Abstention
-source_checked: 2026-07-22
+difficulty: advanced
+estimated_minutes: 35
+source_checked: 2026-12-04
 content_origin: original
 content_status: validated
 lang: en
 translation_key: RAG/05-引用生成与拒答.md
-translation_source_hash: bbb4a8d0ef2015cc64b4a3e36fd1bdf183cabe06a1e9438c80160f9340f81f99
+translation_source_hash: 05561e1a57bf5d8eb5fa68edc3b594a2343f3679bbdf6256e6a4d28f3509e41c
 translation_route: zh-CN/RAG/05-引用生成与拒答
 translation_default_route: zh-CN/RAG/05-引用生成与拒答
 ---
 
 # Citations, Generation, and Abstention
+
+> [!abstract] Core Mental Model
+> - **Seeing `[S1]` does not mean the answer is grounded**: trustworthy cited QA breaks responses into atomic **claims** and enforces four verification gates: schema & IDs -> selected-context provenance -> semantic entailment -> user click-through re-authorization.
+> - **The user-visible `answer` must not smuggle facts outside validated `claims`**: checking hidden `claims` while allowing free-form prose to add unsupported promises breaks grounding. Render answers deterministically from verified claims or re-decompose prose for verification.
+> - **Abstention is a structured state machine, not one generic fallback**: distinguish `insufficient_evidence`, `conflict`, `tool_required`, `dependency_unavailable`, and `policy_denied`—and never leak unauthorized titles, IDs, or counts in public outputs.
+
+```mermaid
+flowchart TD
+    CTX["Authorized Selected Context + Structured Contract"] --> GEN["Constrained Generation (Claims + Citations + Status)"]
+    GEN --> G1{"1. Schema & Unique IDs Valid?"}
+    G1 -- "No" --> REJ["Reject Unverified Draft / Abstain"]
+    G1 -- "Yes" --> G2{"2. Citations From Selected Context & Recomputable Span?"}
+    G2 -- "No" --> REJ
+    G2 -- "Yes" --> G3{"3. Every Citation Supports Its Claim & Answer Adds Zero Extra Facts?"}
+    G3 -- "No" --> REJ
+    G3 -- "Yes" --> PUB["Return Public Response (Re-Authorize on Click-Through)"]
+```
 
 ## Learning objectives
 
@@ -175,24 +194,48 @@ If a deterministic rule for authority tier, region, or effective date already ex
 
 ## Hands-on practice
 
-First run the Lesson 8 project and inspect top-level `status`, `claims`, and `citations` through its public boundary. These commands do not output the complete Lesson 9 span citation shown above:
+First run the Lesson 8 project and inspect top-level `status`, `claims`, and `citations` through its public boundary (these commands do not output the complete Lesson 9 span citation shown above):
+
+**Bash (macOS / Linux):**
+
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+SCRIPT="content/example-resources/en/rag/examples/offline_cited_qa.py"
+FIXTURE="content/example-resources/en/rag/examples/rag-fixture.json"
+
+python3 -B "$SCRIPT" --fixture "$FIXTURE" ask --query-id Q-refund
+python3 -B "$SCRIPT" --fixture "$FIXTURE" ask --query-id Q-conflict
+python3 -B "$SCRIPT" --fixture "$FIXTURE" ask --query-id Q-phone-guest
+python3 -B "$SCRIPT" --fixture "$FIXTURE" ask --query-id Q-order-live
+```
+
+**PowerShell (Windows):**
 
 ```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'  # Do not write Python bytecode caches for this exercise.
-$script = '.\docs-EN\rag\examples\offline_cited_qa.py'  # Store the Lesson 8 offline cited-Q&A script path.
-$fixture = '.\docs-EN\rag\examples\rag-fixture.json'  # Store the strict-fixture path that the script validates.
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$script = '.\content\example-resources\en\rag\examples\offline_cited_qa.py'
+$fixture = '.\content\example-resources\en\rag\examples\rag-fixture.json'
 
-python -B $script --fixture $fixture ask --query-id Q-refund  # View the public answered response with sufficient evidence.
-python -B $script --fixture $fixture ask --query-id Q-conflict  # View the public conflict response for two effective sources.
-python -B $script --fixture $fixture ask --query-id Q-phone-guest  # View the guest response that does not disclose a private source.
-python -B $script --fixture $fixture ask --query-id Q-order-live  # View a live-order question routed as tool_required.
+python -B $script --fixture $fixture ask --query-id Q-refund
+python -B $script --fixture $fixture ask --query-id Q-conflict
+python -B $script --fixture $fixture ask --query-id Q-phone-guest
+python -B $script --fixture $fixture ask --query-id Q-order-live
 ```
 
 `selected` belongs only to the protected audit surface. In a local teaching environment, only after confirming operator permission, inspect it explicitly:
 
+**Bash (macOS / Linux):**
+
+```bash
+python3 -B "$SCRIPT" --fixture "$FIXTURE" inspect --query-id Q-refund --operator-view
+python3 -B "$SCRIPT" --fixture "$FIXTURE" inspect --query-id Q-conflict --operator-view
+```
+
+**PowerShell (Windows):**
+
 ```powershell
-python -B $script --fixture $fixture inspect --query-id Q-refund --operator-view  # Request the protected audit trace for the refund case locally.
-python -B $script --fixture $fixture inspect --query-id Q-conflict --operator-view  # Request the protected audit trace for the conflict case locally.
+python -B $script --fixture $fixture inspect --query-id Q-refund --operator-view
+python -B $script --fixture $fixture inspect --query-id Q-conflict --operator-view
 ```
 
 A real service cannot treat a declaration such as `--operator-view` as authentication; the host must complete identity and audit authorization before invocation.
@@ -216,12 +259,35 @@ Explain which layer should reject each one.
 
 ## Self-check
 
-1. Why does the existence of a citation ID still not prove that an answer is supported?
-2. What does claim-level citation solve that a single paragraph-end citation does not?
-3. How do structured-output validation and semantic-support validation differ?
-4. Why should a live-order question return `tool_required`?
-5. Why may the user-visible result not contain a filtered source ID when authorization is insufficient?
-6. Why must a citation URL in an old answer still receive object-level authorization when the user clicks it?
+1. **Why does the existence of a citation ID still not prove that an answer is supported?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Even a real document ID can fail grounding in three ways: first, the document might not have been inside this turn's `selected context`; second, the cited span may be topically adjacent without actually entailing the claim's numbers, negations, or scope; third, the visible `answer` text may append extra parametric claims unsupported by any citation.
+   </details>
+
+2. **What does claim-level citation solve that a single paragraph-end citation does not?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   One paragraph often mixes multiple assertions (e.g., "refunds arrive in 1–3 business days" AND "with zero fees"). A trailing `[S1]` conceals half-supported hallucinations. Breaking output into atomic claims lets validators and human reviewers verify every assertion individually.
+   </details>
+
+3. **How do structured-output validation and semantic-support validation differ?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Structured-output validation (JSON Schema / Pydantic) checks only syntax and field types (`status`, `claims`, `citations`). Semantic-support validation (entailment/NLI, deterministic checks, or human review) checks whether the cited text span genuinely supports the claim's factual content, conditions, and numbers. Both layers are mandatory.
+   </details>
+
+4. **Why should a live-order question return `tool_required`?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   A RAG index holds asynchronously ingested static documents—not real-time transactional state like current payment settlement. Returning `tool_required` prevents static policies from impersonating live status and hands the query to authorized, audited tool execution.
+   </details>
+
+5. **Why may the user-visible result not contain a filtered source ID when authorization is insufficient?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Revealing restricted titles, `source_id` values, or even "2 restricted documents matched" creates an **existence oracle**: attackers can probe keywords to confirm whether confidential deals or HR records exist. Public outputs must stay indistinguishable across unauthorized vs. absent corpus states (`insufficient_evidence`).
+   </details>
+
+6. **Why must a citation URL in an old answer still receive object-level authorization when the user clicks it?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Access granted yesterday does not guarantee the user is still employed or that the document has not been restricted, revoked, or tombstoned today. Re-authorizing every citation detail view or download link prevents historical chat logs from turning into an ACL bypass.
+   </details>
 
 ## Summary and next step
 

@@ -7,163 +7,38 @@ tags:
   - Plugin
 lang: en
 translation_key: "examples/nanobot/08-源码实践/05-实现一个只读Tool插件.md"
-translation_source_hash: 6ccfdbbc52e17c869e20ce1c503ced6f1fa8f319d86f24fe475d494a19514754
 translation_route: zh-CN/examples/nanobot/08-源码实践/05-实现一个只读Tool插件
 translation_default_route: zh-CN/examples/nanobot/08-源码实践/05-实现一个只读Tool插件
+content_origin: original
+content_status: validated
+source_checked: 2026-10-01
+nanobot_version: "0.3.5"
+translation_source_hash: ace2895aa9d30eed1656bd659cd1183e526e2ab9692436b11a27e36d3351ba0c
 ---
 
-# Build a read-only Tool plugin
+# Lab 5: install, discover, and change a complete Tool
 
-## Exercise objective
-
-Understand and run an independent `text_stats` Tool plugin. Test its Tool contract first, verify entry-point discovery second, and finish with one real DeepSeek Tool Call. Do not modify nanobot core at any point.
-
-## Prerequisites
-
-- Complete the Workspace Skill exercise.
-- Be able to create and use an isolated Python virtual environment.
-- Read ToolLoader and ToolRegistry.
-- Use the lab workspace and configuration.
-
-## Example location
-
-This learning library includes a runnable example:
-
-```text
-example/nanobot/learning-EN/examples/text-stats-tool-plugin/
-├── pyproject.toml
-├── nanobot_text_stats/
-│   ├── __init__.py
-│   └── tool.py
-└── tests/
-    └── test_tool.py
-```
-
-## Source to read
-
-Read the example first, then compare it with:
-
-- `nanobot/agent/tools/base.py::Tool`
-- `nanobot/agent/tools/schema.py`
-- `nanobot/agent/tools/loader.py::ToolLoader`
-- `nanobot/agent/tools/registry.py::ToolRegistry`
-- `tests/agent/test_tool_loader_entrypoints.py`
-
-## Predict before running
-
-- Must the entry-point key equal `Tool.name`?
-- What behavior does `read_only=True` affect?
-- If `text` is missing, does `execute()` return the error, or does Registry?
-- Which implementation wins if a plugin and a built-in Tool share a name?
-
-## Procedure
-
-### 1. Read the Tool
-
-`TextStatsTool`:
-
-- is named `text_stats`;
-- requires a `text` argument of 1–20000 characters;
-- returns a JSON string;
-- reads neither files nor the network;
-- sets `read_only=True`, so it may run concurrently in non-exclusive mode.
-
-Explain each design choice in your own words before proceeding.
-
-### 2. Install the source checkout
-
-In a dedicated virtual environment:
+Use the dedicated environment and confirm nanobot-ai=0.3.5. The package is under examples; installation changes only the learning environment.
 
 ```powershell
-Set-Location "example\nanobot\code-EN"
-python -m pip install -e .
+$nbPlugin = Join-Path $nbExamples "text-stats-tool-plugin"
+python -m pip install -e "$nbPlugin[test]"
+python -m pytest -q (Join-Path $nbPlugin "tests")
+python (Join-Path $nbExamples "plugin_roundtrip.py")
 ```
 
-### 3. Install the plugin
+Six tests cover schema, read-only/concurrency declarations, deterministic statistics, string bounds, Registry rejection without execution, and installed entry-point discovery through the real Loader. roundtrip uses a fake Provider to request text_stats while the real Runner executes it and injects the stats-1 result into the second request. Expect characters=3, lines=2, non_whitespace_characters=2, and requests=2. No live API is used; dependency installation requires network access.
 
-```powershell
-python -m pip install -e "..\learning-EN\examples\text-stats-tool-plugin" --no-deps
-```
+**Make one change:** add words, defining it as `len(text.split())`, whitespace splitting rather than Chinese segmentation. Add tests for repeated whitespace and Chinese text without spaces, update the description, then run the existing six tests, new cases, and roundtrip. Update roundtrip's exact result assertion too. Explain why an output field does not change input schema; an input option would require schema, rejection, and test changes.
 
-The checkout from the previous step already provides nanobot. `--no-deps` prevents pip from installing a different nanobot release from PyPI.
+Design negative cases: missing text, empty string, 20001 characters, and extra fields must reject with execution count zero; exactly 20000 must succeed. read_only is a promise. This implementation performs no file/network operations; adding cache writes would require reassessing concurrency_safe and errors. The extension page explains entry-point identity versus callable tool name.
 
-### 4. Run the Tool unit tests
+**Acceptance:** existing contracts pass, your statistic change has meaningful passing boundary tests, installed discovery succeeds, and a complete Runner round trip passes. An import or screenshot is insufficient. Live model selection is optional and not guaranteed by configuration. Uninstall with `python -m pip uninstall nanobot-text-stats-tool` when finished; keep knowledge-base resources intact.
 
-From `example/nanobot/learning-EN/examples/text-stats-tool-plugin`:
+## Source check
 
-```powershell
-python -m pytest tests -q
-```
+These links pin the v0.3.5 commit. Test links are verification entry points; the version record distinguishes tests actually run.
 
-### 5. Verify the entry point
-
-```powershell
-python -c "from nanobot.agent.tools.loader import ToolLoader; print(sorted(ToolLoader()._discover_plugins()))"
-```
-
-The result should include:
-
-```text
-text-stats
-```
-
-This is the entry-point key. The function name exposed to the model is `text_stats`.
-
-### 6. Verify Registry behavior
-
-In the debugger or a short-lived Python REPL:
-
-1. create a `ToolContext`;
-2. create a `ToolRegistry`;
-3. call `ToolLoader().load(ctx, registry)`;
-4. check `registry.has("text_stats")`;
-5. execute both valid and invalid arguments.
-
-### 7. Real DeepSeek smoke test
-
-Restart the nanobot process so that it discovers the entry point again. Send:
-
-```text
-You must use the text_stats tool to analyze the following text. Tell me its characters, non_whitespace_characters, and lines:
-first line
-second line
-```
-
-Confirm the Tool Call name and arguments at a Runner breakpoint. Do not infer that the Tool ran merely from the final natural-language response.
-
-## Expected observations
-
-- ToolLoader discovers the independent package.
-- The Provider Tool schema includes `text_stats`.
-- Registry rejects missing or oversized arguments.
-- A valid result first returns to the model as a tool message.
-- The plugin requires no AgentLoop modification.
-- `read_only` makes the base class's `concurrency_safe` property true.
-
-## Completion criteria
-
-- The example tests pass.
-- The entry point is discoverable.
-- Registry can execute the Tool.
-- A real model invokes the Tool at least once.
-- Explain the distinction among the entry-point key, class name, and Tool name.
-- `example/nanobot/code-EN` has no source diff.
-
-## Verification
-
-Add one more test that checks one of these cases:
-
-- an empty string fails;
-- 20001 characters fail;
-- newline counting is correct.
-
-The example area is explicitly writable for this exercise. Rerun the plugin tests and confirm that the diff is confined to the example directory.
-
-## Review questions
-
-1. Why does the example use a pure, read-only Tool?
-2. Does the framework prove that `read_only=True` is truthful?
-3. Why test through Registry before making a real request?
-4. If a future version adds a URL argument, which security controls become necessary?
-
-Next: [[examples/nanobot/08-source-practice/06-capstone-extension-design-review|Capstone extension design review]]
+- [nanobot/agent/tools/loader.py::ToolLoader.load](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/loader.py#L92)
+- [nanobot/agent/tools/registry.py::ToolRegistry.execute](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/tools/registry.py#L187)
+- [nanobot/agent/runner.py::AgentRunner](https://github.com/HKUDS/nanobot/blob/1bb712d3488915ca4ed9ccc1a93067ff722f5ab9/nanobot/agent/runner.py#L141)

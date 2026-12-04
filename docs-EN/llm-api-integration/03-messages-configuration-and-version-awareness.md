@@ -4,124 +4,206 @@ tags:
   - llm-api
   - messages
   - configuration
+  - prompt-caching
 aliases:
   - LLM Request Contract
-source_checked: 2026-07-21
-source_baseline:
-  - OpenAI Responses conversation-state and function-calling documentation
-  - Anthropic Messages and mid-conversation system-message documentation
-  - Gemini Interactions v1 overview and reference
+difficulty: intermediate
+estimated_minutes: 30
 content_origin: original
 content_status: dynamic
+source_checked: 2026-12-04
+source_baseline:
+  - OpenAI Responses conversation-state, prompt caching, and function-calling documentation
+  - Anthropic Messages, prompt caching, and mid-conversation system-message documentation
+  - Gemini Interactions v1 overview, context caching, and reference
+  - OpenAI-Compatible Chat Completions conventions (vLLM / Ollama)
 lang: en
 translation_key: LLM API集成/03-消息、配置与版本意识.md
-translation_source_hash: c0f233dcdb48d15252e49875a432041376eb6bf583611a91e002909c830498bf
+translation_source_hash: bdaa63779e6b115f66f389c69892937223c13c624288b6f18b6aa47eddbdbb86
 translation_route: zh-CN/LLM-API集成/03-消息、配置与版本意识
 translation_default_route: zh-CN/LLM-API集成/03-消息、配置与版本意识
 ---
 
 # Messages, Configuration, and Version Awareness
 
-## Objectives
+> [!abstract] Core Mental Model
+> - **Business code speaks logical profiles, not raw model strings**: decouple product intent from vendors using `model_profile`, `prompt_version`, `output_schema_id`, and `required_capabilities`. If a target cannot satisfy a required capability, fail closed—never silently downgrade.
+> - **Server-side history ≠ inherited config ≠ free tokens**: with OpenAI `previous_response_id` or Gemini `previous_interaction_id`, top-level instructions and tool definitions do **not** automatically carry over, and prior chain tokens are still billed as input.
+> - **Prompt-cache hit rate is decided by message layout**: lock static content (system instructions, tool schemas, shared reference docs) at the front of the prompt and push dynamic fields (timestamps, usernames, current query) to the tail. Changing even one character in the prefix invalidates the entire downstream KV-cache.
+> - **Lossless history is more than visible text**: across multi-turn and tool loops, reasoning/thinking blocks, tool-call IDs, and server-tool steps are structural prerequisites for valid continuations.
 
-Design a stable application request contract, leaving roles, content, model selection, and provider-specific features at an explicit adapter boundary.
+## Problem & Intuition: Why Quality Regresses When "Nothing Changed"
 
-## A provider-neutral contract
+Two notoriously painful production mysteries trace directly back to message and configuration hygiene:
 
-The application layer can first define the smallest set of fields it actually needs:
+1. **Second-turn amnesia**: a team adopts OpenAI Responses API with `previous_response_id`. Turn 1 passes `instructions="Answer strictly from ticket data; never promise refunds."` Turn 2 omits `instructions`, assuming the server remembers it. Starting on turn 2, the assistant invents refund policies—because `instructions` explicitly do **not** inherit across `previous_response_id`.
+2. **Overnight 2× spend and TTFT spike**: an engineer prepends `Current time: 2026-12-04 14:23:18` to line 1 of the system prompt so the model knows the date. Because the timestamp changes every second, every request carries a brand-new prefix. Twelve thousand tokens of static instructions and tool definitions are re-prefilled from scratch on every turn, crashing prompt-cache hit rate from 85% to 0%.
 
-```json
-{
-  "operation_id": "ticket-42-attempt-group-1",
-  "prompt_version": "ticket-router-1.3.0",
-  "model_profile": "fast-structured-classifier",
-  "required_capabilities": ["structured_final"],
-  "messages": [
-    {"role": "user", "content": "..."}
-  ],
-  "output_schema_id": "ticket-label-1.1.0"
-}
+Both failures happen when message arrays, continuation state, version digests, and cache prefixes are treated as ad-hoc string concatenation instead of an engineered contract.
+
+## Architecture & Mechanism: Continuation Modes and Three-Provider Boundaries
+
+```mermaid
+flowchart TD
+    REQ["ApplicationRequest (operation_id / prompt_version / digest)"] --> CAP{"Capability Gate"}
+    CAP -- "Missing required capability" --> ERR["Fail Closed (unsupported_capability)"]
+    CAP -- "Supported" --> MODE{"Multi-Turn State Strategy"}
+    MODE -- "Stateful Handle (OpenAI / Gemini)" --> STATEFUL["Send previous_id + Resend instructions & tools + New Turn Input"]
+    MODE -- "Stateless Replay (Anthropic / store=false / Local)" --> STATELESS["Stable Prefix (System + Tools Cache Breakpoint) + Full Items/Blocks + New Input"]
+    STATEFUL --> EXEC["Provider Inference & Prefix Cache Lookup"]
+    STATELESS --> EXEC
+    EXEC --> REC["Record: Requested Config + Actual Response Model + Digest + Cache Hit"]
 ```
 
-Read the fields as follows:
+### Role & Continuation Boundaries Across API Families (Dec 2026 Baseline)
 
-- `operation_id` relates multiple network attempts for one business intent. Do not use a request ID from each call as the business-unique key.
-- `prompt_version` lets logs, evaluation, and regression work locate the instruction version actually used.
-- `model_profile` is an internal selection role; deployment configuration maps it to a concrete provider and model ID.
-- `required_capabilities` lists capabilities required for correctness. The adapter should validate support before calling.
-- `messages` retains application-normalized input; the adapter must still explicitly map roles and content blocks.
-- `output_schema_id` relates the expected downstream structured contract and its version.
-
-`model_profile` is an internal logical configuration, not a provider model name. Deployment configuration maps it to a provider, model identifier, output limit, and supported features. That makes selection auditable and swappable, but does not pretend that all model parameter semantics are identical.
-
-An internal contract should also distinguish required capabilities from preferences. For example, strict schema conformance, tool calling, or image input must undergo a capability check before sending if correctness depends on them; a latency tier or caching might be merely an optimization. When a required capability is unsupported, an adapter must return `unsupported_capability`; it must not silently downgrade to plain text and let downstream code believe the contract still holds.
-
-## Mapping roles and content
-
-Different APIs constrain system/developer/user/assistant roles, content blocks, images, tool results, and conversation state differently. An adapter should map them explicitly and reject functionality it cannot represent, rather than silently downgrading it. Whether high-level instructions persist across response chains, how history is billed, and how long server state remains are dynamic facts.
-
-The central differences across the current API families follow. This table describes only the families verified on 2026-07-21; it does not represent other APIs from the same provider.
-
-| API family | High-level instructions and current-turn input | Multi-turn state | Boundary that must be handled explicitly |
+| API Family | Top-Level Instructions & Input | Multi-Turn State Mechanism | Explicit Engineering Boundaries |
 | --- | --- | --- | --- |
-| OpenAI Responses | `instructions` and `input` | `previous_response_id` is available, or Items can be replayed manually | `instructions` **do not** inherit through a previous ID; earlier input tokens on the chain are still billed; for manual history with `store=false`, replay every `response.output` Item, not only visible text |
-| Anthropic Messages | Usually top-level `system` plus `messages` | The caller replays complete message history | Top-level `system` has the broadest coverage; a mid-conversation system message is enabled only for declared models such as Fable 5, Mythos 5, and Opus 4.8 when positional rules are met |
-| Gemini Interactions v1 | `system_instruction`, `input`/Steps | `previous_interaction_id` is available, or unified Steps can be submitted | A previous interaction does not inherit tools, system instruction, or generation configuration, so continuations must resend them explicitly |
+| **OpenAI Responses** | Top-level `instructions` + `input` (string or Item list) | `previous_response_id`, Conversations API, or manual replay of full `output` Items | `instructions` do **not** inherit across `previous_response_id`; prior chain tokens still bill; `store=false` requires replaying every `response.output` item (including reasoning & function_call items), not just visible text |
+| **Anthropic Messages** | Top-level `system` (string or text blocks with `cache_control`) + `messages` | Client replays full `messages` history | Top-level `system` has the widest model coverage; mid-conversation system blocks apply only to supported models under strict placement rules; preserve `thinking`, signatures, and `tool_use` blocks verbatim |
+| **Gemini Interactions v1** | `system_instruction` + `input` / unified `steps` | `previous_interaction_id` or unified canonical `steps` array | `previous_interaction_id` does **not** inherit tools, `system_instruction`, or generation config; `store=true` by default, so privacy policies must set `store` explicitly |
+| **OpenAI-Compatible Gateways (vLLM / Ollama)** | Typically leading `role: system` + `user/assistant` `messages` | Client replays full `messages` | Generation parameter support varies widely (many reasoning models reject `temperature`); verify whether Automatic Prefix Caching (APC) is enabled on the serving engine |
 
-“The server remembers history” does not mean configuration is inherited, much less that history is free. An adapter should construct complete caller-owned controls for every request and treat whether a server handle can be retrieved as an explicit precondition. When a handle expires, do not silently degrade to a text summary that lacks reasoning/thought/tool blocks.
+### Prefix Layout Principles for Prompt Caching
 
-## Stateful and stateless continuation
+By late 2026, all three major cloud providers and leading self-hosted engines (vLLM APC / SGLang RadixAttention) rely on **exact prefix matching** to reuse precomputed KV-cache states:
 
-The two approaches have different engineering responsibilities:
+| Platform | Cache Trigger | Key Controls & Configuration | Layout Best Practices |
+| --- | --- | --- | --- |
+| **OpenAI Responses** | Automatic prefix caching above minimum prefix length | Optional `prompt_cache_key` for routing locality; `prompt_cache_retention` for extended retention | Place stable `instructions`, `tools`, and long shared docs first; pass `prompt_cache_key` to improve shard routing under high concurrency |
+| **Anthropic Messages** | Explicit cache breakpoints | Attach `cache_control: {"type": "ephemeral"}` on `system`, final tool definition, or shared context blocks (5-min default or extended TTL) | Sort strictly from least volatile to most volatile: `tools` -> `system` -> shared docs -> conversation history -> new `user` input |
+| **Gemini Interactions / GenAI** | Implicit prefix caching + explicit `CachedContent` resource | Create TTL-bound `CachedContent` objects for large static corpora and reference by name | Prefer explicit caches for massive fixed packs (codebases, compliance manuals); manage TTL renewal and invalidation |
+| **vLLM / SGLang** | Automatic Prefix Caching / RadixAttention | Enable `--enable-prefix-caching` on the inference server | Same discipline as cloud APIs: never inject live timestamps or per-request UUIDs at the start of the system prompt |
 
-- Stateful continuation: save the provider response/interaction ID and verify whether the preceding object was stored, its retention, data governance, and fields that do not inherit. When the handle expires or is deleted, fail explicitly or rebuild from a trusted snapshot.
-- Stateless continuation: the application retains canonical provider Items/blocks/steps and replays every object needed for continuation in original order. It needs size limits, encryption, integrity, and version-migration policies.
+> [!tip] How to Give the Model the Current Time Without Busting the Cache
+> If the task only needs today's calendar date, format it at **day granularity** (`2026-12-04`) at the end of the system prompt rather than to the second. If second-level timestamps are truly required, place them in the **latest `user` turn** or return them from a tool call so the preceding 95% static prefix remains a 100% cache hit.
 
-Do not save only assistant-visible text. Tool-call identity, tool results, reasoning/thinking signatures, refusal/truncation states, and hosted-tool steps can all affect the validity of a next turn. If a summary is needed, treat it as a new input and state clearly that it is not a lossless recovery of the original provider conversation.
+## Concrete Engineering Practice: Versioned Request Contracts and Cache-Friendly Payloads
 
-## Make configuration traceable
+This Python 3.12+ pattern defines a provider-agnostic `ApplicationRequest`, computes deterministic content digests (catching edits made without bumping `prompt_version`), and builds a cache-friendly Anthropic payload:
 
-Record:
+```python
+from __future__ import annotations
 
-- provider-adapter version;
-- logical model-configuration ID and actual model identifier;
-- prompt, schema, tool-definition, and context-selector versions;
-- critical generation parameters and their “unset/explicitly set” states;
-- request time and application operation ID.
+from dataclasses import dataclass, field
+from hashlib import sha256
+import json
+from typing import Literal
 
-Do not copy `temperature`, `top_p`, or reasoning parameters from one provider to every model. First check support, then demonstrate the value of a setting through task evaluation. Model aliases can drift; when strong reproducibility is required, use the provider's stable-version mechanism and retain the release evaluation.
 
-Configuration records should retain both the requested model configuration and the model/version actually reported by the response. An alias, router, or backend update can make them differ; an internal `model_profile` without the actual response identifier cannot explain a regression.
+Capability = Literal[
+    "structured_final",
+    "strict_tool_schema",
+    "streaming",
+    "vision_input",
+    "prompt_caching",
+]
 
-For dynamic contracts, save two versions: human-readable `prompt_version/schema_id/toolset_id`, plus a digest of canonicalized content. A version label describes release intent; a digest detects rewritten content under the same name. Do not put raw secrets or personal data in high-cardinality metric labels. A digest is not a universal redaction mechanism either: low-entropy sensitive values can still be enumerated.
 
-## Output limits and stop states
+def canonical_digest(payload: object) -> str:
+    """Compute a deterministic short digest over canonicalized non-secret contract data."""
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256(raw.encode("utf-8")).hexdigest()[:16]
 
-An output that reaches its limit, a safety refusal, a pending tool call, and normal completion are not the same kind of success. An adapter should map provider stop reasons to a bounded internal state while retaining the raw type. Explicitly surface an unknown new type rather than treating it as completion.
 
-## Exercise and self-check
+@dataclass(frozen=True, slots=True)
+class ApplicationRequest:
+    operation_id: str
+    prompt_version: str
+    model_profile: str
+    system_instructions: str
+    shared_reference_context: str
+    user_turn_input: str
+    output_schema_id: str | None = None
+    required_capabilities: frozenset[Capability] = field(default_factory=frozenset)
+    cache_routing_key: str | None = None
 
-Design a minimal internal request/response dataclass for “structured ticket classification.” List the fields that must be adapted when changing providers. Self-check: if a new provider does not support the required schema subset, does the system report a capability mismatch or quietly switch to plain text?
+    def audit_fingerprint(self) -> dict[str, object]:
+        """Emit log-safe version metadata without capturing raw user text."""
+        return {
+            "operation_id": self.operation_id,
+            "prompt_version": self.prompt_version,
+            "model_profile": self.model_profile,
+            "output_schema_id": self.output_schema_id,
+            "required_capabilities": sorted(self.required_capabilities),
+            "instructions_digest": canonical_digest(self.system_instructions),
+            "reference_digest": canonical_digest(self.shared_reference_context),
+        }
 
-## Mastery checklist
 
-- [ ] The application contract contains only business needs, and the adapter explicitly maps provider fields.
-- [ ] Required capabilities and performance preferences are distinct; an unrepresentable required capability fails closed.
-- [ ] Both requests and responses retain actual model, adapter, prompt, schema, tool, and context versions.
-- [ ] I can distinguish a stateful handle from stateless replay and know which instructions/configuration do not inherit and which history remains billed.
-- [ ] Conversation snapshots retain provider identity and necessary block/item/step data; I do not mistake visible text for lossless history.
-- [ ] Unset and explicitly set parameters are distinguishable; I do not mechanically copy a parameter from one provider to another.
-- [ ] Completion, refusal, truncation, waiting for a tool, and unknown stop reasons map to distinct internal states.
+def build_anthropic_cached_payload(req: ApplicationRequest, model_id: str) -> dict[str, object]:
+    """Order blocks from least to most volatile and place a cache breakpoint after the static prefix."""
+    system_blocks: list[dict[str, object]] = [
+        {"type": "text", "text": req.system_instructions},
+    ]
+    if req.shared_reference_context:
+        system_blocks.append(
+            {
+                "type": "text",
+                "text": req.shared_reference_context,
+                "cache_control": {"type": "ephemeral"},  # Pin static reference prefix in cache
+            }
+        )
+    return {
+        "model": model_id,
+        "max_tokens": 1024,
+        "system": system_blocks,
+        "messages": [
+            # Dynamic per-turn user text always follows the cache breakpoint
+            {"role": "user", "content": req.user_turn_input},
+        ],
+    }
+```
 
-## Next step
+### Dual-Side Version Traceability
 
-Continue to [[llm-api-integration/04-structured-output-and-streaming-responses|Structured Output and Streaming Responses]].
+Every audit record should capture both **requested intent** and **actual execution**:
+- **Request side**: `adapter_version`, `model_profile`, `prompt_version` + `instructions_digest`, `schema_id` + `schema_digest`, `toolset_version`, and whether each sampling/reasoning parameter was explicitly set versus left at provider default.
+- **Response side**: the provider-reported `response.model` (an alias can silently resolve to a new snapshot date) and the exact normalized terminal status (`completed`, `refused`, `truncated`, `tool_use`, or `unknown`).
 
-## References
+## Engineering Tradeoffs & Common Pitfalls
 
-- [OpenAI: Conversation state](https://developers.openai.com/api/docs/guides/conversation-state) (state, storage, billing, and manual Items; accessed 2026-07-21)
-- [OpenAI: Function calling](https://developers.openai.com/api/docs/guides/function-calling) (tool Items and continuation; accessed 2026-07-21)
-- [Anthropic: Using the Messages API](https://platform.claude.com/docs/en/build-with-claude/working-with-messages) (accessed 2026-07-21)
-- [Anthropic: Mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) (model and positional gates; accessed 2026-07-21)
-- [Google: Gemini Interactions overview](https://ai.google.dev/gemini-api/docs/interactions-overview) (continuation and non-inherited configuration; accessed 2026-07-21)
-- [Google: Interactions API v1 reference](https://ai.google.dev/api/interactions-api-v1) (accessed 2026-07-21)
+| Dimension | Stateful Handle (`previous_response_id` / `previous_interaction_id`) | Stateless Client Replay (Full `messages` / `items`) |
+| --- | --- | --- |
+| **Payload size & simplicity** | Minimal upload; client sends only new input plus handle ID | Client persists and resends full ordered history |
+| **Privacy & ZDR control** | Tied to provider retention TTLs (expired handles break continuations) | Supports `store=false` and encrypted app-managed storage with full lifecycle control |
+| **History editing & failover** | Hard to prune/redact mid-thread or fail over to another provider | Full control to compact, redact, or switch providers via a state projection |
+| **Cost reality** | **Prior chain tokens are still billed as input** (saves bandwidth, not token cost) | Full input billing, sharply discounted when combined with prompt caching |
+
+**Common Pitfalls**:
+- **Copy-pasting sampling knobs across models**: many reasoning models reject legacy `temperature` / `top_p` parameters or rely on `reasoning.effort` / thinking budgets instead. Distinguish "unset" from "explicitly set" in your adapter config rather than forcing `temperature=0.2` everywhere.
+- **Treating a prose summary as lossless provider state**: summarizing old turns is valid context management, but the resulting text is a **fresh business input**—it lacks original `tool_use_id` links and thinking signatures and must not masquerade as raw provider history.
+- **Hashing low-entropy PII as "redaction"**: unsalted SHA-256 works well for static system templates, but hashing phone numbers or 6-digit codes can be reversed trivially via brute force. Keep PII out of logs altogether or use keyed HMAC where correlation is genuinely required.
+
+## Self-Check Exercises
+
+1. **Your team builds a multi-turn support bot with OpenAI Responses `previous_response_id` and omits `instructions` and `tools` on turn 2 to save bytes. What breaks in production, and how do you fix it?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   OpenAI explicitly does not inherit top-level `instructions` across `previous_response_id`, and caller-owned tool/control policies should never rely on implicit carry-over. Starting on turn 2, the assistant drops its system rules and tool boundaries. Fix it by resending `instructions`, `tools`, and explicit request controls on every turn (the same rule applies to Gemini Interactions' `previous_interaction_id`).
+   </details>
+
+2. **You have an 8,000-token static legal reference pack plus per-request dynamic data (customer name, exact timestamp to the second, and the current question). How should you lay out the prompt to maximize prompt-cache hits?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Order everything from least volatile to most volatile: static system rules and fixed tool definitions first, then the 8,000-token static legal pack (ending with an Anthropic `cache_control` breakpoint, OpenAI `prompt_cache_key`, or Gemini `CachedContent` handle), and finally put the customer name, timestamp, and current question in the trailing `user` turn. Keeping the prefix byte-identical across calls enables 90%+ cache hit rates.
+   </details>
+
+3. **If your logs already record `prompt_version: "router-v1.3"` and `model_profile: "fast-json"`, why should you also store `instructions_digest` and the provider's returned `response.model`?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   Human-maintained version strings suffer from silent edits where someone modifies a template without bumping the version; `instructions_digest` immediately exposes content drift under the same label. Meanwhile, `model_profile` is only an internal alias—recording the provider's actual `response.model` reveals whether a regression came from a template change, a provider alias rollover, or a gateway fallback route.
+   </details>
+
+4. **A request declares `required_capabilities={"strict_tool_schema"}` but gets routed to a local open-source gateway that does not support strict schemas. Should the adapter strip `strict` and continue, or raise an error?**
+   <details><summary>Show Reference Answer & Explanation</summary>
+   It must raise `unsupported_capability` and fail closed. `required_capabilities` represents a correctness invariant; stripping the constraint silently lets downstream business code assume schema guarantees that were never enforced, risking silent data corruption. Only optional preferences (such as cache hints or latency tiers) may degrade gracefully.
+   </details>
+
+## Next Step
+
+Continue to [[llm-api-integration/04-structured-output-and-streaming-responses|Structured Output and Streaming Responses]] to compare structured-output contracts across providers and build bounded SSE state machines that never choke on partial JSON or in-stream errors.
+
+## Verified References
+
+- [OpenAI: Conversation state](https://developers.openai.com/api/docs/guides/conversation-state) & [Prompt Caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+- [Anthropic: Working with Messages](https://platform.claude.com/docs/en/build-with-claude/working-with-messages) & [Prompt Caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+- [Anthropic: Mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages)
+- [Google: Gemini Interactions overview](https://ai.google.dev/gemini-api/docs/interactions-overview) & [Gemini Context Caching](https://ai.google.dev/gemini-api/docs/caching)

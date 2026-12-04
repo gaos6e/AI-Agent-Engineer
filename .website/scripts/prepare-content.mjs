@@ -27,6 +27,8 @@ import {
   structuredContentRoots,
 } from "../config/content-layout.mjs"
 import { HIGH_CONFIDENCE_SECRET_PATTERNS } from "./scan-public-repository.mjs"
+import { NANOBOT_BASELINE } from "../config/nanobot-baseline.mjs"
+import { V3_DOMAINS, V3_ROLES } from "../config/curriculum-schema.mjs"
 
 export const WEBSITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 export const GENERATED_ROOT = path.join(WEBSITE_ROOT, ".generated")
@@ -53,7 +55,7 @@ const CODE_EXTENSIONS = new Set([".py", ".json", ".csv", ".ipynb", ".jsonl", ".s
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"])
 const NANOBOT_PUBLIC_PREFIX = "examples/nanobot"
 const LANDMARK_PUBLIC_PREFIX = "landmarks"
-const NANOBOT_UPSTREAM_TAG = "v0.2.2"
+const NANOBOT_UPSTREAM_TAG = NANOBOT_BASELINE.commit
 const NANOBOT_PUBLIC_RESOURCE_FILES = new Set([
   `${NANOBOT_PUBLIC_PREFIX}/examples/text-stats-tool-plugin/pyproject.toml`,
 ])
@@ -130,24 +132,8 @@ const CONTENT_STATUSES = new Set(["validated", "dynamic", "needs-review", "froze
 const COURSE_SCHEMA_VERSION = 2
 const COURSE_COPY = {
   "zh-CN": {
-    domains: new Map([
-      ["foundations", "工程与数学基础"],
-      ["model-and-context", "模型与上下文"],
-      ["retrieval-and-data", "检索与数据"],
-      ["multimodal", "多模态"],
-      ["agent-runtime", "Agent 运行时"],
-      ["framework-practice", "框架实践"],
-      ["evaluation-reliability", "评测与可靠性"],
-      ["safety-governance", "安全与治理"],
-      ["production-ops", "生产运维"],
-      ["frontier-reference", "前沿与参考"],
-    ]),
-    tracks: new Map([
-      ["agent_app", "Agent 应用开发"],
-      ["rag", "RAG 与知识库"],
-      ["agent_platform", "Agent 平台与可靠性"],
-      ["multimodal_realtime", "多模态与实时交互"],
-    ]),
+    domains: new Map(V3_DOMAINS.map((item) => [item.id, item.zh])),
+    tracks: new Map(V3_ROLES.map((item) => [item.id, item.zh])),
     trackKinds: new Map([
       ["core", "核心"],
       ["recommended", "推荐"],
@@ -155,24 +141,8 @@ const COURSE_COPY = {
     ]),
   },
   en: {
-    domains: new Map([
-      ["foundations", "Engineering and mathematical foundations"],
-      ["model-and-context", "Models and context"],
-      ["retrieval-and-data", "Retrieval and data"],
-      ["multimodal", "Multimodal systems"],
-      ["agent-runtime", "Agent runtime"],
-      ["framework-practice", "Framework practice"],
-      ["evaluation-reliability", "Evaluation and reliability"],
-      ["safety-governance", "Safety and governance"],
-      ["production-ops", "Production operations"],
-      ["frontier-reference", "Frontier and reference"],
-    ]),
-    tracks: new Map([
-      ["agent_app", "Agent application development"],
-      ["rag", "RAG and knowledge bases"],
-      ["agent_platform", "Agent platform and reliability"],
-      ["multimodal_realtime", "Multimodal and real-time interaction"],
-    ]),
+    domains: new Map(V3_DOMAINS.map((item) => [item.id, item.en])),
+    tracks: new Map(V3_ROLES.map((item) => [item.id, item.en])),
     trackKinds: new Map([
       ["core", "Core"],
       ["recommended", "Recommended"],
@@ -311,7 +281,10 @@ for (const registration of PUBLIC_THIRD_PARTY_SOURCE_REGISTRY) {
 export function assertLegalLicenseDigest(filename, contents) {
   const expected = LEGAL_LICENSE_SHA256.get(filename)
   if (!expected) return
-  const actual = createHash("sha256").update(contents).digest("hex")
+  // Git's Windows checkout may convert this text license to CRLF. Verify its
+  // LF-normalized content without changing the reviewed upstream document.
+  const normalized = Buffer.from(contents).toString("utf8").replace(/\r\n?/g, "\n")
+  const actual = createHash("sha256").update(normalized).digest("hex")
   if (actual !== expected) {
     throw new Error(`Copied license digest mismatch for ${filename}: ${actual}`)
   }
@@ -886,7 +859,9 @@ export function assertTranslationPairs(chineseSources, englishSources) {
     if (frontmatterValue(english.markdown, "lang") !== "en") {
       throw new Error(`English page requires lang: en: ${english.relativePath}`)
     }
-    const expectedHash = translationSourceHash(chinese.markdown)
+    // Source fingerprints refer to the maintained document, before public
+    // route rewrites. Staged pages have no sourceMarkdown and hash themselves.
+    const expectedHash = translationSourceHash(chinese.sourceMarkdown ?? chinese.markdown)
     const actualHash = String(frontmatterValue(english.markdown, "translation_source_hash") ?? "").trim()
     if (actualHash !== expectedHash) {
       throw new Error(
@@ -1311,7 +1286,9 @@ export function rewriteNanobotReferences(markdown) {
 }
 
 export function rewriteSupplementalCourseReferences(markdown) {
-  return transformOutsideCode(markdown, (segment) => segment.replace(/docs-(?:CN|EN)\//g, ""))
+  return transformOutsideCode(markdown, (segment) =>
+    segment.replace(/(?:Knowledge\/AI Agent Engineer\/)?docs-(?:CN|EN)\//g, ""),
+  )
 }
 
 export function courseRecordsFromSources(markdownSources, locale = DEFAULT_LOCALE) {
@@ -1332,18 +1309,20 @@ export function courseRecordsFromSources(markdownSources, locale = DEFAULT_LOCAL
   const seenIds = new Map()
   const seenTrackOrders = new Map()
   for (const course of courses) {
-    if (!course.stage) {
-      throw new Error(`Course index is missing a non-empty ai_learning_stage: ${course.name}/${definition.courseIndexFilename}`)
+    if (course.schema !== COURSE_SCHEMA_VERSION) {
+      if (!course.stage) {
+        throw new Error(`Course index is missing a non-empty ai_learning_stage: ${course.name}/${definition.courseIndexFilename}`)
+      }
+      if (!Number.isFinite(course.order)) {
+        throw new Error(`Course index has an invalid ai_learning_order: ${course.name}/${definition.courseIndexFilename}`)
+      }
+      if (seenOrders.has(course.order)) {
+        throw new Error(
+          `Course order must be unique: ${course.order} is used by ${seenOrders.get(course.order)} and ${course.name}`,
+        )
+      }
+      seenOrders.set(course.order, course.name)
     }
-    if (!Number.isFinite(course.order)) {
-      throw new Error(`Course index has an invalid ai_learning_order: ${course.name}/${definition.courseIndexFilename}`)
-    }
-    if (seenOrders.has(course.order)) {
-      throw new Error(
-        `Course order must be unique: ${course.order} is used by ${seenOrders.get(course.order)} and ${course.name}`,
-      )
-    }
-    seenOrders.set(course.order, course.name)
 
     if (seenCatalogOrders.has(course.catalogOrder)) {
       throw new Error(
@@ -1552,6 +1531,8 @@ function parseCourseIndex(relativePath, markdown) {
 
   return {
     ...base,
+    stage: base.stage || COURSE_DOMAIN_LABELS.get(domain) || domain,
+    order: Number.isFinite(base.order) ? base.order : catalogOrder / 100,
     id,
     domain,
     catalogOrder,
@@ -1844,34 +1825,29 @@ tags:
 
 # Third-party materials and license notices
 
-This page records third-party materials used or redistributed by the public site. Sources and licenses were checked on **2026-07-20**.
+This page records third-party software and external study references used by the public site. Sources and licenses were reviewed on **2026-12-04**. All 33 v3.0 formal courses, 18 landmark study guides, and the AgentForge capstone are 100% original content authored for this repository.
 
 ## Website runtime
 
-- [Quartz 5](https://github.com/jackyzha0/quartz/releases/tag/v5.0.0): MIT License; this project pins release v5.0.0 at commit \`ab346fa66a895e12d63a308e70ce330ba795822a\`; [view the Quartz MIT text](_licenses/Quartz-MIT.txt).
-- [Quartz Community plugins](https://github.com/quartz-community): the site pins 28 plugins to exact commits and retains the upstream MIT notice; [view the plugin MIT text](_licenses/Quartz-Community-MIT.txt).
-- [GSAP 3.15.0](https://gsap.com/docs/v3/): used only for interface motion under the [GSAP Standard “No Charge” License](https://gsap.com/standard-license/).
-- [KaTeX 0.16.47](https://github.com/KaTeX/KaTeX/releases/tag/v0.16.47): MIT License; the build copies its stylesheet and fonts into same-origin static assets and does not ship the optional remote copy helper; [view the KaTeX MIT text](_licenses/KaTeX-MIT.txt).
-- [Mermaid 11.16.0](https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4011.16.0): MIT License; the build copies the lockfile-pinned dependency into same-origin static assets instead of loading a browser CDN; [view the Mermaid MIT text](_licenses/Mermaid-MIT.txt).
-- [Supabase JavaScript 2.111.0](https://github.com/supabase/supabase-js/releases/tag/v2.111.0): MIT License; used in the browser for Auth, RLS-protected progress requests, and the account-deletion function; [view the Supabase JS MIT text](_licenses/Supabase-JS-MIT.txt).
+- [Quartz 5](https://github.com/jackyzha0/quartz/releases/tag/v5.0.0): MIT License; pinned at v5.0.0 commit \`ab346fa66a895e12d63a308e70ce330ba795822a\`; [view the Quartz MIT text](_licenses/Quartz-MIT.txt).
+- [Quartz Community plugins](https://github.com/quartz-community): 28 plugins pinned to exact commits under MIT; [view the plugin MIT text](_licenses/Quartz-Community-MIT.txt).
+- [GSAP 3.15.0](https://gsap.com/docs/v3/): used for progressive interface motion under the [GSAP Standard “No Charge” License](https://gsap.com/standard-license/).
+- [KaTeX 0.16.47](https://github.com/KaTeX/KaTeX/releases/tag/v0.16.47): MIT License; bundled as same-origin static assets; [view the KaTeX MIT text](_licenses/KaTeX-MIT.txt).
+- [Mermaid 11.16.0](https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4011.16.0): MIT License; bundled as same-origin static ESM modules with no CDN loader; [view the Mermaid MIT text](_licenses/Mermaid-MIT.txt).
+- [Supabase JavaScript 2.111.0](https://github.com/supabase/supabase-js/releases/tag/v2.111.0): MIT License; optional cloud sync for authenticated learning progress; [view the Supabase JS MIT text](_licenses/Supabase-JS-MIT.txt).
 
 ## Build and publishing tools
 
-- [YAML 2.9.0](https://www.npmjs.com/package/yaml/v/2.9.0): ISC License; used only to parse and validate frontmatter during the build; [view the upstream license](https://github.com/eemeli/yaml/blob/v2.9.0/LICENSE).
-- [Supabase CLI 2.110.0](https://www.npmjs.com/package/supabase/v/2.110.0): the npm package declares the MIT License; used only for reproducible local migrations, Auth, Mailpit, Edge Function, RLS integration tests, and CI.
+- [YAML 2.9.0](https://www.npmjs.com/package/yaml/v/2.9.0): ISC License; build-time frontmatter parsing and validation.
+- [Supabase CLI 2.110.0](https://www.npmjs.com/package/supabase/v/2.110.0): MIT License; local migrations, Auth, and RLS integration tests.
 
-## Public reference material
+## Open-source study subjects (original guides, no upstream text reproduced)
 
-- [D2L Chinese edition](https://github.com/d2l-ai/d2l-zh): Apache License 2.0. The site retains page-level source and license information; [view Apache-2.0](_licenses/Apache-2.0.txt).
-- [LangChain documentation](https://github.com/langchain-ai/docs): MIT License. Its license copy is also retained in the LangChain license page; [view the LangChain MIT text](_licenses/LangChain-MIT.txt).
-- [Model Context Protocol archived documentation repository](https://github.com/modelcontextprotocol/docs): MIT License; [view the archived-repository MCP MIT text](_licenses/MCP-MIT.txt). New monorepo documentation after 2026-01-05 and pages spanning the license transition remain fail-closed unless independently verified.
-- [Agent Skills documentation](https://github.com/agentskills/agentskills/tree/38a2ff82958afee88dadf4831509e6f7e9d8ef4e/docs): CC BY 4.0. Any individually approved reference page keeps project attribution, an original-page link, and a local-change notice; [view the upstream document license](_licenses/Agent-Skills-CC-BY-4.0.txt).
+- [Datawhale Hello-Agents](https://github.com/datawhalechina/hello-agents): licensed upstream under CC BY-NC-SA 4.0. Our \`hello-agents\` study guide and dual-mode companion lab are 100% independently authored commentary and code with full attribution and links back to the upstream tutorial.
+- [HKUDS nanobot](https://github.com/HKUDS/nanobot): referenced at pinned v0.3.5 commit for source-code reading exercises without redistributing the upstream codebase.
+- [Landmark original papers and engineering posts](landmarks/): 18 independent study guides linking to first-party arXiv papers, protocol specifications (MCP, A2A, AG-UI), and official engineering articles without reproducing copyrighted text.
 
-## Complete reference layers not reproduced here
-
-- [Python-100-Days](https://github.com/jackfrued/Python-100-Days): the fixed source does not provide a clear LICENSE, so this site publishes only original Agent-engineering material and source-link stubs.
-
-Source-link stubs never reproduce excluded bodies or attachments. This notice is an engineering publication policy, not legal advice.
+This notice is an engineering publication boundary, not formal legal advice.
 `
   }
   return `---
@@ -1883,35 +1859,29 @@ tags:
 
 # 第三方材料与许可声明
 
-本页记录公开网站使用或再发布的第三方材料。获取与核对日期：**2026-07-20**。
+本页记录公开网站使用的第三方开源组件与外部学习对象的版权边界。核对日期：**2026-12-04**。本站 v3.0 全部 33 门正式课程、18 篇里程碑原典导读与 AgentForge 旗舰项目均为 100% 原创编写，不包含第三方原文复刻或空壳跳转页。
 
 ## 网站运行时
 
-- [Quartz 5](https://github.com/jackyzha0/quartz/releases/tag/v5.0.0)：MIT License；项目锁定正式版 v5.0.0 的 commit \`ab346fa66a895e12d63a308e70ce330ba795822a\`；[查看 Quartz MIT 全文](_licenses/Quartz-MIT.txt)。
-- [Quartz Community 插件](https://github.com/quartz-community)：本站锁定 28 个插件的精确 commit，统一保留上游 MIT 声明；[查看插件 MIT 全文](_licenses/Quartz-Community-MIT.txt)。
-- [GSAP 3.15.0](https://gsap.com/docs/v3/)：按 [GSAP Standard “No Charge” License](https://gsap.com/standard-license/) 使用，仅用于界面动效。
-- [KaTeX 0.16.47](https://github.com/KaTeX/KaTeX/releases/tag/v0.16.47)：MIT License；构建时把样式和字体复制为同源静态资源，不发布可选的远程复制脚本；[查看 KaTeX MIT 全文](_licenses/KaTeX-MIT.txt)。
-- [Mermaid 11.16.0](https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4011.16.0)：MIT License；构建时从 lockfile 固定依赖复制到同源静态资源，不再在浏览器中加载第三方 CDN；[查看 Mermaid MIT 全文](_licenses/Mermaid-MIT.txt)。
-- [Supabase JavaScript 2.111.0](https://github.com/supabase/supabase-js/releases/tag/v2.111.0)：MIT License；浏览器端仅用于 Auth、受 RLS 保护的进度请求和账户删除函数；[查看 Supabase JS MIT 全文](_licenses/Supabase-JS-MIT.txt)。
+- [Quartz 5](https://github.com/jackyzha0/quartz/releases/tag/v5.0.0)：MIT License；锁定正式版 v5.0.0 commit \`ab346fa66a895e12d63a308e70ce330ba795822a\`；[查看 Quartz MIT 全文](_licenses/Quartz-MIT.txt)。
+- [Quartz Community 插件](https://github.com/quartz-community)：锁定 28 个插件的精确 commit，保留上游 MIT 声明；[查看插件 MIT 全文](_licenses/Quartz-Community-MIT.txt)。
+- [GSAP 3.15.0](https://gsap.com/docs/v3/)：按 [GSAP Standard “No Charge” License](https://gsap.com/standard-license/) 仅用于渐进式界面动效。
+- [KaTeX 0.16.47](https://github.com/KaTeX/KaTeX/releases/tag/v0.16.47)：MIT License；构建期打包为同源静态资源；[查看 KaTeX MIT 全文](_licenses/KaTeX-MIT.txt)。
+- [Mermaid 11.16.0](https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4011.16.0)：MIT License；构建期打包为同源静态 ESM 模块，不加载外部 CDN；[查看 Mermaid MIT 全文](_licenses/Mermaid-MIT.txt)。
+- [Supabase JavaScript 2.111.0](https://github.com/supabase/supabase-js/releases/tag/v2.111.0)：MIT License；仅用于可选的云端进度同步与账户删除；[查看 Supabase JS MIT 全文](_licenses/Supabase-JS-MIT.txt)。
 
 ## 构建与发布工具
 
-- [YAML 2.9.0](https://www.npmjs.com/package/yaml/v/2.9.0)：ISC License；仅在构建期解析并校验 frontmatter，[查看上游许可](https://github.com/eemeli/yaml/blob/v2.9.0/LICENSE)。
-- [Supabase CLI 2.110.0](https://www.npmjs.com/package/supabase/v/2.110.0)：npm 包声明为 MIT License；仅用于可复现的本地迁移、Auth、Mailpit、Edge Function、RLS 集成测试和 CI。
+- [YAML 2.9.0](https://www.npmjs.com/package/yaml/v/2.9.0)：ISC License；仅在构建期解析并校验 frontmatter。
+- [Supabase CLI 2.110.0](https://www.npmjs.com/package/supabase/v/2.110.0)：MIT License；用于可复现的本地迁移、Auth 与 RLS 集成测试。
 
-## 公开参考材料
+## 开源学习剖析对象（原创导读，不复刻上游正文）
 
-- [D2L 中文版](https://github.com/d2l-ai/d2l-zh)：Apache License 2.0。本站保留各页来源和许可说明；[查看 Apache-2.0 全文](_licenses/Apache-2.0.txt)。
-- [LangChain 文档](https://github.com/langchain-ai/docs)：MIT License。许可副本同时保留在 [[LangChain/LICENSE-LangChain-docs|LangChain 许可页]]；[查看 LangChain MIT 全文](_licenses/LangChain-MIT.txt)。
-- [Model Context Protocol 已归档旧文档仓库](https://github.com/modelcontextprotocol/docs)：MIT License；[查看该旧仓库的 MCP MIT 全文](_licenses/MCP-MIT.txt)。2026-01-05 后的新单仓库文档及跨许可迁移页面不由这份登记覆盖，继续逐页失败关闭。
-- [Agent Skills 文档](https://github.com/agentskills/agentskills/tree/38a2ff82958afee88dadf4831509e6f7e9d8ef4e/docs)：CC BY 4.0。逐页放行的中文参考页必须保留 Agent Skills 项目署名、原始页面链接，并明确说明中文翻译、整理与格式变更；[查看上游文档许可全文](_licenses/Agent-Skills-CC-BY-4.0.txt)。仓库代码的 Apache-2.0 不能替代文档许可证；明确声明 CC0-1.0 的示例仍按各自声明处理。
-- Requests Quickstart 等零散官方参考页按其页面来源和上游 Apache-2.0 许可说明使用。
+- [Datawhale Hello-Agents](https://github.com/datawhalechina/hello-agents)：上游采用 CC BY-NC-SA 4.0 许可。本站 \`hello-agents\` 架构剖析与双模伴学实验为 100% 独立编写的原创导读与代码，完整保留上游署名与官方入口链接，不复制上游原文或源码。
+- [HKUDS nanobot](https://github.com/HKUDS/nanobot)：源码学习库以固定 v0.3.5 commit 链接指向官方仓库，不在本站再分发完整上游源码。
+- [里程碑原典导读](landmarks/)：18 篇原创机制导读，均标明一手论文/协议规范（MCP、A2A、AG-UI）及官方文章链接，不复刻受版权保护的全文。
 
-## 未在本站复制的完整参考层
-
-- [Python-100-Days](https://github.com/jackfrued/Python-100-Days)：固定来源未提供明确 LICENSE，本站仅发布原创 Agent 工程层和来源跳转页。
-
-来源跳转页不包含被排除文档的正文或附件。本声明不替代原作者的版权和许可文件，也不构成法律意见。
+本声明为工程发布边界说明，不替代原作者的版权和许可文件，也不构成法律意见。
 `
 }
 
@@ -1924,29 +1894,22 @@ tags:
   - legal
 ---
 
-Last reviewed: **2026-07-31**. Every course remains readable without an account. Signing in only adds private role-preference and course-progress features.
+Last reviewed: **2026-12-04**. Every course, landmark reading, and example project is 100% readable without an account.
 
-## Data used
+## Local-first learning progress (zero sign-in)
 
-- **Supabase Auth:** the minimum account and session data needed for GitHub OAuth, including the provider identifier and an email when GitHub supplies one. This site does not copy an avatar, public profile, or display name into its application tables.
-- **Role preference:** the authenticated user ID, one optional role-track identifier, and a server-written update time.
-- **Course progress:** the authenticated user ID, stable course ID, “in_progress” or “completed”, and a server-written update time. No row means “not_started”.
+By default, lesson checkmarks, course completion status, preferred role track, shell tab preference (Bash/PowerShell), and your last visited lesson are stored **only in your own browser's \`localStorage\`** (\`aae_learning_progress_v1\`, \`aae_shell_pref\`). This data never leaves your device unless you explicitly sign in or export it as JSON.
 
-The application does not store personal notes, study time, scores, avatars, public nicknames, social relationships, or anonymous-visitor progress. These fields are used only to restore the current user's private learning state across devices.
+## Optional cloud sync (Supabase Free)
 
-## Storage and service providers
+- **Supabase Auth:** the minimum account and session data needed for GitHub OAuth. The production build keeps GitHub OAuth as the default sign-in method and expects the hosted Auth Email provider to remain disabled unless a maintainer deliberately configures a verified custom SMTP sender. No avatars, display names, or social graphs are stored in application tables.
+- **Role preference & course progress:** authenticated user ID, optional role track, course ID, status (\`in_progress\` or \`completed\`), and server update timestamp.
 
-The static course site is hosted on GitHub Pages. Account, database, and account-deletion processing use Supabase. The browser Supabase client stores its session in this site's localStorage; signing out or deleting the account removes that local session. Tokens, emails, and progress are not written into static HTML, search indexes, analytics, or build manifests. GitHub and Supabase may separately process operational or security data under their own [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Supabase Privacy Policy](https://supabase.com/privacy).
+## Storage and your controls
 
-## Your controls
+The static site is hosted on GitHub Pages with zero third-party analytics trackers. In the Account & Progress dialog you can export progress as JSON, clear local and cloud progress, sign out, or permanently delete your cloud account via the authenticated server-side deletion function.
 
-The account dialog can export progress as JSON, clear the role preference and all course progress, sign out, or permanently delete the account. Account deletion is performed by an authenticated server-side function; the two application tables reference the Auth user with cascading deletion. A repeated request after successful deletion is rejected because the old session is no longer valid.
-
-## Availability and email
-
-This project uses Supabase Free and has no paid availability or backup guarantee. A low-activity project can be paused, so sign-in and progress may temporarily fail while public course content remains available. Production setup requires the hosted Auth Email provider to remain disabled, and the production build omits and rejects the magic-link flow until a suitable sending domain and SMTP service exist. Local development tests it only through Mailpit, which does not deliver mail externally.
-
-For a privacy request or problem, open an issue in [gaos6e/AI-Agent-Engineer](https://github.com/gaos6e/AI-Agent-Engineer/issues). Do not include tokens, passwords, private email content, or other sensitive data in a public issue.
+For privacy requests, open an issue in [gaos6e/AI-Agent-Engineer](https://github.com/gaos6e/AI-Agent-Engineer/issues) without pasting secrets or tokens.
 `
   }
   return `---
@@ -1956,29 +1919,22 @@ tags:
   - legal
 ---
 
-最后复核：**2026-07-31**。所有课程都无需账户即可阅读；登录只增加私有的角色路径偏好和课程进度功能。
+最后复核：**2026-12-04**。所有课程、里程碑原典和示例项目均无需账户即可完整阅读与使用。
 
-## 使用的数据
+## 本地优先的学习进度（免登录）
 
-- **Supabase Auth：** GitHub OAuth 所需的最少账户与会话数据，包括 Provider 标识，以及 GitHub 在授权时提供的邮箱。本站不会把头像、公开主页或昵称复制到应用数据表。
-- **角色路径偏好：** 已登录用户 ID、一个可选角色路径标识，以及由数据库写入的更新时间。
-- **课程进度：** 已登录用户 ID、稳定课程 ID、“in_progress”或“completed”状态，以及由数据库写入的更新时间；没有记录表示“not_started”。
+默认情况下，你的章节完成标记、课程学习状态、角色路径偏好、Shell 命令偏好（Bash/PowerShell）以及上次阅读位置**仅保存在你本机浏览器的 \`localStorage\` 中**（\`aae_learning_progress_v1\`、\`aae_shell_pref\`）。除非你主动登录云端账户或导出为 JSON，否则这些数据不会离开你的设备。
 
-应用不会保存个人笔记、学习时长、分数、头像、公开昵称、社交关系或匿名访客进度。这些字段只用于在多台设备上恢复当前用户自己的学习状态。
+## 可选云端同步（Supabase Free）
 
-## 存储位置与服务提供方
+- **Supabase Auth：** 仅保存 GitHub OAuth 所需的最少账户与会话数据（默认关闭内置邮件登录，不复制头像、昵称或社交关系到应用数据表）。
+- **角色路径与课程进度：** 仅保存已登录用户 ID、可选角色路径标识、课程 ID、状态（\`in_progress\` 或 \`completed\`）及服务端更新时间。
 
-静态课程网站托管在 GitHub Pages；账户、数据库和账户删除处理使用 Supabase。浏览器端 Supabase client 会把本站会话保存在本域名的 localStorage 中；退出登录或删除账户会清除本地会话。Token、邮箱和进度不会进入静态 HTML、搜索索引、分析日志或构建 manifest。GitHub 和 Supabase 仍可能按照各自的 [GitHub 隐私声明](https://docs.github.com/zh/site-policy/privacy-policies/github-general-privacy-statement) 与 [Supabase 隐私政策](https://supabase.com/privacy)处理运行或安全数据。
+## 存储与数据控制
 
-## 你的控制方式
+静态站点托管于 GitHub Pages，不集成任何第三方统计追踪脚本。你可以在「账户与学习进度」窗口中一键导出为 JSON 备份、清空本地与云端进度、退出登录，或通过经过身份校验的服务端函数永久删除云端账户。
 
-账户窗口可以把进度导出为 JSON、清空角色偏好和全部课程进度、退出登录，或永久删除账户。账户删除由验证当前会话的服务端函数执行；两张应用表通过外键级联关联 Auth 用户。删除成功后的重复请求会被拒绝，因为旧会话已失效。
-
-## 可用性与邮件
-
-本项目只使用 Supabase Free，没有付费 SLA 或自动备份保证；低活动项目可能暂停，因此登录和进度可能暂时不可用，但公开课程仍可阅读。生产配置要求托管 Auth 的 Email provider 保持关闭，生产构建也会省略并拒绝 magic-link 流程；在具备合格发信域名与 SMTP 前不会启用。本地开发只通过不会向外发信的 Mailpit 验证。
-
-如需提出隐私请求或报告问题，请在 [gaos6e/AI-Agent-Engineer](https://github.com/gaos6e/AI-Agent-Engineer/issues) 创建 issue。不要在公开 issue 中粘贴 token、密码、私人邮件正文或其他敏感信息。
+如需反馈隐私问题，请在 [gaos6e/AI-Agent-Engineer](https://github.com/gaos6e/AI-Agent-Engineer/issues) 提交 Issue，请勿粘贴密钥或 Token。
 `
 }
 
@@ -2079,10 +2035,11 @@ export async function collectLocaleSource(locale) {
   const markdownSources = []
   for (const { source, relativePath, supplemental } of sourceEntries) {
     if (relativePath.toLowerCase().endsWith(".md")) {
-      let markdown = rewriteStructuredRepositoryReferences(await readFile(source, "utf8"), locale)
+      const sourceMarkdown = await readFile(source, "utf8")
+      let markdown = rewriteStructuredRepositoryReferences(sourceMarkdown, locale)
       if (supplemental === "nanobot" && locale === "en") markdown = normalizeNanobotTranslationKey(markdown)
       if (supplemental === "legacy-landmark" && locale === "en") markdown = normalizeLandmarkTranslationKey(markdown)
-      markdownSources.push({ relativePath, markdown })
+      markdownSources.push({ relativePath, markdown, sourceMarkdown })
     }
   }
   return {
@@ -2128,7 +2085,7 @@ export function assertCourseMetadataParity(chineseCourses, englishCourses) {
 
 function sourcePageKind(bundle, relativePath) {
   if (relativePath === bundle.definition.roadmapFilename) return "roadmap"
-  if (relativePath === `${NANOBOT_PUBLIC_PREFIX}/index.md`) return "example-library"
+  if (/^examples\/[^/]+\/index\.md$/.test(relativePath)) return "example-library"
   return relativePath === `${LANDMARK_PUBLIC_PREFIX}/index.md` ? "landmark-library" : undefined
 }
 
@@ -2367,13 +2324,16 @@ async function stageLocaleContent(bundle, pairs, courses, chineseBundle) {
     let transformed = relativePath.startsWith(`${NANOBOT_PUBLIC_PREFIX}/`)
       ? rewriteNanobotReferences(original)
       : original
-    if (relativePath.startsWith(`${LANDMARK_PUBLIC_PREFIX}/`)) {
+    if (
+      relativePath.startsWith(`${LANDMARK_PUBLIC_PREFIX}/`) ||
+      (relativePath.startsWith("examples/") && !relativePath.startsWith(`${NANOBOT_PUBLIC_PREFIX}/`))
+    ) {
       transformed = rewriteSupplementalCourseReferences(transformed)
     }
     if (relativePath === definition.roadmapFilename) {
       const catalogForPublication = replaceRoadmapCatalogForPublication(original, courses, locale)
       transformed = replaceRoadmapRoleTrackSnapshot(catalogForPublication, courses, locale)
-      if (transformed !== catalogForPublication) {
+      if (transformed.replace(/\r\n?/g, "\n") !== catalogForPublication.replace(/\r\n?/g, "\n")) {
         throw new Error(`${definition.roadmapFilename} role-track snapshot is stale in ${locale}`)
       }
     }
